@@ -18,7 +18,8 @@
     Target environment (dev or prod). Default: dev
 
 .PARAMETER VmSize
-    Azure VM size (B-series v2 or D-series; B v1 is not available in Sweden Central on this subscription). Default: Standard_B2ls_v2
+    Azure VM size (B-series v2 or D-series v6; B v1 and D v3 are not offered in Sweden Central on this subscription, #615). Default: Standard_B2ls_v2
+    The D v6 sizes do not support Azure Disk Encryption: with -EncryptionStrategy AzureDiskEncryption they need -SkipEncryption.
 
 .PARAMETER EncryptionStrategy
     Encryption approach: None, EncryptionAtHost, or AzureDiskEncryption. Default: AzureDiskEncryption,
@@ -80,7 +81,7 @@ param(
     [string]$Environment = 'dev',
 
     [Parameter()]
-    [ValidateSet('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2s_v3', 'Standard_D4s_v3')]
+    [ValidateSet('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2s_v6', 'Standard_D4s_v6')]
     [string]$VmSize = 'Standard_B2ls_v2',
 
     [Parameter()]
@@ -185,6 +186,11 @@ if ($Environment -eq 'dev') {
 if ($EncryptionStrategy -eq 'AzureDiskEncryption') {
     $vaultOwned = [bool](Get-AzResource -ResourceGroupName $rgName -ResourceType 'Microsoft.KeyVault/vaults' -Name $KeyVaultName -ApiVersion '2023-07-01' -ErrorAction SilentlyContinue)
     if (-not (Test-LabGlobalName -Kind KeyVault -Name $KeyVaultName -ParameterName 'KeyVaultName' -Owned $vaultOwned)) {
+        Exit-Lab -FailureCount 1
+    }
+    # Microsoft Learn lists ADE as not supported on v6 sizes; stop before creating VMs Enable-Encryption.ps1 cannot encrypt (#615).
+    if ($VmSize -like '*_v6' -and -not $SkipEncryption) {
+        Write-Host "[ERROR] $VmSize does not support Azure Disk Encryption. Add -SkipEncryption, choose a B-series v2 size, or use -EncryptionStrategy EncryptionAtHost." -ForegroundColor Red
         Exit-Lab -FailureCount 1
     }
 }
