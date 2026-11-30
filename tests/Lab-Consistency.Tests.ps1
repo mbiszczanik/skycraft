@@ -3,10 +3,10 @@
     Pester 5 tests for tools/Test-LabConsistency.ps1 (issues #363, #364, #362).
 
 .DESCRIPTION
-    Runs the real script as a child process against fixture repositories: a validator that
-    compares a property with -eq $false, a guide whose Prerequisites miss a manifest dependency,
-    a guide without a Prerequisites or a Leaves Behind section each fail; an allowlisted finding
-    passes; a stale allowlist entry, a reasonless entry and an empty repository fail; and the
+    Runs the real script as a child process against fixture repositories: a validator without
+    a RESULT line, a guide whose Prerequisites miss a manifest dependency, a step that changes
+    Azure with no PowerShell block, a guide without a Prerequisites or a Leaves Behind section
+    each fail; an allowlisted finding passes; a stale allowlist entry, a reasonless entry and an empty repository fail; and the
     repository itself passes.
 
 .EXAMPLE
@@ -84,23 +84,6 @@ Describe 'Test-LabConsistency.ps1 - findings' {
         $run = Invoke-Gate -Repo (Initialize-LabFixture)
         $run.ExitCode | Should -Be 0 -Because $run.Output
         $run.Output | Should -Match '1 guide\(s\), 1 step section\(s\), 1 validator\(s\), 1 manifest phase\(s\); 0 finding'
-    }
-
-    It 'fails on a validator that compares a property with -eq $false' {
-        $run = Invoke-Gate -Repo (Initialize-LabFixture -Validator 'if ($sa.AllowBlobPublicAccess -eq $false) { "ok" }')
-        $run.ExitCode | Should -Be 1
-        $run.Output | Should -Match '\[NullUnsafeComparison\].*Test-Lab\.ps1'
-    }
-
-    It 'fails on a validator that compares a property with -ne $false' {
-        $run = Invoke-Gate -Repo (Initialize-LabFixture -Validator 'if ($x.Enabled -ne $false) { "ok" }')
-        $run.ExitCode | Should -Be 1
-        $run.Output | Should -Match '\[NullUnsafeComparison\]'
-    }
-
-    It 'does not flag -eq $true or a plain variable' {
-        $run = Invoke-Gate -Repo (Initialize-LabFixture -Validator 'if ($x.Enabled -eq $true -or $flag -eq $false) { "ok" }')
-        $run.ExitCode | Should -Be 0 -Because $run.Output
     }
 
     It 'fails when the last Exit-Lab call of a validator has no -PassCount' {
@@ -243,21 +226,21 @@ Describe 'Test-LabConsistency.ps1 - findings' {
 Describe 'Test-LabConsistency.ps1 - the allowlist' {
 
     BeforeAll {
-        $script:Weak = 'if ($sa.AllowBlobPublicAccess -eq $false) { "ok" }'
-        $script:WeakFile = "module-1-x/1.2-a/scripts/$script:ValidatorName"
+        $script:BareStep = $script:GoodGuide + "`n### Step 1.2.2: Make it`n`nSelect **Create**.`n"
+        $script:GuideFile = 'module-1-x/1.2-a/lab-guide-1.2.md'
     }
 
     It 'lets an allowlisted finding pass' {
         $list = Join-Path $script:Fixture 'allow.psd1'
-        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'NullUnsafeComparison'; File = '$script:WeakFile'; Match = '`$sa.AllowBlobPublicAccess -eq `$false'; Reason = 'fixture' } ) }"
-        $run = Invoke-Gate -Repo (Initialize-LabFixture -Validator $script:Weak) -Allowlist $list
+        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'ChangeStepCommand'; File = '$script:GuideFile'; Match = 'Step 1.2.2: Make it'; Reason = 'fixture' } ) }"
+        $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $script:BareStep) -Allowlist $list
         $run.ExitCode | Should -Be 0 -Because $run.Output
         $run.Output | Should -Match '1 finding\(s\), 0 not allowlisted'
     }
 
     It 'fails on an entry that matches no finding any more' {
         $list = Join-Path $script:Fixture 'stale.psd1'
-        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'NullUnsafeComparison'; File = '$script:WeakFile'; Match = 'gone'; Reason = 'fixture' } ) }"
+        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'ChangeStepCommand'; File = '$script:GuideFile'; Match = 'gone'; Reason = 'fixture' } ) }"
         $run = Invoke-Gate -Repo (Initialize-LabFixture) -Allowlist $list
         $run.ExitCode | Should -Be 1
         $run.Output | Should -Match 'matches no finding any more'
@@ -265,7 +248,7 @@ Describe 'Test-LabConsistency.ps1 - the allowlist' {
 
     It 'fails on an entry without a reason' {
         $list = Join-Path $script:Fixture 'noreason.psd1'
-        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'NullUnsafeComparison'; File = 'a'; Match = 'b'; Reason = '' } ) }"
+        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'ChangeStepCommand'; File = 'a'; Match = 'b'; Reason = '' } ) }"
         $run = Invoke-Gate -Repo (Initialize-LabFixture) -Allowlist $list
         $run.ExitCode | Should -Be 1
         $run.Output | Should -Match 'has no Reason'

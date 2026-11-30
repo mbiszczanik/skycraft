@@ -4,16 +4,11 @@
 
 .DESCRIPTION
     The agent Portal passes of Modules 2 to 5 found most defects in the repository text alone: a
-    validator that fails on an unset property, a guide whose Prerequisites do not match what the
-    lab-cycle graph needs, a guide that does not say what it leaves behind. This script holds the
+    guide whose Prerequisites do not match what the lab-cycle graph needs, a guide that does not
+    say what it leaves behind, a validator that looks up a name no guide creates. This script holds the
     checks that catch those classes on every change (issues #363, #364, #362). Each finding names
     its check, the file and the evidence line.
 
-      NullUnsafeComparison  A lab's Test-Lab.ps1 compares an object property with -eq $false or
-                            -ne $false. A property the learner never touched in the Portal is
-                            often $null while the Bicep writes false, so the comparison counts
-                            an unset property as a violation (or as a pass). Use -not $x or
-                            $x -ne $true.
       PrerequisiteEdges     Every DependsOn edge of a lab in tools/lab-cycle-manifest.psd1 is named
                             ('Lab X.Y') in the Prerequisites section of that lab's guide, and the
                             guide has a Prerequisites section.
@@ -42,6 +37,8 @@
                             line itself (#363 check 6). The last Exit-Lab call decides; a trap
                             handler's call does not.
 
+    Check 1 of #363 (flag -eq $false on a property) is deliberately absent: for AllowBlobPublicAccess
+    and DefaultOutboundAccess an unset value means true, so -eq $false is the secure form (D21).
     Check 5 of #363 (menu paths name their group) is tests/Guide-Menu-Groups.Tests.ps1.
 
     A finding is allowed only through tools/lab-consistency-allowlist.psd1, where every entry
@@ -128,18 +125,6 @@ $findings = [System.Collections.Generic.List[object]]::new()
 function Add-Finding {
     param([string]$Check, [string]$File, [string]$Match, [string]$Detail)
     $findings.Add([pscustomobject]@{ Check = $Check; File = $File; Match = $Match; Detail = $Detail })
-}
-
-# NullUnsafeComparison
-$nullUnsafe = [regex]'(\.\w+|\))\s+-(eq|ne)\s+\$false\b'
-foreach ($file in $validators) {
-    $lines = @(Get-Content -LiteralPath (Join-Path $RepoRoot $file))
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($nullUnsafe.IsMatch($lines[$i])) {
-            Add-Finding -Check 'NullUnsafeComparison' -File $file -Match $lines[$i].Trim() `
-                -Detail "line $($i + 1): a property compared with -eq/-ne `$false; use -not `$x or `$x -ne `$true"
-        }
-    }
 }
 
 # ResultLine
