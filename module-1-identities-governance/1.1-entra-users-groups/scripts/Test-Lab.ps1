@@ -624,6 +624,14 @@ foreach ($item in $expectedGroups) {
     # group or a missing member, so it is reported with the Graph error as one failed check.
     try {
         $members = Get-MgGroupMember -GroupId $group.Id -All -ErrorAction Stop
+        # A membership added seconds ago can read as an empty group for a while (#527, an automated
+        # run checks right after New-LabUser.ps1), so an empty answer is read again before it fails.
+        $waitSeconds = if ($env:SKYCRAFT_GRAPH_RETRY_SECONDS -match '^\d+$') { [int]$env:SKYCRAFT_GRAPH_RETRY_SECONDS } else { 10 }
+        for ($reread = 1; -not $members -and $reread -le 3; $reread++) {
+            Write-Host "  -> [WAIT] $groupName reads as empty; reading again in $waitSeconds s ($reread of 3)." -ForegroundColor Gray
+            Start-Sleep -Seconds $waitSeconds
+            $members = Get-MgGroupMember -GroupId $group.Id -All -ErrorAction Stop
+        }
         if ($members) {
             # Fetch full user details for members to get DisplayName. Only user members: a nested
             # group, service principal or device has no /users/{id}, and its 404 must not fail a
