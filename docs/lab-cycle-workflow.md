@@ -1,0 +1,38 @@
+# Lab cycle workflow (live, without anyone at the screen)
+
+The workflow [`.github/workflows/lab-cycle.yml`](../.github/workflows/lab-cycle.yml) runs the scripted path of the labs you name in the test subscription: each lab's deploy script, its `Test-Lab.ps1`, then the teardown, and reports **passed**, **failed** or **not executed** (#527). It is started by hand (**Actions > Lab cycle (live) > Run workflow**) and has no schedule.
+
+It does not replace the Portal pass: the Portal accepts only a person with MFA, so [`tools/Invoke-GuideDrift.ps1`](guide-drift-campaign.md) stays a run at the screen.
+
+## One-time setup (maintainer)
+
+1. Sign in to Az as an administrator of the test tenant: `Connect-AzAccount -Tenant <tenant-id> -Subscription <subscription-id>`.
+2. Preview, then create the identity:
+
+    ```powershell
+    .\tools\New-LabCycleIdentity.ps1 -TenantId <tenant-id> -SubscriptionId <subscription-id> -WhatIf
+    .\tools\New-LabCycleIdentity.ps1 -TenantId <tenant-id> -SubscriptionId <subscription-id>
+    ```
+
+    It creates or reuses the app registration `skycraft-lab-cycle`, a federated credential that trusts only the GitHub environment `lab-cycle` of this repository (no secret exists), the Microsoft Graph application permissions Module 1 needs with admin consent, and Owner on the subscription.
+3. Create the GitHub environment `lab-cycle` (**Settings > Environments**) and run the three `gh variable set` lines the script prints. They are variables, not secrets.
+
+## Running it
+
+- **labs**: phase ids from [`tools/lab-cycle-manifest.psd1`](../tools/lab-cycle-manifest.psd1), comma-separated. `1.1` (users, guest, groups) and `1.2r` (Lab 1.2's role assignments with the full `Test-Lab.ps1`) run only when named; they use the Graph token of the workflow's Az sign-in (`SKYCRAFT_GRAPH_FROM_AZ`, see [TROUBLESHOOTING.md](../TROUBLESHOOTING.md)).
+- **teardown**: on by default. Off leaves the labs standing for a look in the Portal; tear them down later with `tools/Remove-LabCycle.ps1`.
+- **ops_email**: only for the alert labs (5.1).
+
+## The shared subscription
+
+The course and agent sessions build in the same subscription. Before it changes anything, the run takes the subscription tag `SkyCraftHold` = `<holder> until <UTC time>` with [`tools/Set-LabTenantHold.ps1`](../tools/Set-LabTenantHold.ps1); while another holder's hold has not expired, the run stops as **not executed**. It releases the tag at the end, also after a failure. A hold that was never released expires after its hours. Sessions that build by hand take and release the same tag:
+
+```powershell
+.\tools\Set-LabTenantHold.ps1 -SubscriptionId <subscription-id> -Holder course-session -Action Acquire
+.\tools\Set-LabTenantHold.ps1 -SubscriptionId <subscription-id> -Holder course-session -Action Release
+```
+
+## Results
+
+- The job summary holds the verdict and the cycle report. A failed run opens or updates one tracking issue, whose body names the run id, the exit code and the lab ids, and no transcript.
+- The repository is public, and so are the run's logs: the workflow masks the subscription, tenant and client ids and the tenant's domains before any lab script runs, and uploads no transcript.
