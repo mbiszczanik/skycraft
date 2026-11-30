@@ -15,7 +15,7 @@ It does not replace the Portal pass: the Portal accepts only a person with MFA, 
     ```
 
     It creates or reuses the app registration `skycraft-lab-cycle`, a federated credential that trusts only the GitHub environment `lab-cycle` of this repository (no secret exists), the Microsoft Graph application permissions Module 1 needs with admin consent, and Owner on the subscription.
-3. Create the GitHub environment `lab-cycle` (**Settings > Environments**) and run the three `gh variable set` lines the script prints. They are variables, not secrets.
+3. Create the GitHub environment `lab-cycle` (**Settings > Environments**) and run the three `gh secret set` lines the script prints. The values are ids, not credentials, but only a secret is masked from the first line of a public run log.
 
 ## Running it
 
@@ -34,5 +34,5 @@ The course and agent sessions build in the same subscription. Before it changes 
 
 ## Results
 
-- The job summary holds the verdict and the cycle report. A failed run opens or updates one tracking issue, whose body names the run id, the exit code and the lab ids, and no transcript.
-- The repository is public, and so are the run's logs: the workflow masks the subscription, tenant and client ids and the tenant's domains before any lab script runs, and uploads no transcript.
+- The job summary holds the verdict and a table of the phases (status, exit code, failed step, minutes), no report or transcript text. A failed run opens or updates one tracking issue, whose body names the run id, the exit code and the lab ids, and no transcript.
+- The repository is public, and so are the run's logs: the subscription, tenant and client ids are environment secrets, the workflow masks the tenant's domains before any lab script runs, and it uploads no transcript. A lab script can still print an object or role assignment id it creates; those name throwaway lab objects.

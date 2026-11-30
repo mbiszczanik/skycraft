@@ -795,7 +795,9 @@ foreach ($assign in $assignments) {
                         # Graph answers a membership that exists with "added object references already exist".
                         if ($_.Exception.Message -match 'already exist') { Write-Host "  -> [INFO] Already a member." -ForegroundColor Gray; break }
                         if ($attempt -ge 6) { throw }
-                        Write-Host "  -> [WAIT] attempt $attempt refused ($($_.Exception.Message.Split([Environment]::NewLine)[0])); trying again in $waitSeconds s." -ForegroundColor Gray
+                        # The object id is left out: this line can land in a public CI log (#527).
+                        $reason = $_.Exception.Message.Split([Environment]::NewLine)[0] -replace '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', '<id>'
+                        Write-Host "  -> [WAIT] attempt $attempt refused ($reason); trying again in $waitSeconds s." -ForegroundColor Gray
                         Start-Sleep -Seconds $waitSeconds
                     }
                 }

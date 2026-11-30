@@ -15,7 +15,8 @@
          role, so Contributor alone is not enough).
 
     It ends by printing the three values the workflow reads (client id, tenant id, subscription id).
-    None of them is a secret; they go into the GitHub environment as variables.
+    None of them is a credential, but they go into the GitHub environment as secrets: only a secret
+    is masked from a public run log's first line.
 
     Run it with -WhatIf first: every create and grant goes through ShouldProcess.
 
@@ -186,7 +187,7 @@ Grant-LabCycleGraphRole -ServicePrincipalId $sp.id -Role $script:GraphRole
 Grant-LabCycleOwner -ServicePrincipalId $sp.id -Subscription $SubscriptionId
 
 Write-Host ''
-Write-Host "Set these as variables (not secrets) of the GitHub environment '$Environment':" -ForegroundColor Cyan
-Write-Host "  gh variable set AZURE_CLIENT_ID --env $Environment --repo $Repository --body $($app.appId)"
-Write-Host "  gh variable set AZURE_TENANT_ID --env $Environment --repo $Repository --body $TenantId"
-Write-Host "  gh variable set AZURE_SUBSCRIPTION_ID --env $Environment --repo $Repository --body $SubscriptionId"
+Write-Host "Set these as secrets of the GitHub environment '$Environment' (ids, masked in public logs only as secrets):" -ForegroundColor Cyan
+Write-Host "  gh secret set AZURE_CLIENT_ID --env $Environment --repo $Repository --body $($app.appId)"
+Write-Host "  gh secret set AZURE_TENANT_ID --env $Environment --repo $Repository --body $TenantId"
+Write-Host "  gh secret set AZURE_SUBSCRIPTION_ID --env $Environment --repo $Repository --body $SubscriptionId"
