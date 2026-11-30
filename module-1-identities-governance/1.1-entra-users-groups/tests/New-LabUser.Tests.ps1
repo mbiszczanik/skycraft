@@ -425,3 +425,76 @@ function New-MgUser {
         $script:DemoCalled | Should -BeFalse
     }
 }
+
+Describe 'New-LabUser.ps1 - memberships use the created ids and outlast the directory delay (#527)' {
+    BeforeAll {
+        Import-Module (Join-Path $PSScriptRoot '..' '..' '..' 'tests' 'Support' 'LabScriptStub.psm1') -Force
+
+        $requiredModules = @('Microsoft.Graph.Authentication', 'Microsoft.Graph.Users', 'Microsoft.Graph.Groups', 'Microsoft.Graph.Identity.DirectoryManagement', 'Microsoft.Graph.Identity.SignIns')
+        $stubCommands = @('Get-MgContext', 'Connect-MgGraph', 'Disconnect-MgGraph', 'Get-MgDomain', 'Get-MgUser', 'Get-MgGroup', 'Get-MgGroupMember', 'New-MgUser', 'New-MgGroup', 'New-MgGroupMember', 'New-MgInvitation')
+
+        # Lookups by filter find nothing (the delay after a create); creates return ids; New-MgGroupMember
+        # refuses as SKYCRAFT_STUB_MEMBER says: 'once' (first try of each pair), 'exists', or never.
+        $stubBody = @'
+function Get-MgContext {
+    [CmdletBinding()] param()
+    [pscustomobject]@{ TenantId = '00000000-0000-0000-0000-000000000000'; Account = 'stub-admin@contoso.example'; AppName = 'x'; AuthType = 'Delegated'
+        Scopes = @('User.ReadWrite.All', 'Group.ReadWrite.All', 'Directory.ReadWrite.All', 'Domain.Read.All', 'User.Invite.All') }
+}
+function Connect-MgGraph    { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function Disconnect-MgGraph { [CmdletBinding()] param() }
+function Get-MgDomain       { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) [pscustomobject]@{ Id = 'contoso.example'; IsDefault = $true; IsInitial = $true } }
+function Get-MgUser         { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function Get-MgGroup        { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function Get-MgGroupMember  { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function New-MgInvitation   { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function New-MgUser         { [CmdletBinding()] param($UserPrincipalName, $DisplayName, [Parameter(ValueFromRemainingArguments)]$Rest) [pscustomobject]@{ DisplayName = $DisplayName; Id = "u-$($UserPrincipalName.Split('@')[0])" } }
+function New-MgGroup        { [CmdletBinding()] param($DisplayName, [Parameter(ValueFromRemainingArguments)]$Rest) [pscustomobject]@{ DisplayName = $DisplayName; Id = "g-$DisplayName" } }
+function New-MgGroupMember {
+    [CmdletBinding()] param($GroupId, $DirectoryObjectId)
+    $seen = "$env:SKYCRAFT_STUB_LOG.$GroupId"
+    if ($env:SKYCRAFT_STUB_MEMBER -eq 'exists') { throw 'One or more added object references already exist for the following modified properties: members.' }
+    if ($env:SKYCRAFT_STUB_MEMBER -eq 'once' -and -not (Test-Path -LiteralPath $seen)) { Set-Content -LiteralPath $seen -Value 1; throw "Resource '$DirectoryObjectId' does not exist or one of its queried reference-property objects are not present." }
+    Add-Content -LiteralPath $env:SKYCRAFT_STUB_LOG -Value "$GroupId|$DirectoryObjectId"
+}
+'@
+        $stub = Initialize-LabScriptStub -Name 'SkyCraftGraphMemberStub' -Command $stubCommands -Body $stubBody -RequiredModule $requiredModules
+        $script:MemberStubDir = $stub.Directory
+
+        function Invoke-MemberRun {
+            param([string]$Mode)
+            $log = Join-Path $stub.Directory ("member-$Mode-" + [guid]::NewGuid().ToString('N') + '.log')
+            $run = Invoke-LabScriptWithStub -Stub $stub -ScriptPath $script:ScriptPath -ArgumentList @() -Environment @{
+                SKYCRAFT_STUB_LOG = $log; SKYCRAFT_STUB_MEMBER = $Mode; SKYCRAFT_GRAPH_RETRY_SECONDS = '0'
+                SKYCRAFT_GRAPH_TENANT_ID = ''; SKYCRAFT_GRAPH_CLIENT_ID = ''; SKYCRAFT_GRAPH_CLIENT_SECRET = ''; SKYCRAFT_GRAPH_CERT_THUMBPRINT = ''; SKYCRAFT_UNATTENDED = ''
+            }
+            $adds = if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() }
+            [pscustomobject]@{ ExitCode = $run.ExitCode; Output = $run.Output; Refused = $run.Refused; Adds = $adds }
+        }
+
+        $script:Direct = Invoke-MemberRun -Mode 'never'
+        $script:Retried = Invoke-MemberRun -Mode 'once'
+        $script:Existing = Invoke-MemberRun -Mode 'exists'
+    }
+
+    AfterAll {
+        if ($script:MemberStubDir) { Remove-Item -LiteralPath $script:MemberStubDir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'adds the three members by the ids the creates returned, though a filter lookup finds nothing yet' {
+        $script:Direct.Refused | Should -BeFalse
+        @($script:Direct.Adds) | Should -Be @('g-SkyCraft-Admins|u-malfurion.stormrage', 'g-SkyCraft-Developers|u-khadgar.archmage', 'g-SkyCraft-Testers|u-chromie.timewalker')
+        $script:Direct.ExitCode | Should -Be 0 -Because $script:Direct.Output
+    }
+
+    It 'retries a membership the directory refuses while a new object replicates, and succeeds' {
+        $script:Retried.Output | Should -Match '\[WAIT\] attempt 1 refused'
+        @($script:Retried.Adds).Count | Should -Be 3
+        $script:Retried.ExitCode | Should -Be 0 -Because $script:Retried.Output
+    }
+
+    It 'reads "already exist" as a membership that is there, not a failure' {
+        $script:Existing.Output | Should -Match 'Already a member'
+        $script:Existing.ExitCode | Should -Be 0 -Because $script:Existing.Output
+    }
+}

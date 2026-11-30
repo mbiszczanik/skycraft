@@ -620,6 +620,9 @@ $users = @(
 
 Write-Host "`n=== Creating Internal Users ===" -ForegroundColor Cyan
 $createdUserUpns = [System.Collections.Generic.List[string]]::new()
+# Object ids as creation or the existence check returned them, so the membership step never has to
+# find a just-created object by filter, which Microsoft Graph indexes only after a delay (#527).
+$objectId = @{}
 
 # Counts every failed step so the script ends with exit 1 instead of 0 (#340).
 $script:setupFailures = 0
@@ -636,6 +639,7 @@ foreach ($user in $users) {
             # Check if user exists
             $existing = Get-MgUser -Filter "UserPrincipalName eq '$upn'" -ErrorAction SilentlyContinue
             if ($existing) {
+                $objectId[$upn] = @($existing)[0].Id
                 Write-Host "  -> [INFO] User $upn already exists. Skipping; the existing password is unchanged." -ForegroundColor Gray
             }
             else {
@@ -654,6 +658,7 @@ foreach ($user in $users) {
                     if ($user[$key]) { $userParams[$key] = $user[$key] }
                 }
                 $newUser = New-MgUser @userParams -ErrorAction Stop
+                $objectId[$upn] = $newUser.Id
                 $createdUserUpns.Add($upn)
                 Write-Host "  -> [SUCCESS] Created user: $($newUser.DisplayName)" -ForegroundColor Green
             }
@@ -732,6 +737,7 @@ foreach ($group in $groups) {
         else {
             $existing = Get-MgGroup -Filter "DisplayName eq '$($group.DisplayName)'" -ErrorAction SilentlyContinue
             if ($existing) {
+                $objectId[$group.DisplayName] = @($existing)[0].Id
                 Write-Host "  -> [INFO] Group exists. Skipping." -ForegroundColor Gray
             }
             else {
@@ -743,6 +749,7 @@ foreach ($group in $groups) {
                     MailNickname    = ($group.DisplayName -replace "[^a-zA-Z0-9]", "")
                 }
                 $newGroup = New-MgGroup @groupParams -ErrorAction Stop
+                $objectId[$group.DisplayName] = $newGroup.Id
                 Write-Host "  -> [SUCCESS] Created group: $($newGroup.DisplayName)" -ForegroundColor Green
             }
         }
@@ -768,23 +775,30 @@ foreach ($assign in $assignments) {
             Write-Host "  -> [DEMO] Should assign membership." -ForegroundColor Gray
         }
         else {
-            $user = Get-MgUser -Filter "UserPrincipalName eq '$($assign.UserUPN)'" -ErrorAction SilentlyContinue
-            $group = Get-MgGroup -Filter "DisplayName eq '$($assign.GroupName)'" -ErrorAction SilentlyContinue
-
-            if ($user -and $group) {
-                # Check if already member
-                $isMember = Get-MgGroupMember -GroupId $group.Id -Filter "id eq '$($user.Id)'" -ErrorAction SilentlyContinue
-                if ($isMember) {
-                    Write-Host "  -> [INFO] Already a member." -ForegroundColor Gray
-                }
-                else {
-                    New-MgGroupMember -GroupId $group.Id -DirectoryObjectId $user.Id -ErrorAction Stop
-                    Write-Host "  -> [SUCCESS] member added." -ForegroundColor Green
-                }
+            $userId = $objectId[$assign.UserUPN]
+            $groupId = $objectId[$assign.GroupName]
+            if (-not $userId -or -not $groupId) {
+                Write-Host "  -> [ERROR] $(if (-not $userId) { $assign.UserUPN } else { $assign.GroupName }) was neither created nor found above, membership not added." -ForegroundColor Red
+                $script:setupFailures++
             }
             else {
-                Write-Host "  -> [ERROR] User or group not found, membership not added." -ForegroundColor Red
-                $script:setupFailures++
+                # A just-created object can be missing for a while on the replica that serves the
+                # next write (seconds to a minute), so a refusal is retried, a bounded number of times.
+                $waitSeconds = if ($env:SKYCRAFT_GRAPH_RETRY_SECONDS -match '^\d+$') { [int]$env:SKYCRAFT_GRAPH_RETRY_SECONDS } else { 10 }
+                for ($attempt = 1; ; $attempt++) {
+                    try {
+                        New-MgGroupMember -GroupId $groupId -DirectoryObjectId $userId -ErrorAction Stop
+                        Write-Host "  -> [SUCCESS] member added." -ForegroundColor Green
+                        break
+                    }
+                    catch {
+                        # Graph answers a membership that exists with "added object references already exist".
+                        if ($_.Exception.Message -match 'already exist') { Write-Host "  -> [INFO] Already a member." -ForegroundColor Gray; break }
+                        if ($attempt -ge 6) { throw }
+                        Write-Host "  -> [WAIT] attempt $attempt refused ($($_.Exception.Message.Split([Environment]::NewLine)[0])); trying again in $waitSeconds s." -ForegroundColor Gray
+                        Start-Sleep -Seconds $waitSeconds
+                    }
+                }
             }
         }
     }
