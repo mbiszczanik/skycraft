@@ -125,11 +125,19 @@ function Get-LabGraphAuthPlan {
 
         # Running in Azure Cloud Shell; read from the host when omitted.
         [Parameter(Mandatory = $false)]
-        [bool]$CloudShell
+        [bool]$CloudShell,
+
+        # Take the Graph token from the Az sign-in (SKYCRAFT_GRAPH_FROM_AZ); read from the environment when omitted.
+        [Parameter(Mandatory = $false)]
+        [bool]$FromAz
     )
 
     if (-not $PSBoundParameters.ContainsKey('CloudShell')) {
         $CloudShell = ($env:POWERSHELL_DISTRIBUTION_CHANNEL -eq 'CloudShell') -or ("$env:AZUREPS_HOST_ENVIRONMENT" -like 'cloud-shell*')
+    }
+
+    if (-not $PSBoundParameters.ContainsKey('FromAz')) {
+        $FromAz = -not [string]::IsNullOrWhiteSpace($env:SKYCRAFT_GRAPH_FROM_AZ)
     }
 
     if (-not $PSBoundParameters.ContainsKey('EnvironmentValue')) {
@@ -196,6 +204,28 @@ function Get-LabGraphAuthPlan {
 
             return [pscustomobject]@{
                 Mode             = 'CloudShell'
+                Reason           = $reason
+                TenantId         = $setting['TenantId']
+                TenantSource     = $tenantSource
+                ClientId         = $null
+                ConnectParameter = $null
+                TokenParameter   = $tokenParameter
+            }
+        }
+
+        # An automated run signed in to Az as a workload identity (GitHub Actions with OIDC, #527)
+        # has no secret or certificate to give Graph; the Az sign-in's own Graph token, app-only with
+        # the identity's application permissions, never prompts. Asked for, never guessed.
+        if ($FromAz) {
+            $tokenParameter = @{ ResourceTypeName = 'MSGraph'; AsSecureString = $true; ErrorAction = 'Stop' }
+            $reason = 'SKYCRAFT_GRAPH_FROM_AZ is set - signing in with the Microsoft Graph token of the Az sign-in.'
+            if ($setting['TenantId']) {
+                $tokenParameter['TenantId'] = $setting['TenantId']
+                $reason = "SKYCRAFT_GRAPH_FROM_AZ is set - signing in with the Microsoft Graph token of the Az sign-in to tenant $($setting['TenantId']) (from $tenantSource)."
+            }
+
+            return [pscustomobject]@{
+                Mode             = 'AzToken'
                 Reason           = $reason
                 TenantId         = $setting['TenantId']
                 TenantSource     = $tenantSource
@@ -356,7 +386,7 @@ function Connect-LabGraph {
 
     if ($plan.Mode -eq 'Blocked') { throw $plan.Reason }
 
-    if ($plan.Mode -in 'Interactive', 'CloudShell') {
+    if ($plan.Mode -in 'Interactive', 'CloudShell', 'AzToken') {
         # The two implicit sources disagree: the Graph sign-in and an Az context, which may be a
         # restored one. Neither silently wins: the learner chooses, before anything is created,
         # checked or deleted in either tenant (#300). -TenantId or SKYCRAFT_GRAPH_TENANT_ID decides.
@@ -394,8 +424,8 @@ function Connect-LabGraph {
     }
 
     $connectParameter = $plan.ConnectParameter
-    if ($plan.Mode -eq 'CloudShell') {
-        # Get-AzAccessToken loads Az.Accounts, which Cloud Shell ships.
+    if ($plan.Mode -in 'CloudShell', 'AzToken') {
+        # Get-AzAccessToken loads Az.Accounts, which Cloud Shell ships and an AzToken run signed in with.
         $tokenParameter = $plan.TokenParameter
         $connectParameter = @{ AccessToken = (Get-AzAccessToken @tokenParameter).Token; NoWelcome = $true; ErrorAction = 'Stop' }
     }
@@ -406,12 +436,16 @@ function Connect-LabGraph {
         throw "Microsoft Graph sign-in did not complete: Connect-MgGraph returned without an error but left no signed-in account or tenant. A likely cause is missing consent for the permissions this script requests ($($Scope -join ', ')), or for the app registration's application permissions when signing in app-only. See TROUBLESHOOTING.md."
     }
 
-    # Cloud Shell's token holds the scopes Cloud Shell was granted, not the requested ones: stop
-    # before any Graph change when they fall short (#418).
-    if ($plan.Mode -eq 'CloudShell') {
+    # A borrowed token holds what its sign-in was granted, not the requested scopes: stop before any
+    # Graph change when they fall short (#418). An app-only token's context lists its application
+    # roles as Scopes, so the same comparison serves the AzToken plan (#527).
+    if ($plan.Mode -in 'CloudShell', 'AzToken') {
         $missing = @(& $missingScope $context $Scope)
         if ($missing.Count -gt 0) {
             Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
+            if ($plan.Mode -eq 'AzToken') {
+                throw "The Microsoft Graph token of the Az sign-in lacks $($missing -join ', '), which this script needs. Grant the signed-in identity these Microsoft Graph application permissions with admin consent (tools/New-LabCycleIdentity.ps1 does), or unset SKYCRAFT_GRAPH_FROM_AZ. See TROUBLESHOOTING.md."
+            }
             throw "In Azure Cloud Shell this script signs in with Cloud Shell's own sign-in, and its Microsoft Graph token lacks $($missing -join ', '), which this script needs. Cloud Shell has no browser for a sign-in with other permissions, and a tenant with security defaults refuses a device code sign-in (error 530035). Run this script in PowerShell 7 on your own machine, or do its steps in the Portal. See TROUBLESHOOTING.md."
         }
     }

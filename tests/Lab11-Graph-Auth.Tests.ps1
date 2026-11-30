@@ -1113,6 +1113,109 @@ Describe 'Get-LabGraphAuthPlan - Azure Cloud Shell (#418)' {
     }
 }
 
+Describe 'Get-LabGraphAuthPlan - the Graph token of the Az sign-in (#527)' {
+
+    It 'plans the Az sign-in''s token when SKYCRAFT_GRAPH_FROM_AZ is set and no principal is configured' {
+        $plan = Get-LabGraphAuthPlan -Scope $script:Scope -EnvironmentValue $script:EmptyEnv -AzContextTenantId $script:TenantId -Unattended $true -CloudShell $false -FromAz $true
+
+        $plan.Mode                            | Should -Be 'AzToken'
+        $plan.ConnectParameter                | Should -BeNullOrEmpty
+        $plan.TokenParameter.ResourceTypeName | Should -Be 'MSGraph'
+        $plan.TokenParameter.TenantId         | Should -Be $script:TenantId
+        $plan.Reason                          | Should -Match 'SKYCRAFT_GRAPH_FROM_AZ'
+    }
+
+    It 'is never chosen without SKYCRAFT_GRAPH_FROM_AZ: an unattended run without it stays blocked' {
+        (Get-LabGraphAuthPlan -Scope $script:Scope -EnvironmentValue $script:EmptyEnv -Unattended $true -CloudShell $false -FromAz $false).Mode |
+            Should -Be 'Blocked'
+    }
+
+    It 'still prefers a configured service principal' {
+        $fixture = Get-EnvFixture -TenantId $script:TenantId -ClientId $script:ClientId -ClientSecret $script:Secret
+        (Get-LabGraphAuthPlan -Scope $script:Scope -EnvironmentValue $fixture -Unattended $true -CloudShell $false -FromAz $true).Mode |
+            Should -Be 'ClientSecret'
+    }
+
+    It 'reads SKYCRAFT_GRAPH_FROM_AZ when -FromAz is not given' {
+        $saved = $env:SKYCRAFT_GRAPH_FROM_AZ
+        try {
+            $env:SKYCRAFT_GRAPH_FROM_AZ = $null
+            (Get-LabGraphAuthPlan -Scope $script:Scope -EnvironmentValue $script:EmptyEnv -Unattended $true -CloudShell $false).Mode | Should -Be 'Blocked'
+            $env:SKYCRAFT_GRAPH_FROM_AZ = '1'
+            (Get-LabGraphAuthPlan -Scope $script:Scope -EnvironmentValue $script:EmptyEnv -Unattended $true -CloudShell $false).Mode | Should -Be 'AzToken'
+        }
+        finally { $env:SKYCRAFT_GRAPH_FROM_AZ = $saved }
+    }
+}
+
+Describe 'Connect-LabGraph - the Graph token of the Az sign-in (#527)' {
+
+    BeforeAll {
+        $connectAst = $script:FunctionByScript['New-LabUser.ps1'] |
+            Where-Object { $_.Name -eq 'Connect-LabGraph' }
+        . ([scriptblock]::Create($connectAst.Extent.Text))
+
+        function Get-LabGraphAuthPlan { $script:Plan }
+        function Get-MgContext { if ($script:Connected) { $script:ContextAfter } else { $script:ContextBefore } }
+        function Connect-MgGraph {
+            [CmdletBinding()]
+            param([string[]]$Scopes, $AccessToken, [switch]$NoWelcome, [Parameter(ValueFromRemainingArguments)]$Rest)
+            $null = $Rest, $NoWelcome, $Scopes
+            $script:Connected    = $true
+            $script:ConnectToken = $AccessToken
+        }
+        function Disconnect-MgGraph { $script:Disconnected = $true }
+        function Get-AzContext { }
+        function Get-AzAccessToken {
+            param([string]$ResourceTypeName, [switch]$AsSecureString, [string]$TenantId, [Parameter(ValueFromRemainingArguments)]$Rest)
+            $null = $Rest, $AsSecureString, $TenantId
+            $script:TokenResource = $ResourceTypeName
+            [pscustomobject]@{ Token = 'stub-token' }
+        }
+
+        $script:SetupScope = @('User.ReadWrite.All', 'Group.ReadWrite.All', 'Directory.ReadWrite.All', 'Domain.Read.All', 'User.Invite.All')
+
+        # An app-only token's context: no account, the app's name, its application roles as Scopes.
+        function Get-AppTokenContextFixture {
+            param([string[]]$Roles)
+            [pscustomobject]@{ TenantId = $script:TenantId; Account = $null; AppName = 'skycraft-lab-cycle'; AuthType = 'UserProvidedAccessToken'; Scopes = $Roles }
+        }
+    }
+
+    BeforeEach {
+        $script:Plan = [pscustomobject]@{
+            Mode             = 'AzToken'
+            Reason           = 'stub AzToken plan'
+            TenantId         = $script:TenantId
+            TenantSource     = 'the Az context'
+            ConnectParameter = $null
+            TokenParameter   = @{ ResourceTypeName = 'MSGraph'; AsSecureString = $true; TenantId = $script:TenantId; ErrorAction = 'Stop' }
+        }
+        $script:Connected     = $false
+        $script:Disconnected  = $false
+        $script:ConnectToken  = $null
+        $script:TokenResource = $null
+        $script:ContextBefore = $null
+        $script:ContextAfter  = Get-AppTokenContextFixture -Roles $script:SetupScope
+    }
+
+    It 'connects with the Az sign-in''s Microsoft Graph token' {
+        $context = Connect-LabGraph -Scope $script:SetupScope 6>$null
+
+        $script:TokenResource | Should -Be 'MSGraph'
+        $script:ConnectToken  | Should -Be 'stub-token'
+        $context.AppName      | Should -Be 'skycraft-lab-cycle'
+    }
+
+    It 'stops before any change, names the role and disconnects when the identity lacks it' {
+        $script:ContextAfter = Get-AppTokenContextFixture -Roles @('Group.ReadWrite.All', 'Directory.Read.All')
+
+        { Connect-LabGraph -Scope @('User.ReadWrite.All') 6>$null } |
+            Should -Throw -ExpectedMessage '*lacks User.ReadWrite.All*New-LabCycleIdentity.ps1*'
+        $script:Disconnected | Should -BeTrue
+    }
+}
+
 Describe 'Connect-LabGraph - Azure Cloud Shell signs in with its own token (#418)' {
 
     BeforeAll {
