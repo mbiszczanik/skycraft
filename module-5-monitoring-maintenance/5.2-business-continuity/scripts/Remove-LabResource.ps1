@@ -615,6 +615,7 @@ $lockGroups = @(foreach ($r in $resourcesToDelete) {
 })
 $lockFailures = Invoke-LabWithoutLock -ResourceGroupName $lockGroups -WhatIf:$WhatIfPreference -Action {
     # 1. Delete Blob Backup Instances
+    $blobInstanceDeleted = $false
     foreach ($r in $resourcesToDelete | Where-Object { $_.Type -eq 'BlobInstance' }) {
         if (-not $PSCmdlet.ShouldProcess($r.Name, 'Delete blob backup instance')) { continue }
         Write-Host "  Deleting Blob Backup Instance: $($r.Name)..." -ForegroundColor Gray
@@ -624,10 +625,24 @@ $lockFailures = Invoke-LabWithoutLock -ResourceGroupName $lockGroups -WhatIf:$Wh
                 -VaultName $bvName `
                 -Name $r.Name | Out-Null
             Write-Host "  ✓ Deleted" -ForegroundColor Green
-            Write-Host "  [INFO] Point-in-time restore, which blob backup turned on, may stay on $storageAccount; Lab 4.2's cleanup turns it off." -ForegroundColor Gray
+            $blobInstanceDeleted = $true
         } catch {
             $script:cleanupFailures++
             Write-Host "  [ERROR] Could not delete blob backup instance '$($r.Name)': $_" -ForegroundColor Red
+        }
+    }
+
+    # Blob backup turned point-in-time restore on; left on, it keeps Lab 4.x's Bicep from lowering the soft delete days (#364).
+    if ($blobInstanceDeleted -and $PSCmdlet.ShouldProcess($storageAccount, 'Turn off point-in-time restore')) {
+        try {
+            $blobService = Get-AzStorageBlobServiceProperty -ResourceGroupName $prodRg -StorageAccountName $storageAccount -ErrorAction Stop
+            if ($blobService.RestorePolicy.Enabled) {
+                Disable-AzStorageBlobRestorePolicy -ResourceGroupName $prodRg -StorageAccountName $storageAccount -ErrorAction Stop | Out-Null
+                Write-Host "  ✓ Turned off point-in-time restore on $storageAccount (blob backup had turned it on)" -ForegroundColor Green
+            }
+        } catch {
+            $script:cleanupFailures++
+            Write-Host "  [ERROR] Could not turn off point-in-time restore on ${storageAccount}: $_" -ForegroundColor Red
         }
     }
 
