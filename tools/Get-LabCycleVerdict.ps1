@@ -64,7 +64,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # Constant on purpose: one title lets a workflow find and update the open issue.
-$issueTitle = 'Scheduled lab cycle did not pass'
+$issueTitle = 'Live lab cycle did not pass'
 $idPattern = '^[0-9A-Za-z._-]+$'
 
 function Exit-WithBadInput {
