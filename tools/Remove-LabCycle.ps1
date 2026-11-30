@@ -169,6 +169,14 @@
     tell. The default lists the budgets with Get-LabArmBudget and picks by name. An entry with a
     KeptByDesign reason is reported as kept and is not probed.
 
+.PARAMETER PolicyAssignmentProbe
+    Given an AssertAbsentPolicyAssignments entry and the subscription id, returns the Lab 1.3
+    policy assignments that entry names still applied at subscription scope, nothing when there
+    are none, and throws when it cannot tell. The default lists the assignments with
+    Get-AzPolicyAssignment and matches them the way Lab 1.3 does (its
+    scripts/LabPolicyAssignment.ps1: definition plus resource or display name). KeptByDesign works
+    as for budgets.
+
 .PARAMETER DiagnosticTargetProbe
     Lists vault and storage diagnostic target IDs within the named resource group.
 
@@ -291,6 +299,17 @@ param(
         # Listed by name from the whole subscription scope, so a missing budget is an empty match
         # and only a failed listing throws. Resource group budgets go with their group.
         Get-LabArmBudget -Scope "/subscriptions/$SubId" | Where-Object { $_.Name -eq $Entry.Name }
+    },
+
+    [Parameter()]
+    [scriptblock]$PolicyAssignmentProbe = {
+        param($Entry, $SubId)
+        # Lab 1.3's own matcher, so the check and the lab agree on which assignment is the guide's.
+        . (Join-Path $LabRoot 'module-1-identities-governance/1.3-governance/scripts/LabPolicyAssignment.ps1')
+        $spec = @(Get-LabPolicyAssignmentSpec | Where-Object { $_.Name -eq $Entry.Name })
+        if ($spec.Count -ne 1) { throw "Lab 1.3 has no policy assignment spec named '$($Entry.Name)'." }
+        $all = @(Get-AzPolicyAssignment -Scope "/subscriptions/$SubId" -ErrorAction Stop)
+        Select-LabPolicyAssignment -Assignment $all -SubscriptionId $SubId -Spec $spec[0]
     },
 
     [Parameter()]
@@ -680,30 +699,37 @@ else {
             }
         }
 
-        # Subscription-scope budgets a lab creates and its own teardown removes (#526). A listing
-        # that throws is a failed assertion, never 'gone'.
-        foreach ($entry in @($sweep.AssertAbsentBudgets | Where-Object { $_ })) {
-            $label = "Lab $($entry.Lab) budget '$($entry.Name)'"
-            if ($entry.KeptByDesign) {
-                $assertions.Add(@{ Name = 'budget absent'; Ok = $true; Detail = "$label is kept by design: $($entry.KeptByDesign)" })
-                Write-Host "    [KEPT] $label - $($entry.KeptByDesign)" -ForegroundColor Yellow
-                continue
-            }
-            try { $survivor = & $BudgetProbe $entry $SubscriptionId }
-            catch {
-                $detail = "Could not check whether $label is gone. A check that failed is not 'gone'; run it again once the cause is fixed. Error: $_"
-                $assertions.Add(@{ Name = 'budget absent'; Ok = $false; Detail = $detail })
-                Write-Host "    [FAIL] $detail" -ForegroundColor Red
-                continue
-            }
-            if ($survivor) {
-                $detail = "$label still exists at subscription scope. Lab $($entry.Lab)'s own Remove-LabResource.ps1 removes it, so check that lab's transcript."
-                $assertions.Add(@{ Name = 'budget absent'; Ok = $false; Detail = $detail })
-                Write-Host "    [FAIL] $detail" -ForegroundColor Red
-            }
-            else {
-                $assertions.Add(@{ Name = 'budget absent'; Ok = $true; Detail = "$($entry.Name) is gone" })
-                Write-Host "    [ OK ] $label is gone" -ForegroundColor Green
+        # Subscription-scope budgets and policy assignments a lab creates and its own teardown
+        # removes (#526). A listing that throws is a failed assertion, never 'gone'.
+        $subscriptionScoped = @(
+            @{ Kind = 'budget'; Entries = $sweep.AssertAbsentBudgets; Probe = $BudgetProbe }
+            @{ Kind = 'policy assignment'; Entries = $sweep.AssertAbsentPolicyAssignments; Probe = $PolicyAssignmentProbe }
+        )
+        foreach ($check in $subscriptionScoped) {
+            $assertionName = "$($check.Kind) absent"
+            foreach ($entry in @($check.Entries | Where-Object { $_ })) {
+                $label = "Lab $($entry.Lab) $($check.Kind) '$($entry.Name)'"
+                if ($entry.KeptByDesign) {
+                    $assertions.Add(@{ Name = $assertionName; Ok = $true; Detail = "$label is kept by design: $($entry.KeptByDesign)" })
+                    Write-Host "    [KEPT] $label - $($entry.KeptByDesign)" -ForegroundColor Yellow
+                    continue
+                }
+                try { $survivor = & $check.Probe $entry $SubscriptionId }
+                catch {
+                    $detail = "Could not check whether $label is gone. A check that failed is not 'gone'; run it again once the cause is fixed. Error: $_"
+                    $assertions.Add(@{ Name = $assertionName; Ok = $false; Detail = $detail })
+                    Write-Host "    [FAIL] $detail" -ForegroundColor Red
+                    continue
+                }
+                if ($survivor) {
+                    $detail = "$label still exists at subscription scope. Lab $($entry.Lab)'s own Remove-LabResource.ps1 removes it, so check that lab's transcript."
+                    $assertions.Add(@{ Name = $assertionName; Ok = $false; Detail = $detail })
+                    Write-Host "    [FAIL] $detail" -ForegroundColor Red
+                }
+                else {
+                    $assertions.Add(@{ Name = $assertionName; Ok = $true; Detail = "$($entry.Name) is gone" })
+                    Write-Host "    [ OK ] $label is gone" -ForegroundColor Green
+                }
             }
         }
 

@@ -594,6 +594,17 @@
             @{ Name = 'SkyCraft-Monthly-Budget'; Lab = '1.3' }
         )
 
+        # Lab 1.3's policy assignments at subscription scope that must be gone once teardown has
+        # run (#526, decision D19: policy assignments only, no role assignments or locks). Name is
+        # the Name of a spec in Lab 1.3's scripts/LabPolicyAssignment.ps1, which matches an
+        # assignment by its definition and its resource or display name. KeptByDesign as above.
+        AssertAbsentPolicyAssignments = @(
+            @{ Name = 'Require-Environment-Tag-RG'; Lab = '1.3' }
+            @{ Name = 'Enforce-Project-Tag'; Lab = '1.3' }
+            @{ Name = 'Inherit-Project-Tag'; Lab = '1.3' }
+            @{ Name = 'Restrict-Azure-Regions'; Lab = '1.3' }
+        )
+
         # Deleted last, after every lab teardown has run against them. Emptied by the per-lab
         # scripts; removed here so the subscription is left as the cycle found it.
         #
