@@ -30,9 +30,6 @@ on:
         description: 'Address for the alert labs (5.1); leave empty for Module 1'
         required: false
         default: ''
-  # TEMPORARY (#527): the first live run from the pull request branch, before the file is on main.
-  push:
-    branches: [feature/527-lab-cycle-oidc]
 
 permissions:
   contents: read
@@ -49,8 +46,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: lab-cycle
     timeout-minutes: 300
-    # TEMPORARY (#527): a push runs only with [live-cycle] in the commit message.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[live-cycle]')
     # Inputs and variables reach the scripts as environment variables, never pasted into script
     # text, so a value cannot inject PowerShell into a step.
     env:
@@ -58,8 +53,8 @@ jobs:
       TENANT: ${{ secrets.AZURE_TENANT_ID }}
       CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
       HOLDER: lab-cycle-${{ github.run_id }}
-      LABS: ${{ inputs.labs || '1.1,1.2,1.2r,1.3' }}
-      TEARDOWN: ${{ github.event_name == 'push' && 'true' || inputs.teardown }}
+      LABS: ${{ inputs.labs }}
+      TEARDOWN: ${{ inputs.teardown }}
       OPS_EMAIL: ${{ inputs.ops_email }}
       RUN_ID: ${{ github.run_id }}
     steps:
