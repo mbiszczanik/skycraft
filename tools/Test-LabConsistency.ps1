@@ -27,9 +27,11 @@
                             ("Section N"), and every "Section N" of the list has a heading (#363
                             check 3, #357).
       ObjectiveSection      An objective that cites "(Section N)" cites a section the body has.
-      ChangeStepCommand     Warn-only, never fails the gate (#363 check 4): a "### Step X.Y.N" section that
-                            changes Azure and has neither a powershell/pwsh block nor the words
-                            "Portal only". Heuristic; one [WARN] per guide lists the steps.
+      ChangeStepCommand     A "### Step X.Y.N" section that changes Azure (a bold Create, Save,
+                            Apply, Add, Delete ... or Review + create) has a powershell/pwsh block
+                            or the words "Portal only" (#363 check 4). One finding per step, its
+                            Match the heading. A heuristic: a step that only names such a button
+                            (a table cell, "Do not click") is allowlisted with that reason.
       ChecklistTerm         Warn-only, never fails the gate: a `backticked` name in a guide checklist
                             or in lab-checklist-*.md that no step names (#363 check 3). Too fuzzy
                             to fail (placeholders, commands, examples).
@@ -47,7 +49,8 @@
     and a reason. The gate fails when
       - a finding is not on the allowlist;
       - an allowlist entry matches no finding (a stale entry hides nothing and must go);
-      - it found no guide, no validator or no manifest phase (an empty scan is not a pass);
+      - it found no guide, no validator or no manifest phase, or no step section in any guide
+        (an empty scan is not a pass);
       - the allowlist is malformed or holds an entry without a reason.
 
 .PARAMETER RepoRoot
@@ -222,6 +225,7 @@ foreach ($file in $validators) {
 # ChecklistTerm (warn-only): a `backticked` name in a checklist item that no step names. Placeholders,
 # commands and examples make it too fuzzy to fail the gate; the lines are printed, not counted.
 $warnings = [System.Collections.Generic.List[string]]::new()
+$stepCount = 0
 foreach ($guide in $guides) {
     $text = Get-Content -LiteralPath (Join-Path $RepoRoot $guide) -Raw
     $planText = [regex]::Match($text, '(?ms)^##\s+\S*\s*Estimated Time[^\r\n]*\r?\n(?<b>.*?)(?=^##\s|\z)').Groups['b'].Value
@@ -244,21 +248,19 @@ foreach ($guide in $guides) {
         }
     }
 
-    # ChangeStepCommand (warn-only, #363 check 4): a "### Step X.Y.N" section that changes Azure (a
-    # Create, Save, Add, Delete ... button or a Review + create) and holds no powershell/pwsh block
-    # and no "Portal only" marker. A heuristic over the step text, so it warns and never fails.
+    # ChangeStepCommand (#363 check 4): a "### Step X.Y.N" section that changes Azure (a Create, Save,
+    # Add, Delete ... button or a Review + create) holds a powershell/pwsh block or a "Portal only" marker.
     $changeWords = '\*\*(Create|Review \+ create|Save|Apply|Delete|Add|Enable|Assign|Associate|Deploy|Start|Stop|Restart|Update|Link|Connect|Upload)\*\*|Review \+ create'
-    $bare = [System.Collections.Generic.List[string]]::new()
     foreach ($step in [regex]::Split($text, '(?m)^(?=### Step \d+\.\d+\.\d+)')) {
-        $head = [regex]::Match($step, '^### Step (\d+\.\d+\.\d+)')
+        # The whole heading is the Match: 'Step 1.1.1' alone would also match 'Step 1.1.12'.
+        $head = [regex]::Match($step, '^### (Step \d+\.\d+\.\d+[^\r\n]*)')
         if (-not $head.Success) { continue }
+        $stepCount++
         $body = ($step -split '(?m)^## ')[0]
         if ($body -notmatch $changeWords) { continue }
         if ($body -match '(?m)^\s*```(powershell|pwsh)\b' -or $body -match 'portal[- ]only') { continue }
-        $bare.Add($head.Groups[1].Value)
-    }
-    if ($bare.Count -gt 0) {
-        $warnings.Add("[ChangeStepCommand] ${guide}: $($bare.Count) step(s) change Azure with no Az PowerShell block and no 'Portal only' marker: Step $($bare -join ', ')")
+        Add-Finding -Check 'ChangeStepCommand' -File $guide -Match $head.Groups[1].Value.Trim() `
+            -Detail "'$($head.Groups[1].Value.Trim())' changes Azure and has no powershell block and no 'Portal only' marker"
     }
 
     $checklist = [regex]::Match($text, '(?ms)^##\s+\S*\s*Lab Checklist\s*$(?<b>.*?)(?=^##\s|\z)')
@@ -304,12 +306,16 @@ $stale = @()
 $entries = @($allowlist.Allow)
 for ($i = 0; $i -lt $entries.Count; $i++) { if (-not $used.Contains($i)) { $stale += $entries[$i] } }
 
-Write-Host "Lab consistency check: $($guides.Count) guide(s), $($validators.Count) validator(s), $($phases.Count) manifest phase(s); $($findings.Count) finding(s), $($open.Count) not allowlisted, $($stale.Count) stale allowlist entr(ies), $($warnings.Count) warning(s)." -ForegroundColor Cyan
+Write-Host "Lab consistency check: $($guides.Count) guide(s), $stepCount step section(s), $($validators.Count) validator(s), $($phases.Count) manifest phase(s); $($findings.Count) finding(s), $($open.Count) not allowlisted, $($stale.Count) stale allowlist entr(ies), $($warnings.Count) warning(s)." -ForegroundColor Cyan
 foreach ($w in $warnings) { Write-Host "  [WARN] $w" -ForegroundColor Yellow }
 
 $failed = $false
 if ($guides.Count -eq 0 -or $validators.Count -eq 0 -or $phases.Count -eq 0) {
     Write-GateFailure 'Found no guide, no validator or no manifest phase. An empty scan is not a pass: check the checkout and the manifest.'
+    $failed = $true
+}
+if ($guides.Count -gt 0 -and $stepCount -eq 0) {
+    Write-GateFailure "Found no '### Step X.Y.N' section in any guide, so ChangeStepCommand checked nothing. An empty scan is not a pass."
     $failed = $true
 }
 foreach ($f in $open) {
