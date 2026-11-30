@@ -149,7 +149,16 @@ jobs:
           $verdict = $line | ConvertFrom-Json
           $summary = @("## Lab cycle: $($verdict.verdict)", '', "Labs: $($labs -join ', ')", "Reason: $($verdict.reason)")
           if ($env:HOLD_CODE -eq '3') { $summary += 'The shared subscription was held by someone else (SkyCraftHold tag); nothing ran.' }
-          if (Test-Path tools/lab-cycle-report.md) { $summary += @('', (Get-Content -Raw tools/lab-cycle-report.md)) }
+          # Masking does not reach the job summary, so it holds fixed fields only, never report or
+          # transcript text (the report can name the subscription and the tenant's domain).
+          $resultsPath = 'tools/lab-cycle-logs/lab-cycle-results.jsonl'
+          if (Test-Path -LiteralPath $resultsPath) {
+              $summary += @('', '| Phase | Status | Exit code | Failed step | Minutes |', '| --- | --- | --- | --- | --- |')
+              foreach ($record in Get-Content -LiteralPath $resultsPath | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.Id }) {
+                  $minutes = if ($record.DurationMs) { [math]::Round($record.DurationMs / 60000, 1) } else { '' }
+                  $summary += "| $($record.Id -replace '[^A-Za-z0-9._-]') | $($record.Status -replace '[^A-Za-z(),]') | $($record.ExitCode -replace '[^0-9-]') | $($record.FailedStep -replace '[^A-Za-z()]') | $minutes |"
+              }
+          }
           $summary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
           "verdict=$($verdict.verdict)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
           if ($code -ne 0) {

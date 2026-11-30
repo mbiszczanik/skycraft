@@ -58,6 +58,22 @@ Describe 'New-LabUser.ps1 — hard-coded password regression' {
     }
 }
 
+Describe 'New-LabUser.ps1 — an unattended run does not print the password (#527)' {
+    It 'prints the generated password only in the branch that runs without SKYCRAFT_UNATTENDED' {
+        $printAst = $script:Ast.FindAll({
+                $args[0] -is [System.Management.Automation.Language.CommandAst] -and
+                $args[0].GetCommandName() -eq 'Write-Host' -and $args[0].Extent.Text -match '\$plainPassword'
+            }, $true) | Select-Object -First 1
+        $printAst | Should -Not -BeNullOrEmpty
+
+        # The if/elseif that holds the print: its first clause is the unattended one and prints no password.
+        $ifAst = $printAst.Parent
+        while ($ifAst -and $ifAst -isnot [System.Management.Automation.Language.IfStatementAst]) { $ifAst = $ifAst.Parent }
+        $ifAst.Clauses[0].Item1.Extent.Text | Should -Match 'SKYCRAFT_UNATTENDED'
+        $ifAst.Clauses[0].Item2.Extent.Text | Should -Not -Match '\$plainPassword'
+    }
+}
+
 Describe 'New-LabUser.ps1 — parameter contract' {
     BeforeAll {
         $paramAst = $script:Ast.Find({
