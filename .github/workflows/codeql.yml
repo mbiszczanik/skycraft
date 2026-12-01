@@ -1,0 +1,56 @@
+name: CodeQL
+
+# CodeQL reads only Python in this repository: the guide-drift tool and the small tools next to it (#524).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    name: CodeQL (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: python
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:python
+          output: sarif-results
+
+      - name: Fail on zero analysed files or a high-severity alert
+        shell: pwsh
+        run: |
+          $sarif = Get-Content -Raw sarif-results/python.sarif | ConvertFrom-Json -Depth 100
+          $run = $sarif.runs[0]
+          $extracted = @($run.invocations.toolExecutionNotifications | Where-Object { $_.descriptor.id -like '*successfully-extracted-files' }).Count
+          Write-Host "Python files CodeQL extracted: $extracted"
+          if ($extracted -eq 0) {
+              Write-Host '::error::CodeQL analysed zero Python files; a scan of nothing is not a pass.'
+              $Host.SetShouldExit(1)
+              exit 1
+          }
+          $severity = @{}
+          foreach ($rule in @($run.tool.driver.rules) + @($run.tool.extensions.rules)) {
+              if ($rule.id) { $severity[$rule.id] = [double]("0$($rule.properties.'security-severity')") }
+          }
+          # shortcut: fails on every high-severity result, not only new ones; enough while the count is 0, upgrade to a baseline diff if one is accepted.
+          $high = @($run.results | Where-Object { $severity[$_.ruleId] -ge 7.0 })
+          foreach ($r in $high) {
+              $loc = $r.locations[0].physicalLocation
+              Write-Host "::error file=$($loc.artifactLocation.uri),line=$($loc.region.startLine)::$($r.ruleId): $($r.message.text)"
+          }
+          Write-Host "Results: $(@($run.results).Count), high severity (>= 7.0): $($high.Count)"
+          if ($high.Count -gt 0) {
+              $Host.SetShouldExit(1)
+              exit 1
+          }
