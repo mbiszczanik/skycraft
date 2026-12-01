@@ -34,7 +34,7 @@
 #>
 
 #Requires -Version 7.0
-#Requires -Modules Az.Accounts, Az.Resources
+#Requires -Modules Az.Accounts, Az.Resources, Az.Storage
 
 [CmdletBinding()]
 param(
@@ -78,10 +78,17 @@ foreach ($sa in @(
         @{ Name = $ProdSaName; Parameter = 'ProdSaName'; RG = 'prod-skycraft-swc-rg' },
         @{ Name = $DevSaName; Parameter = 'DevSaName'; RG = 'dev-skycraft-swc-rg' })) {
     $owned = [bool](Get-AzResource -ResourceGroupName $sa.RG -ResourceType 'Microsoft.Storage/storageAccounts' -Name $sa.Name -ApiVersion '2023-05-01' -ErrorAction SilentlyContinue)
+    if ($sa.Parameter -eq 'ProdSaName') { $prodOwned = $owned }
     if (-not (Test-LabGlobalName -Kind StorageAccount -Name $sa.Name -ParameterName $sa.Parameter -Owned $owned)) { $takenNames++ }
 }
 if ($takenNames -gt 0) {
     Exit-Lab -FailureCount $takenNames
+}
+
+# Blob soft delete days: the one value the guard compares and the template receives (#364).
+$blobSoftDeleteDays = 7
+if (Test-LabBlobRestoreConflict -ResourceGroupName 'prod-skycraft-swc-rg' -StorageAccountName $ProdSaName -SoftDeleteDays $blobSoftDeleteDays -AccountExists $prodOwned -WhatIfMode:$WhatIf) {
+    Exit-Lab -FailureCount 1
 }
 
 # 4. Deploy
@@ -92,7 +99,7 @@ try {
         Name                    = "lab-4.2-deploy-$(Get-Date -Format 'yyyyMMdd-HHmm')"
         Location                = $Location
         TemplateFile            = $TemplateFile
-        TemplateParameterObject = @{ parLocation = $Location; parProdSaName = $ProdSaName; parDevSaName = $DevSaName }
+        TemplateParameterObject = @{ parLocation = $Location; parProdSaName = $ProdSaName; parDevSaName = $DevSaName; parBlobSoftDeleteDays = $blobSoftDeleteDays }
         ErrorAction             = 'Stop'
     }
 
