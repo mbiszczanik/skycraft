@@ -200,12 +200,14 @@ function Get-AzDataProtectionBackupInstance {
     if (Invoke-StubLookup -Name 'Get-AzDataProtectionBackupInstance') { return }
     if (Test-StubEmpty) { return }
     [pscustomobject]@{ Name = 'prodskycraftswcsa-blob-instance' }
+    if ($env:SKYCRAFT_STUB_SECOND_INSTANCE -eq '1') { [pscustomobject]@{ Name = 'stub-second-instance' } }
 }
 
 function Remove-AzDataProtectionBackupInstance {
     [CmdletBinding()]
     param($ResourceGroupName, $VaultName, $Name)
     Invoke-StubGate -Name 'Remove-AzDataProtectionBackupInstance'
+    if ($Name -eq 'stub-second-instance') { throw 'stub: the second instance cannot be deleted' }
 }
 
 # Blob backup leaves point-in-time restore on (#364).
@@ -507,13 +509,15 @@ function Invoke-StubArmDiskRestorePointRoute {
             [string]$Sas = '',
             [switch]$SiteRecovery,
             [switch]$TestFailoverLeft,
-            [string]$ExtInfo = 'ok'
+            [string]$ExtInfo = 'ok',
+            [switch]$SecondInstance,
+            [switch]$WhatIfRun
         )
 
         $logPath = Join-Path $Stub.Directory 'calls.log'
         Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
 
-        $run = Invoke-LabScriptWithStub -Stub $Stub -ScriptPath $script:ScriptPath -ArgumentList (@('-Force') + $(if ($KeyVaultName) { '-KeyVaultName', $KeyVaultName })) -Environment @{
+        $run = Invoke-LabScriptWithStub -Stub $Stub -ScriptPath $script:ScriptPath -ArgumentList (@('-Force') + $(if ($WhatIfRun) { '-WhatIf' }) + $(if ($KeyVaultName) { '-KeyVaultName', $KeyVaultName })) -Environment @{
             SKYCRAFT_STUB_FAIL       = $Fail -join ','
             SKYCRAFT_STUB_LOOKUP     = $Lookup -join ','
             SKYCRAFT_STUB_EMPTY      = if ($Empty) { '1' } else { '0' }
@@ -528,6 +532,7 @@ function Invoke-StubArmDiskRestorePointRoute {
             SKYCRAFT_STUB_ASR        = if ($SiteRecovery) { '1' } else { '0' }
             SKYCRAFT_STUB_ASR_TFO    = if ($TestFailoverLeft) { '1' } else { '0' }
             SKYCRAFT_STUB_EXTINFO    = $ExtInfo
+            SKYCRAFT_STUB_SECOND_INSTANCE = if ($SecondInstance) { '1' } else { '0' }
         }
 
         $calls = if (Test-Path -LiteralPath $logPath) { @(Get-Content -LiteralPath $logPath) } else { @() }
@@ -569,6 +574,9 @@ function Invoke-AzRestMethod {
     $script:TwoStuck    = Invoke-CleanupScript -Stub $script:Stub -Fail 'Remove-AzDataProtectionBackupInstance', 'Remove-AzRecoveryServicesVault'
     $script:FirstStuck  = Invoke-CleanupScript -Stub $script:Stub -Fail 'Remove-AzDataProtectionBackupInstance'
     $script:PitrStuck   = Invoke-CleanupScript -Stub $script:Stub -Fail 'Disable-AzStorageBlobRestorePolicy'
+    $script:OneOfTwoStuck = Invoke-CleanupScript -Stub $script:Stub -SecondInstance
+    $script:PitrPreview = Invoke-CleanupScript -Stub $script:Stub -WhatIfRun
+    $script:Rerun       = Invoke-CleanupScript -Stub $script:Stub -Lookup 'Get-AzDataProtectionBackupInstance=notfound'
     $script:StaleModule = Invoke-CleanupScript -Stub $script:Stub -RecoveryServicesVersion '7.1.0'
     $script:NoFriendly  = Invoke-CleanupScript -Stub $script:Stub -NoFriendlyName
     $script:SnapshotRgStuck = Invoke-CleanupScript -Stub $script:Stub -Fail 'Remove-AzResourceGroup:platform-skycraft-swc-rpc1-rg'
@@ -712,13 +720,28 @@ Describe 'Lab 5.2 Remove-LabResource.ps1 - point-in-time restore outlives the bl
 
     It 'leaves point-in-time restore alone when the blob backup instance could not be deleted' {
         $script:FirstStuck.Output | Should -Match '\[ERROR\] Could not delete blob backup instance'
-        $script:FirstStuck.Calls  | Should -Not -Contain 'Get-AzStorageBlobServiceProperty'
         $script:FirstStuck.Calls  | Should -Not -Contain 'Disable-AzStorageBlobRestorePolicy'
     }
 
     It 'counts a point-in-time restore that could not be turned off and exits 1' {
         $script:PitrStuck.ExitCode | Should -Be 1 -Because "output was:`n$($script:PitrStuck.Output)"
         $script:PitrStuck.Output   | Should -Match '\[ERROR\] Could not turn off point-in-time restore on prodskycraftswcsa'
+        $script:PitrStuck.Calls    | Should -Not -Contain 'Remove-AzDataProtectionBackupVault' -Because 'a rerun finds the step through the vault'
+    }
+
+    It 'turns it off on a rerun that finds the vault but no blob backup instance' {
+        $script:Rerun.Calls | Should -Not -Contain 'Remove-AzDataProtectionBackupInstance'
+        $script:Rerun.Calls | Should -Contain 'Disable-AzStorageBlobRestorePolicy'
+    }
+
+    It 'leaves it on while one of two blob backup instances could not be deleted' {
+        $script:OneOfTwoStuck.Output | Should -Match 'Point-in-time restore left on prodskycraftswcsa'
+        $script:OneOfTwoStuck.Calls  | Should -Not -Contain 'Disable-AzStorageBlobRestorePolicy'
+    }
+
+    It 'previews the change under -WhatIf and makes none' {
+        $script:PitrPreview.Output | Should -Match 'Turn off point-in-time restore'
+        $script:PitrPreview.Calls  | Should -Not -Contain 'Disable-AzStorageBlobRestorePolicy'
     }
 }
 

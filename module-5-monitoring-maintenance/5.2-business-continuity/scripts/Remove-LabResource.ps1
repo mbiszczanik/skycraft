@@ -160,6 +160,8 @@ $script:protectionStillOn = $false
 # (step 3). Deleting it takes its identity along, and an assignment left on the storage account
 # would be orphaned for good: a rerun finds no vault and exits 0.
 $script:backupVaultMustStay = $false
+# A blob backup instance may still exist, so point-in-time restore stays on (#364).
+$script:blobInstanceKept = $false
 # Set when the Site Recovery vault or its replication items could not be looked up, or a
 # replication could not be disabled; the target group must then survive (step 10): deleting it
 # would fail on the vault, or hide an item that is still billing.
@@ -428,7 +430,7 @@ if ($bvExists) {
     $instanceLookup = Invoke-LabLookup -Target "the blob backup instances in $bvName" -Lookup {
         Get-AzDataProtectionBackupInstance -ResourceGroupName $platformRg -VaultName $bvName -ErrorAction Stop
     }
-    if ($instanceLookup.Failed) { $script:backupVaultMustStay = $true }
+    if ($instanceLookup.Failed) { $script:backupVaultMustStay = $true; $script:blobInstanceKept = $true }
     foreach ($inst in $instanceLookup.Value) {
         $resourcesToDelete.Add(@{ Type = 'BlobInstance'; Name = $inst.Name })
         Write-Host "  - Blob Backup Instance: $($inst.Name)" -ForegroundColor Gray
@@ -453,6 +455,18 @@ if ($bvExists) {
                 Scope       = $storage.Id
             })
             Write-Host "  - RBAC role assignment: $($role.Name) on $storageAccount" -ForegroundColor Gray
+        }
+    }
+
+    # Planned from the account's state, not from this run's deletes, so a rerun and -WhatIf see it (#364).
+    if ($storage) {
+        $pitrLookup = Invoke-LabLookup -Target "the blob service of $storageAccount" -Lookup {
+            Get-AzStorageBlobServiceProperty -ResourceGroupName $prodRg -StorageAccountName $storageAccount -ErrorAction Stop
+        }
+        if ($pitrLookup.Failed) { $script:backupVaultMustStay = $true }
+        if (($pitrLookup.Value | Select-Object -First 1).RestorePolicy.Enabled) {
+            $resourcesToDelete.Add(@{ Type = 'RestorePolicy'; Name = $storageAccount })
+            Write-Host "  - Point-in-time restore on $storageAccount (turned off, the account stays)" -ForegroundColor Gray
         }
     }
 
@@ -615,9 +629,11 @@ $lockGroups = @(foreach ($r in $resourcesToDelete) {
 })
 $lockFailures = Invoke-LabWithoutLock -ResourceGroupName $lockGroups -WhatIf:$WhatIfPreference -Action {
     # 1. Delete Blob Backup Instances
-    $blobInstanceDeleted = $false
     foreach ($r in $resourcesToDelete | Where-Object { $_.Type -eq 'BlobInstance' }) {
-        if (-not $PSCmdlet.ShouldProcess($r.Name, 'Delete blob backup instance')) { continue }
+        if (-not $PSCmdlet.ShouldProcess($r.Name, 'Delete blob backup instance')) {
+            if (-not $WhatIfPreference) { $script:blobInstanceKept = $true }
+            continue
+        }
         Write-Host "  Deleting Blob Backup Instance: $($r.Name)..." -ForegroundColor Gray
         try {
             Remove-AzDataProtectionBackupInstance `
@@ -625,23 +641,27 @@ $lockFailures = Invoke-LabWithoutLock -ResourceGroupName $lockGroups -WhatIf:$Wh
                 -VaultName $bvName `
                 -Name $r.Name | Out-Null
             Write-Host "  ✓ Deleted" -ForegroundColor Green
-            $blobInstanceDeleted = $true
         } catch {
             $script:cleanupFailures++
+            $script:blobInstanceKept = $true
             Write-Host "  [ERROR] Could not delete blob backup instance '$($r.Name)': $_" -ForegroundColor Red
         }
     }
 
     # Blob backup turned point-in-time restore on; left on, it keeps Lab 4.x's Bicep from lowering the soft delete days (#364).
-    if ($blobInstanceDeleted -and $PSCmdlet.ShouldProcess($storageAccount, 'Turn off point-in-time restore')) {
+    foreach ($r in $resourcesToDelete | Where-Object { $_.Type -eq 'RestorePolicy' }) {
+        if ($script:blobInstanceKept) {
+            Write-Host "  [INFO] Point-in-time restore left on $storageAccount - a blob backup instance may still use it." -ForegroundColor Gray
+            continue
+        }
+        if (-not $PSCmdlet.ShouldProcess($storageAccount, 'Turn off point-in-time restore')) { continue }
         try {
-            $blobService = Get-AzStorageBlobServiceProperty -ResourceGroupName $prodRg -StorageAccountName $storageAccount -ErrorAction Stop
-            if ($blobService.RestorePolicy.Enabled) {
-                Disable-AzStorageBlobRestorePolicy -ResourceGroupName $prodRg -StorageAccountName $storageAccount -ErrorAction Stop | Out-Null
-                Write-Host "  ✓ Turned off point-in-time restore on $storageAccount (blob backup had turned it on)" -ForegroundColor Green
-            }
+            Disable-AzStorageBlobRestorePolicy -ResourceGroupName $prodRg -StorageAccountName $storageAccount -ErrorAction Stop | Out-Null
+            Write-Host "  ✓ Turned off point-in-time restore on $storageAccount; versioning and the change feed stay on until Lab 4.2's cleanup" -ForegroundColor Green
         } catch {
             $script:cleanupFailures++
+            # The vault stays: a rerun plans this step only while the vault exists.
+            $script:backupVaultMustStay = $true
             Write-Host "  [ERROR] Could not turn off point-in-time restore on ${storageAccount}: $_" -ForegroundColor Red
         }
     }
@@ -684,7 +704,7 @@ $lockFailures = Invoke-LabWithoutLock -ResourceGroupName $lockGroups -WhatIf:$Wh
     #    the assignments, and the [ERROR] above already makes this run exit 1.
     foreach ($r in $resourcesToDelete | Where-Object { $_.Type -eq 'BackupVault' }) {
         if ($script:backupVaultMustStay) {
-            Write-Host "  [INFO] $($r.Name) left in place - its backup instances or role assignments could not be checked or removed (see the [ERROR] above)." -ForegroundColor Gray
+            Write-Host "  [INFO] $($r.Name) left in place - its backup instances or role assignments could not be checked or removed, or point-in-time restore is still on (see the [ERROR] above)." -ForegroundColor Gray
             continue
         }
         if (-not $PSCmdlet.ShouldProcess($r.Name, 'Delete backup vault')) { continue }
