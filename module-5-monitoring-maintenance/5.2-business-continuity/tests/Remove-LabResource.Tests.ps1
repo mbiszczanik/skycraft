@@ -215,6 +215,7 @@ function Get-AzStorageBlobServiceProperty {
     [CmdletBinding()]
     param($ResourceGroupName, $StorageAccountName)
     Invoke-StubGate -Name 'Get-AzStorageBlobServiceProperty'
+    if (Test-StubEmpty) { return }
     [pscustomobject]@{ RestorePolicy = [pscustomobject]@{ Enabled = $true; Days = 30 } }
 }
 
@@ -575,6 +576,7 @@ function Invoke-AzRestMethod {
     $script:FirstStuck  = Invoke-CleanupScript -Stub $script:Stub -Fail 'Remove-AzDataProtectionBackupInstance'
     $script:PitrStuck   = Invoke-CleanupScript -Stub $script:Stub -Fail 'Disable-AzStorageBlobRestorePolicy'
     $script:OneOfTwoStuck = Invoke-CleanupScript -Stub $script:Stub -SecondInstance
+    $script:VaultGone   = Invoke-CleanupScript -Stub $script:Stub -Lookup 'Get-AzDataProtectionBackupVault=notfound'
     $script:PitrPreview = Invoke-CleanupScript -Stub $script:Stub -WhatIfRun
     $script:Rerun       = Invoke-CleanupScript -Stub $script:Stub -Lookup 'Get-AzDataProtectionBackupInstance=notfound'
     $script:StaleModule = Invoke-CleanupScript -Stub $script:Stub -RecoveryServicesVersion '7.1.0'
@@ -726,12 +728,19 @@ Describe 'Lab 5.2 Remove-LabResource.ps1 - point-in-time restore outlives the bl
     It 'counts a point-in-time restore that could not be turned off and exits 1' {
         $script:PitrStuck.ExitCode | Should -Be 1 -Because "output was:`n$($script:PitrStuck.Output)"
         $script:PitrStuck.Output   | Should -Match '\[ERROR\] Could not turn off point-in-time restore on prodskycraftswcsa'
-        $script:PitrStuck.Calls    | Should -Not -Contain 'Remove-AzDataProtectionBackupVault' -Because 'a rerun finds the step through the vault'
     }
 
     It 'turns it off on a rerun that finds the vault but no blob backup instance' {
         $script:Rerun.Calls | Should -Not -Contain 'Remove-AzDataProtectionBackupInstance'
         $script:Rerun.Calls | Should -Contain 'Disable-AzStorageBlobRestorePolicy'
+    }
+
+    It 'turns it off when an earlier cleanup removed the vault and left it on' {
+        $script:VaultGone.Calls | Should -Contain 'Disable-AzStorageBlobRestorePolicy'
+    }
+
+    It 'leaves it on when the vault could not be looked up' {
+        $script:TopLevelDenied.Calls | Should -Not -Contain 'Disable-AzStorageBlobRestorePolicy'
     }
 
     It 'leaves it on while one of two blob backup instances could not be deleted' {

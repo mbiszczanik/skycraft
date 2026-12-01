@@ -86,8 +86,8 @@ function Get-AzStorageBlobServiceProperty {
         $blobOn = $env:SKYCRAFT_STUB_PRODSOFTDELETE -ne 'off'
         return [pscustomobject]@{
             IsVersioningEnabled            = $true
-            DeleteRetentionPolicy          = [pscustomobject]@{ Enabled = $blobOn; Days = $(if ($env:SKYCRAFT_STUB_PRODSOFTDELETE -in 'backup', 'long') { 35 } elseif ($blobOn) { 7 } else { $null }) }
-            RestorePolicy                  = [pscustomobject]@{ Enabled = ($env:SKYCRAFT_STUB_PRODSOFTDELETE -eq 'backup'); Days = 30 }
+            DeleteRetentionPolicy          = [pscustomobject]@{ Enabled = $blobOn; Days = $(if ($env:SKYCRAFT_STUB_PRODSOFTDELETE -in 'backup', 'long') { 35 } elseif ($env:SKYCRAFT_STUB_PRODSOFTDELETE -eq 'other') { 31 } elseif ($blobOn) { 7 } else { $null }) }
+            RestorePolicy                  = [pscustomobject]@{ Enabled = ($env:SKYCRAFT_STUB_PRODSOFTDELETE -in 'backup', 'other'); Days = 30 }
             ContainerDeleteRetentionPolicy = [pscustomobject]@{ Enabled = $true; Days = 7 }
         }
     }
@@ -159,7 +159,7 @@ function Get-AzStorageAccountManagementPolicy {
             [string]$Missing = '',
             [string]$ProdState = 'Succeeded',
             [string]$DevState = 'Succeeded',
-            [ValidateSet('on', 'off', 'backup', 'long')]
+            [ValidateSet('on', 'off', 'backup', 'long', 'other')]
             [string]$ProdSoftDelete = 'on'
         )
         $run = Invoke-LabScriptWithStub -Stub $Stub -ScriptPath $script:ScriptPath -Environment @{
@@ -195,6 +195,7 @@ function Get-AzStorageAccountManagementPolicy {
     $script:BackupsNone    = Invoke-ValidatorScript -Stub $script:Stub -BackupsPrefix 'none'
     $script:SoftDeleteOff  = Invoke-ValidatorScript -Stub $script:Stub -ProdSoftDelete 'off'
     $script:HeldByBackup   = Invoke-ValidatorScript -Stub $script:Stub -ProdSoftDelete 'backup'
+    $script:OtherRetention = Invoke-ValidatorScript -Stub $script:Stub -ProdSoftDelete 'other'
     $script:LongRetention  = Invoke-ValidatorScript -Stub $script:Stub -ProdSoftDelete 'long'
     # The Portal's first If/Then block left at its default, "Delete the blob" (#359).
     $script:LogsDeleteFirst  = Invoke-ValidatorScript -Stub $script:Stub -LogsActions 'TierToCold=90,TierToArchive=180/7,Delete=30'
@@ -309,6 +310,11 @@ Describe 'Lab 4.2 Test-Lab.ps1 - production soft delete' {
     It 'passes the 35 days Lab 5.2''s blob backup holds while point-in-time restore is on (#364)' {
         $script:HeldByBackup.ExitCode | Should -Be 0 -Because "output was:`n$($script:HeldByBackup.Output)"
         $script:HeldByBackup.Output | Should -Match 'On, 35 days, held above point-in-time restore \(30 days\)'
+    }
+
+    It 'fails a retention Lab 5.2 does not set, with point-in-time restore on' {
+        $script:OtherRetention.ExitCode | Should -Be 1
+        $script:OtherRetention.Output | Should -Match 'On, 31 days, expected 7'
     }
 
     It 'fails 35 days when point-in-time restore is off' {

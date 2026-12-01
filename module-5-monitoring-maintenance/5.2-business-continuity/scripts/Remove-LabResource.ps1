@@ -458,20 +458,20 @@ if ($bvExists) {
         }
     }
 
-    # Planned from the account's state, not from this run's deletes, so a rerun and -WhatIf see it (#364).
-    if ($storage) {
-        $pitrLookup = Invoke-LabLookup -Target "the blob service of $storageAccount" -Lookup {
-            Get-AzStorageBlobServiceProperty -ResourceGroupName $prodRg -StorageAccountName $storageAccount -ErrorAction Stop
-        }
-        if ($pitrLookup.Failed) { $script:backupVaultMustStay = $true }
-        if (($pitrLookup.Value | Select-Object -First 1).RestorePolicy.Enabled) {
-            $resourcesToDelete.Add(@{ Type = 'RestorePolicy'; Name = $storageAccount })
-            Write-Host "  - Point-in-time restore on $storageAccount (turned off, the account stays)" -ForegroundColor Gray
-        }
-    }
-
     $resourcesToDelete.Add(@{ Type = 'BackupVault'; Name = $bvName })
     Write-Host "  - Backup Vault: $bvName" -ForegroundColor Gray
+}
+
+# Point-in-time restore is planned from the account's state, also when the Backup Vault is gone, so a
+# rerun and -WhatIf see it (#364). Not when the vault lookup failed: it may still hold a backup instance.
+if (-not $bvLookup.Failed) {
+    $pitrLookup = Invoke-LabLookup -Target "the blob service of $storageAccount" -Lookup {
+        Get-AzStorageBlobServiceProperty -ResourceGroupName $prodRg -StorageAccountName $storageAccount -ErrorAction Stop
+    }
+    if (($pitrLookup.Value | Select-Object -First 1).RestorePolicy.Enabled) {
+        $resourcesToDelete.Add(@{ Type = 'RestorePolicy'; Name = $storageAccount })
+        Write-Host "  - Point-in-time restore on $storageAccount (turned off, the account stays)" -ForegroundColor Gray
+    }
 }
 
 $rsvLookup = Invoke-LabLookup -Target "Recovery Services Vault $rsvName" -Lookup {
@@ -660,8 +660,6 @@ $lockFailures = Invoke-LabWithoutLock -ResourceGroupName $lockGroups -WhatIf:$Wh
             Write-Host "  ✓ Turned off point-in-time restore on $storageAccount; versioning and the change feed stay on until Lab 4.2's cleanup" -ForegroundColor Green
         } catch {
             $script:cleanupFailures++
-            # The vault stays: a rerun plans this step only while the vault exists.
-            $script:backupVaultMustStay = $true
             Write-Host "  [ERROR] Could not turn off point-in-time restore on ${storageAccount}: $_" -ForegroundColor Red
         }
     }
@@ -704,7 +702,7 @@ $lockFailures = Invoke-LabWithoutLock -ResourceGroupName $lockGroups -WhatIf:$Wh
     #    the assignments, and the [ERROR] above already makes this run exit 1.
     foreach ($r in $resourcesToDelete | Where-Object { $_.Type -eq 'BackupVault' }) {
         if ($script:backupVaultMustStay) {
-            Write-Host "  [INFO] $($r.Name) left in place - its backup instances or role assignments could not be checked or removed, or point-in-time restore is still on (see the [ERROR] above)." -ForegroundColor Gray
+            Write-Host "  [INFO] $($r.Name) left in place - its backup instances or role assignments could not be checked or removed (see the [ERROR] above)." -ForegroundColor Gray
             continue
         }
         if (-not $PSCmdlet.ShouldProcess($r.Name, 'Delete backup vault')) { continue }
