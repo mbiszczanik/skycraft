@@ -111,6 +111,9 @@ jobs:
               $Host.SetShouldExit(1)
               exit 1
           }
+          # A held subscription (3) is the verdict's to report; without this the child's exit code fails the step.
+          $Host.SetShouldExit(0)
+          exit 0
 
       - name: Run the lab cycle
         id: cycle
@@ -145,7 +148,8 @@ jobs:
         run: |
           $labs = @($env:LABS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
           $verdictArgs = @{ ResultsPath = 'tools/lab-cycle-logs/lab-cycle-results.jsonl'; ExpectedLab = $labs; RunId = $env:RUN_ID }
-          if ($env:CYCLE_CODE -match '^\d+$') { $verdictArgs['CycleExitCode'] = [int]$env:CYCLE_CODE }
+          # No code from a started cycle means it crashed: -1 counts as a failure.
+          $verdictArgs['CycleExitCode'] = if ($env:CYCLE_CODE -match '^-?\d+$') { [int]$env:CYCLE_CODE } else { -1 }
           if ($env:HOLD_CODE -ne '0') { $verdictArgs['AuthFailed'] = $true }
           if ($env:TEARDOWN -eq 'true') { $verdictArgs['RequireTeardown'] = $true }
           $line = ./tools/Get-LabCycleVerdict.ps1 @verdictArgs

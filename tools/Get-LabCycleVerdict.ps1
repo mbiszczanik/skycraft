@@ -86,7 +86,8 @@ $ExpectedLab = @($ExpectedLab | ForEach-Object { $_ -split ',' } | Where-Object 
 
 if (-not $ResultsPath) { Exit-WithBadInput 'mandatory parameter -ResultsPath is missing.' }
 if (-not $ExpectedLab -or $ExpectedLab.Count -eq 0) { Exit-WithBadInput 'mandatory parameter -ExpectedLab is missing.' }
-if ($null -eq $CycleExitCode) { Exit-WithBadInput 'mandatory parameter -CycleExitCode is missing.' }
+# A run that never started the cycle has no exit code to give.
+if ($null -eq $CycleExitCode -and -not $AuthFailed) { Exit-WithBadInput 'mandatory parameter -CycleExitCode is missing.' }
 if (-not $RunId) { Exit-WithBadInput 'mandatory parameter -RunId is missing.' }
 if ($RunId -notmatch $idPattern) { Exit-WithBadInput '-RunId may hold only letters, digits, dot, dash and underscore.' }
 foreach ($lab in $ExpectedLab) {

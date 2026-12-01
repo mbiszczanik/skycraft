@@ -164,6 +164,14 @@ Describe 'Get-LabCycleVerdict' {
         }
     }
 
+    Context 'the cycle never started' {
+        It 'reports not-executed with -AuthFailed and no -CycleExitCode' {
+            $r = Invoke-Verdict @('-ResultsPath', (Join-Path $script:Dir 'absent.jsonl'), '-ExpectedLab', '1.2', '-RunId', 'r1', '-AuthFailed')
+            $r.ExitCode | Should -Be 3
+            $r.Json.verdict | Should -Be 'not-executed'
+        }
+    }
+
     Context 'records that did not run in this cycle' {
         It 'does not count DryRun as run, so the lab is missing and the verdict is failed' {
             $f = New-ResultsFile 'dry.jsonl' @((Rec '1.2' 'Succeeded'), (Rec '2.1' 'DryRun'))
