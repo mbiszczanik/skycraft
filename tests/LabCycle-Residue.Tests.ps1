@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-    Offline tests for the subscription-scope budget assertion of tools/Remove-LabCycle.ps1.
+    Offline tests for the subscription-scope budget and policy assignment assertions of tools/Remove-LabCycle.ps1.
 
 .DESCRIPTION
     Runs the real Remove-LabCycle.ps1 in-process with every probe injected. Nothing here reaches
@@ -44,7 +44,7 @@ BeforeAll {
     }
 
     function Get-ResidueManifest {
-        param([Parameter(Mandatory)][string]$Budgets)
+        param([string]$Budgets = '', [string]$Policies = '')
         $path = Join-Path $TestDrive "manifest-$([guid]::NewGuid().ToString('N')).psd1"
         @"
 @{
@@ -56,6 +56,7 @@ BeforeAll {
         AssertAbsent = @()
         BackupResourceGroupPrefix = 'AzureBackupRG_'
         AssertAbsentBudgets = @($Budgets)
+        AssertAbsentPolicyAssignments = @($Policies)
     }
     ToolingFloor = @{ AzCli = '2.75.0'; AzPowerShell = '7.5.0' }
 }
@@ -67,7 +68,8 @@ BeforeAll {
     function Invoke-ResidueCycle {
         param(
             [Parameter(Mandatory)][string]$Manifest,
-            [Parameter(Mandatory)][scriptblock]$BudgetProbe,
+            [scriptblock]$BudgetProbe = { $null },
+            [scriptblock]$PolicyAssignmentProbe = { $null },
             [switch]$DryRun
         )
         $resultsPath = Join-Path $TestDrive "results-$([guid]::NewGuid().ToString('N')).jsonl"
@@ -83,6 +85,7 @@ BeforeAll {
             DiagnosticSettingProbe = { @() }
             DiagnosticSettingRemover = { 0 }
             BudgetProbe = $BudgetProbe
+            PolicyAssignmentProbe = $PolicyAssignmentProbe
         }
         $all = & $script:Cycle -SubscriptionId 'fixture-subscription' -ManifestPath $Manifest `
             -Confirm:$false -WhatIf:$DryRun -LogDirectory (Join-Path $TestDrive 'logs') -ResultsPath $resultsPath @probes *>&1
@@ -96,6 +99,7 @@ BeforeAll {
     }
 
     $script:Plain = "@{ Name = 'SkyCraft-Monthly-Budget'; Lab = '1.3' }"
+    $script:Policy = "@{ Name = 'Enforce-Project-Tag'; Lab = '1.3' }"
 }
 
 AfterAll {
@@ -163,6 +167,69 @@ Describe 'Budget assertion after a full teardown' {
         $entry = @($manifest.ResidualSweep.AssertAbsentBudgets | Where-Object { $_.Name -eq 'SkyCraft-Monthly-Budget' })
         $entry.Count | Should -Be 1
         $entry[0].Lab | Should -Be '1.3'
+    }
+}
+
+Describe 'Policy assignment assertion after a full teardown' {
+    It 'passes and records an assertion when the assignment is gone' {
+        $run = Invoke-ResidueCycle -Manifest (Get-ResidueManifest -Policies $script:Policy) -PolicyAssignmentProbe { $null }
+        $run.Exit | Should -Be 0
+        $run.Text | Should -Match 'policy assignment .Enforce-Project-Tag. is gone'
+        @($run.Result.Assertions | Where-Object { $_.Name -eq 'policy assignment absent' -and $_.Ok }).Count | Should -Be 1
+    }
+
+    It 'passes the entry and the subscription id to the probe' {
+        $seen = @{ Name = $null; Sub = $null }
+        Invoke-ResidueCycle -Manifest (Get-ResidueManifest -Policies $script:Policy) -PolicyAssignmentProbe {
+            param($Entry, $SubId) $seen.Name = $Entry.Name; $seen.Sub = $SubId; $null
+        }.GetNewClosure() | Out-Null
+        $seen.Name | Should -Be 'Enforce-Project-Tag'
+        $seen.Sub | Should -Be 'fixture-subscription'
+    }
+
+    It 'fails, names the assignment and Lab 1.3, and exits non-zero when the assignment is present' {
+        $run = Invoke-ResidueCycle -Manifest (Get-ResidueManifest -Policies $script:Policy) -PolicyAssignmentProbe { @{ Name = 'Enforce-Project-Tag' } }
+        $run.Exit | Should -Not -Be 0
+        $run.Text | Should -Match '\[FAIL\].*Lab 1\.3 policy assignment .Enforce-Project-Tag. still exists'
+        $run.Result.AssertionFailedCount | Should -Be 1
+        @($run.Lines | Where-Object { $_ -match '"Target":"policy assignment absent"' -and $_ -match '"Status":"Failed"' -and $_ -match 'Lab 1\.3' }).Count | Should -Be 1
+    }
+
+    It 'reports the check as not run, never as gone, when the listing throws' {
+        $run = Invoke-ResidueCycle -Manifest (Get-ResidueManifest -Policies $script:Policy) -PolicyAssignmentProbe { throw 'AuthorizationFailed' }
+        $run.Exit | Should -Not -Be 0
+        $run.Text | Should -Match 'Could not check whether Lab 1\.3 policy assignment .Enforce-Project-Tag. is gone'
+        $run.Text | Should -Not -Match '\[ OK \].*policy assignment' -Because 'a failed listing must not read as gone'
+        $failed = @($run.Result.Assertions | Where-Object { $_.Name -eq 'policy assignment absent' -and -not $_.Ok })
+        $failed.Count | Should -Be 1
+        $failed[0].Detail | Should -Match 'AuthorizationFailed'
+    }
+
+    It 'reports a KeptByDesign assignment as kept with its reason and does not fail or probe it' {
+        $calls = @{ Count = 0 }
+        $policies = "@{ Name = 'Enforce-Project-Tag'; Lab = '1.3'; KeptByDesign = 'tenant owner keeps it' }"
+        $run = Invoke-ResidueCycle -Manifest (Get-ResidueManifest -Policies $policies) -PolicyAssignmentProbe { $calls.Count++; @{ Name = 'x' } }.GetNewClosure()
+        $run.Exit | Should -Be 0
+        $run.Text | Should -Match '\[KEPT\].*Enforce-Project-Tag.*tenant owner keeps it'
+        $calls.Count | Should -Be 0
+        $run.Result.AssertionFailedCount | Should -Be 0
+    }
+
+    It 'asserts nothing for policy assignments under -WhatIf' {
+        $calls = @{ Count = 0 }
+        $run = Invoke-ResidueCycle -DryRun -Manifest (Get-ResidueManifest -Policies $script:Policy) -PolicyAssignmentProbe { $calls.Count++; @{ Name = 'x' } }.GetNewClosure()
+        $run.Exit | Should -Be 0
+        $calls.Count | Should -Be 0
+        @($run.Result.Assertions | Where-Object { $_.Name -eq 'policy assignment absent' }).Count | Should -Be 0
+    }
+
+    It 'lists every Lab 1.3 assignment spec in the real manifest, and nothing else' {
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:Root 'tools/lab-cycle-manifest.psd1')
+        $entries = @($manifest.ResidualSweep.AssertAbsentPolicyAssignments)
+        . (Join-Path $script:Root 'module-1-identities-governance/1.3-governance/scripts/LabPolicyAssignment.ps1')
+        $specNames = @(Get-LabPolicyAssignmentSpec | ForEach-Object Name)
+        @($entries | ForEach-Object Name | Sort-Object) | Should -Be @($specNames | Sort-Object)
+        @($entries | Where-Object { $_.Lab -ne '1.3' }).Count | Should -Be 0
     }
 }
 
