@@ -844,8 +844,8 @@ function Get-LabCycleFailureClass {
 
         So the list is short and names only failures where the platform is asking us to wait: HTTP
         429 and 503, SkuNotAvailable and AllocationFailed. Regional capacity errors are routine on
-        this subscription - the entire B-series is capacity-blocked in Sweden Central, which is why
-        lab 3.2 pins Standard_D2s_v3.
+        this subscription - the B-series v1 and D-series v3 sizes are not offered in Sweden Central,
+        which is why lab 3.2 offers only B-series v2 and D-series v6 sizes (#615).
 
         NOT RETRYABLE, deliberately: a validator assertion failure, an authorization failure, a
         policy denial, a missing parameter file, a bicep compile error. None of them can come out
