@@ -155,11 +155,19 @@ function Get-LabGraphAuthPlan {
 
         # Running in Azure Cloud Shell; read from the host when omitted.
         [Parameter(Mandatory = $false)]
-        [bool]$CloudShell
+        [bool]$CloudShell,
+
+        # Take the Graph token from the Az sign-in (SKYCRAFT_GRAPH_FROM_AZ); read from the environment when omitted.
+        [Parameter(Mandatory = $false)]
+        [bool]$FromAz
     )
 
     if (-not $PSBoundParameters.ContainsKey('CloudShell')) {
         $CloudShell = ($env:POWERSHELL_DISTRIBUTION_CHANNEL -eq 'CloudShell') -or ("$env:AZUREPS_HOST_ENVIRONMENT" -like 'cloud-shell*')
+    }
+
+    if (-not $PSBoundParameters.ContainsKey('FromAz')) {
+        $FromAz = -not [string]::IsNullOrWhiteSpace($env:SKYCRAFT_GRAPH_FROM_AZ)
     }
 
     if (-not $PSBoundParameters.ContainsKey('EnvironmentValue')) {
@@ -226,6 +234,28 @@ function Get-LabGraphAuthPlan {
 
             return [pscustomobject]@{
                 Mode             = 'CloudShell'
+                Reason           = $reason
+                TenantId         = $setting['TenantId']
+                TenantSource     = $tenantSource
+                ClientId         = $null
+                ConnectParameter = $null
+                TokenParameter   = $tokenParameter
+            }
+        }
+
+        # An automated run signed in to Az as a workload identity (GitHub Actions with OIDC, #527)
+        # has no secret or certificate to give Graph; the Az sign-in's own Graph token, app-only with
+        # the identity's application permissions, never prompts. Asked for, never guessed.
+        if ($FromAz) {
+            $tokenParameter = @{ ResourceTypeName = 'MSGraph'; AsSecureString = $true; ErrorAction = 'Stop' }
+            $reason = 'SKYCRAFT_GRAPH_FROM_AZ is set - signing in with the Microsoft Graph token of the Az sign-in.'
+            if ($setting['TenantId']) {
+                $tokenParameter['TenantId'] = $setting['TenantId']
+                $reason = "SKYCRAFT_GRAPH_FROM_AZ is set - signing in with the Microsoft Graph token of the Az sign-in to tenant $($setting['TenantId']) (from $tenantSource)."
+            }
+
+            return [pscustomobject]@{
+                Mode             = 'AzToken'
                 Reason           = $reason
                 TenantId         = $setting['TenantId']
                 TenantSource     = $tenantSource
@@ -386,7 +416,7 @@ function Connect-LabGraph {
 
     if ($plan.Mode -eq 'Blocked') { throw $plan.Reason }
 
-    if ($plan.Mode -in 'Interactive', 'CloudShell') {
+    if ($plan.Mode -in 'Interactive', 'CloudShell', 'AzToken') {
         # The two implicit sources disagree: the Graph sign-in and an Az context, which may be a
         # restored one. Neither silently wins: the learner chooses, before anything is created,
         # checked or deleted in either tenant (#300). -TenantId or SKYCRAFT_GRAPH_TENANT_ID decides.
@@ -424,8 +454,8 @@ function Connect-LabGraph {
     }
 
     $connectParameter = $plan.ConnectParameter
-    if ($plan.Mode -eq 'CloudShell') {
-        # Get-AzAccessToken loads Az.Accounts, which Cloud Shell ships.
+    if ($plan.Mode -in 'CloudShell', 'AzToken') {
+        # Get-AzAccessToken loads Az.Accounts, which Cloud Shell ships and an AzToken run signed in with.
         $tokenParameter = $plan.TokenParameter
         $connectParameter = @{ AccessToken = (Get-AzAccessToken @tokenParameter).Token; NoWelcome = $true; ErrorAction = 'Stop' }
     }
@@ -436,12 +466,16 @@ function Connect-LabGraph {
         throw "Microsoft Graph sign-in did not complete: Connect-MgGraph returned without an error but left no signed-in account or tenant. A likely cause is missing consent for the permissions this script requests ($($Scope -join ', ')), or for the app registration's application permissions when signing in app-only. See TROUBLESHOOTING.md."
     }
 
-    # Cloud Shell's token holds the scopes Cloud Shell was granted, not the requested ones: stop
-    # before any Graph change when they fall short (#418).
-    if ($plan.Mode -eq 'CloudShell') {
+    # A borrowed token holds what its sign-in was granted, not the requested scopes: stop before any
+    # Graph change when they fall short (#418). An app-only token's context lists its application
+    # roles as Scopes, so the same comparison serves the AzToken plan (#527).
+    if ($plan.Mode -in 'CloudShell', 'AzToken') {
         $missing = @(& $missingScope $context $Scope)
         if ($missing.Count -gt 0) {
             Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
+            if ($plan.Mode -eq 'AzToken') {
+                throw "The Microsoft Graph token of the Az sign-in lacks $($missing -join ', '), which this script needs. Grant the signed-in identity these Microsoft Graph application permissions with admin consent (tools/New-LabCycleIdentity.ps1 does), or unset SKYCRAFT_GRAPH_FROM_AZ. See TROUBLESHOOTING.md."
+            }
             throw "In Azure Cloud Shell this script signs in with Cloud Shell's own sign-in, and its Microsoft Graph token lacks $($missing -join ', '), which this script needs. Cloud Shell has no browser for a sign-in with other permissions, and a tenant with security defaults refuses a device code sign-in (error 530035). Run this script in PowerShell 7 on your own machine, or do its steps in the Portal. See TROUBLESHOOTING.md."
         }
     }
@@ -586,6 +620,9 @@ $users = @(
 
 Write-Host "`n=== Creating Internal Users ===" -ForegroundColor Cyan
 $createdUserUpns = [System.Collections.Generic.List[string]]::new()
+# Object ids as creation or the existence check returned them, so the membership step never has to
+# find a just-created object by filter, which Microsoft Graph indexes only after a delay (#527).
+$objectId = @{}
 
 # Counts every failed step so the script ends with exit 1 instead of 0 (#340).
 $script:setupFailures = 0
@@ -602,6 +639,7 @@ foreach ($user in $users) {
             # Check if user exists
             $existing = Get-MgUser -Filter "UserPrincipalName eq '$upn'" -ErrorAction SilentlyContinue
             if ($existing) {
+                $objectId[$upn] = @($existing)[0].Id
                 Write-Host "  -> [INFO] User $upn already exists. Skipping; the existing password is unchanged." -ForegroundColor Gray
             }
             else {
@@ -620,6 +658,7 @@ foreach ($user in $users) {
                     if ($user[$key]) { $userParams[$key] = $user[$key] }
                 }
                 $newUser = New-MgUser @userParams -ErrorAction Stop
+                $objectId[$upn] = $newUser.Id
                 $createdUserUpns.Add($upn)
                 Write-Host "  -> [SUCCESS] Created user: $($newUser.DisplayName)" -ForegroundColor Green
             }
@@ -698,6 +737,7 @@ foreach ($group in $groups) {
         else {
             $existing = Get-MgGroup -Filter "DisplayName eq '$($group.DisplayName)'" -ErrorAction SilentlyContinue
             if ($existing) {
+                $objectId[$group.DisplayName] = @($existing)[0].Id
                 Write-Host "  -> [INFO] Group exists. Skipping." -ForegroundColor Gray
             }
             else {
@@ -709,6 +749,7 @@ foreach ($group in $groups) {
                     MailNickname    = ($group.DisplayName -replace "[^a-zA-Z0-9]", "")
                 }
                 $newGroup = New-MgGroup @groupParams -ErrorAction Stop
+                $objectId[$group.DisplayName] = $newGroup.Id
                 Write-Host "  -> [SUCCESS] Created group: $($newGroup.DisplayName)" -ForegroundColor Green
             }
         }
@@ -734,23 +775,32 @@ foreach ($assign in $assignments) {
             Write-Host "  -> [DEMO] Should assign membership." -ForegroundColor Gray
         }
         else {
-            $user = Get-MgUser -Filter "UserPrincipalName eq '$($assign.UserUPN)'" -ErrorAction SilentlyContinue
-            $group = Get-MgGroup -Filter "DisplayName eq '$($assign.GroupName)'" -ErrorAction SilentlyContinue
-
-            if ($user -and $group) {
-                # Check if already member
-                $isMember = Get-MgGroupMember -GroupId $group.Id -Filter "id eq '$($user.Id)'" -ErrorAction SilentlyContinue
-                if ($isMember) {
-                    Write-Host "  -> [INFO] Already a member." -ForegroundColor Gray
-                }
-                else {
-                    New-MgGroupMember -GroupId $group.Id -DirectoryObjectId $user.Id -ErrorAction Stop
-                    Write-Host "  -> [SUCCESS] member added." -ForegroundColor Green
-                }
+            $userId = $objectId[$assign.UserUPN]
+            $groupId = $objectId[$assign.GroupName]
+            if (-not $userId -or -not $groupId) {
+                Write-Host "  -> [ERROR] $(if (-not $userId) { $assign.UserUPN } else { $assign.GroupName }) was neither created nor found above, membership not added." -ForegroundColor Red
+                $script:setupFailures++
             }
             else {
-                Write-Host "  -> [ERROR] User or group not found, membership not added." -ForegroundColor Red
-                $script:setupFailures++
+                # A just-created object can be missing for a while on the replica that serves the
+                # next write (seconds to a minute), so a refusal is retried, a bounded number of times.
+                $waitSeconds = if ($env:SKYCRAFT_GRAPH_RETRY_SECONDS -match '^\d+$') { [int]$env:SKYCRAFT_GRAPH_RETRY_SECONDS } else { 10 }
+                for ($attempt = 1; ; $attempt++) {
+                    try {
+                        New-MgGroupMember -GroupId $groupId -DirectoryObjectId $userId -ErrorAction Stop
+                        Write-Host "  -> [SUCCESS] member added." -ForegroundColor Green
+                        break
+                    }
+                    catch {
+                        # Graph answers a membership that exists with "added object references already exist".
+                        if ($_.Exception.Message -match 'already exist') { Write-Host "  -> [INFO] Already a member." -ForegroundColor Gray; break }
+                        if ($attempt -ge 6) { throw }
+                        # The object id is left out: this line can land in a public CI log (#527).
+                        $reason = $_.Exception.Message.Split([Environment]::NewLine)[0] -replace '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', '<id>'
+                        Write-Host "  -> [WAIT] attempt $attempt refused ($reason); trying again in $waitSeconds s." -ForegroundColor Gray
+                        Start-Sleep -Seconds $waitSeconds
+                    }
+                }
             }
         }
     }
@@ -768,7 +818,12 @@ else {
     Write-Host "Lab 1.1 setup finished." -ForegroundColor Green
 }
 
-if ($passwordAutoGenerated -and -not $DemoMode -and $createdUserUpns.Count -gt 0) {
+# An unattended run's output can land in a public CI log (#527): the password is not printed there,
+# and nobody signs in as these users in an automated cycle.
+if ($passwordAutoGenerated -and -not $DemoMode -and $createdUserUpns.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($env:SKYCRAFT_UNATTENDED)) {
+    Write-Host "`nUnattended run (SKYCRAFT_UNATTENDED): the generated password is not shown. Reset it in Microsoft Entra ID to sign in as a lab user." -ForegroundColor Gray
+}
+elseif ($passwordAutoGenerated -and -not $DemoMode -and $createdUserUpns.Count -gt 0) {
     Write-Host "`n=== Auto-Generated Initial Password ===" -ForegroundColor Yellow
     Write-Host "Created users: $($createdUserUpns -join ', ')" -ForegroundColor Yellow
     Write-Host "Record this now. It will not be shown again:" -ForegroundColor Yellow

@@ -368,8 +368,11 @@ if (-not (Test-Path -LiteralPath $ManifestPath)) {
 }
 $manifest = Import-PowerShellDataFile -LiteralPath $ManifestPath
 
-$live     = @($manifest.Phases | Where-Object { -not $_.Excluded })
-$excluded = @($manifest.Phases | Where-Object { $_.Excluded })
+# OnlyWhenNamed phases (Lab 1.1's Entra objects, #527) run only when -Labs names them: they need a
+# Graph identity an ordinary cycle does not have, and a default cycle must not start failing for it.
+$opted    = @($manifest.Phases | Where-Object { -not $_.OnlyWhenNamed -or @($Labs) -contains $_.Id })
+$live     = @($opted | Where-Object { -not $_.Excluded })
+$excluded = @($opted | Where-Object { $_.Excluded })
 
 # -- -Labs -----------------------------------------------------------------------------------
 # Applied before ordering, so a dependency outside the selection is simply not in the set that
@@ -726,7 +729,8 @@ foreach ($id in $order) {
     $stdinAnswers = if ($null -ne $phase.StdinAnswers) { @($phase.StdinAnswers) } else { @() }
 
     $steps = [System.Collections.Generic.List[hashtable]]::new()
-    $steps.Add(@{ Kind = 'Deploy'; Arguments = $deployArguments; StdinAnswers = $stdinAnswers })
+    # DeployScript: a phase whose lab builds with another script than Deploy-Bicep.ps1 (Lab 1.1, #527).
+    $steps.Add(@{ Kind = 'Deploy'; Arguments = $deployArguments; StdinAnswers = $stdinAnswers; Script = $phase.DeployScript })
     if ($phase.PostDeploy) { $steps.Add(@{ Kind = 'PostDeploy'; Arguments = $postDeployArguments; Script = $phase.PostDeploy.Script }) }
 
     # TestExcluded names a validation this environment cannot perform, and carries the reason. It is
