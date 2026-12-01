@@ -189,8 +189,10 @@ foreach ($phase in $phases) {
         $relative = "$($phase.Lab)/$($phase.ParamFile)"
         Push-Location $RepoRoot
         try {
-            $resources = @(Export-AzRuleTemplateData -SourceFile $relative -PassThru -WarningAction SilentlyContinue |
+            $resources = @(Export-AzRuleTemplateData -SourceFile $relative -PassThru -WarningVariable expandWarnings -WarningAction SilentlyContinue |
                 Where-Object { $_.type -ne 'Microsoft.Resources/deployments' })
+            # A warning can mean a partial expansion, and a missing resource leaves no unknown row.
+            if ($expandWarnings) { $expandError = ("PSRule warned: $($expandWarnings -join ' ')" -replace '\s+', ' ') }
         } catch {
             $expandError = ($_.Exception.Message -replace '\s+', ' ')
         } finally {
