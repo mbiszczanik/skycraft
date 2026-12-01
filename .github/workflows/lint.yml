@@ -269,3 +269,33 @@ jobs:
             $Host.SetShouldExit($LASTEXITCODE)
             exit $LASTEXITCODE
           }
+
+  lab-cost:
+    name: Lab Cost
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Same standalone install as the bicep job (#144); PSRule expands the parameter files with it.
+      - name: Install Bicep CLI
+        run: |
+          curl -fsSLo bicep https://github.com/Azure/bicep/releases/latest/download/bicep-linux-x64
+          chmod +x ./bicep
+          sudo mv ./bicep /usr/local/bin/bicep
+          bicep --version
+
+      - name: Install PSRule for Azure
+        shell: pwsh
+        run: ./tools/Install-GalleryModule.ps1 -Name PSRule.Rules.Azure -MinimumVersion 1.47.0 -MaximumVersion 1.47.99
+
+      # Each lab's estimate from tools/lab-prices.json (committed, no price fetch here) against the
+      # Cost its manifest phase states, margin 25 percent, #528. Exceeds, an unknown row outside
+      # tools/lab-cost-allowlist.psd1 and a stale entry fail.
+      - name: Compare each lab's estimated cost with the cost its guide states
+        shell: pwsh
+        run: |
+          ./tools/Test-LabCost.ps1
+          if ($LASTEXITCODE -ne 0) {
+            $Host.SetShouldExit($LASTEXITCODE)
+            exit $LASTEXITCODE
+          }

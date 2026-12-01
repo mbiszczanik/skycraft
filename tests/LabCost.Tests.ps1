@@ -1,0 +1,177 @@
+<#
+.SYNOPSIS
+    Pester 5 tests for tools/Test-LabCost.ps1, the offline lab cost gate (#528).
+
+.DESCRIPTION
+    Each test builds a fixture repository (manifest, price file, allowlist) and passes the expanded
+    resources through -ResourceFile, so no test needs PSRule, Bicep or a network call. The last
+    Describe checks the committed price file and allowlist.
+
+.EXAMPLE
+    Invoke-Pester -Path .\tests\LabCost.Tests.ps1 -CI
+
+.NOTES
+    Project: SkyCraft
+    Issue:   #528
+#>
+
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
+
+BeforeAll {
+    $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+    $script:Tool = Join-Path $script:RepoRoot 'tools' 'Test-LabCost.ps1'
+    $script:Fixture = Join-Path ([System.IO.Path]::GetTempPath()) ('labcost-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $script:Fixture | Out-Null
+
+    # 0.04 an hour: 29.20 a month. E4 LRS: 2.00 a month.
+    $script:Prices = @{
+        readDate = '2026-11-30'
+        Items    = @(
+            @{ currencyCode = 'EUR'; serviceName = 'Virtual Machines'; skuName = 'B2ls v2'; armRegionName = 'swedencentral'; unitOfMeasure = '1 Hour'; retailPrice = 0.04 }
+            @{ currencyCode = 'EUR'; serviceName = 'Storage'; skuName = 'E4 LRS'; armRegionName = 'swedencentral'; unitOfMeasure = '1/Month'; retailPrice = 2.00 }
+        )
+    }
+    $script:Vm = @{
+        type = 'Microsoft.Compute/virtualMachines'; name = 'vm1'; location = 'swedencentral'
+        properties = @{ hardwareProfile = @{ vmSize = 'Standard_B2ls_v2' }; storageProfile = @{ osDisk = @{ diskSizeGB = 30; managedDisk = @{ storageAccountType = 'StandardSSD_LRS' } } } }
+    }
+    $script:Vault = @{ type = 'Microsoft.KeyVault/vaults'; name = 'kv1'; location = 'swedencentral' }
+    $script:EmptyAllowlist = '@{ Unpriced = @(); Unexpanded = @() }'
+
+    function Invoke-CostGate {
+        param(
+            [string]$Cost = "@{ Amount = 40; Currency = 'EUR'; Per = 'Month'; Source = 'test' }",
+            [object]$Resources = @{ '9.1' = @($script:Vm) },
+            [string]$Allowlist = $script:EmptyAllowlist,
+            [object]$Prices = $script:Prices,
+            [switch]$NoPriceFile
+        )
+        $dir = Join-Path $script:Fixture ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $dir 'tools') | Out-Null
+        $costLine = if ($Cost) { "; Cost = $Cost" } else { '' }
+        Set-Content -LiteralPath (Join-Path $dir 'tools' 'lab-cycle-manifest.psd1') -Value "@{ Phases = @( @{ Id = '9.1'; Lab = 'module-9/9.1-x'; ParamFile = 'p.bicepparam'$costLine } ) }"
+        Set-Content -LiteralPath (Join-Path $dir 'allow.psd1') -Value $Allowlist
+        if (-not $NoPriceFile) { $Prices | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $dir 'prices.json') }
+        $Resources | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $dir 'resources.json')
+        $output = & pwsh -NoProfile -File $script:Tool -RepoRoot $dir -PriceFile (Join-Path $dir 'prices.json') `
+            -AllowlistPath (Join-Path $dir 'allow.psd1') -ResourceFile (Join-Path $dir 'resources.json') 2>&1 | Out-String
+        [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
+    }
+}
+
+AfterAll {
+    Remove-Item -LiteralPath $script:Fixture -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'Test-LabCost.ps1 - verdicts' {
+    It 'passes clean when the estimate is within the stated cost, pricing the VM and its OS disk' {
+        $r = Invoke-CostGate
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match '31\.20 EUR'
+        $r.Output | Should -Match 'passed, clean'
+    }
+
+    It 'converts a daily stated cost to a month before comparing' {
+        # 1 EUR a day is 30.42 a month, limit 38.02; the estimate is 31.20: within.
+        $r = Invoke-CostGate -Cost "@{ Amount = 1; Currency = 'EUR'; Per = 'Day'; Source = 'test' }"
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match '30\.42 EUR'
+    }
+
+    It 'fails when the estimate exceeds the stated cost plus the margin' {
+        $r = Invoke-CostGate -Cost "@{ Amount = 20; Currency = 'EUR'; Per = 'Month'; Source = 'test' }"
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'Lab 9\.1: exceeds'
+    }
+
+    It 'fails on an unknown row whose type the allowlist does not name' {
+        $r = Invoke-CostGate -Resources @{ '9.1' = @($script:Vm, $script:Vault) }
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match "'kv1' \(Microsoft.KeyVault/vaults"
+    }
+
+    It 'passes an allowlisted unknown row but does not call it a clean pass' {
+        $allow = "@{ Unpriced = @( @{ Type = 'Microsoft.KeyVault/vaults'; Reason = 'usage only' } ); Unexpanded = @() }"
+        $r = Invoke-CostGate -Resources @{ '9.1' = @($script:Vm, $script:Vault) } -Allowlist $allow
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match 'within, incomplete'
+        $r.Output | Should -Match 'passed, not clean'
+        $r.Output | Should -Not -Match 'passed, clean'
+    }
+
+    It 'reports a lab with no stated cost without a verdict, and not as a clean pass' {
+        $r = Invoke-CostGate -Cost "@{ None = 'the guide lists no price' }"
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match 'no stated cost'
+        $r.Output | Should -Match 'passed, not clean'
+    }
+}
+
+Describe 'Test-LabCost.ps1 - broken input fails' {
+    It 'fails when the price file is missing' {
+        $r = Invoke-CostGate -NoPriceFile
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'price file .* does not exist'
+    }
+
+    It 'fails when the price file has no items' {
+        $r = Invoke-CostGate -Prices @{ readDate = '2026-11-30'; Items = @() }
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'has no items'
+    }
+
+    It 'fails when the price file has no item in the stated currency' {
+        $r = Invoke-CostGate -Cost "@{ Amount = 40; Currency = 'USD'; Per = 'Month'; Source = 'test' }"
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'no item in USD'
+    }
+
+    It 'fails when a lab has no resources' {
+        $r = Invoke-CostGate -Resources @{ '9.1' = @() }
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'resource list is empty'
+    }
+
+    It 'fails when a phase has no Cost entry' {
+        $r = Invoke-CostGate -Cost ''
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'no Cost entry'
+    }
+
+    It 'fails when a lab does not expand and the allowlist does not name it' {
+        $r = Invoke-CostGate -Resources @{ '9.1' = 'reference() failed' }
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'does not expand \(reference\(\) failed\)'
+    }
+
+    It 'fails on a stale allowlist entry' {
+        $allow = "@{ Unpriced = @( @{ Type = 'Microsoft.Storage/storageAccounts'; Reason = 'usage only' } ); Unexpanded = @() }"
+        $r = Invoke-CostGate -Allowlist $allow
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'matches no unknown row'
+    }
+
+    It 'fails on an allowlist entry without a reason' {
+        $r = Invoke-CostGate -Allowlist "@{ Unpriced = @( @{ Type = 'Microsoft.KeyVault/vaults' } ); Unexpanded = @() }"
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'has no Reason'
+    }
+}
+
+Describe 'Test-LabCost.ps1 - the repository' {
+    It 'has a price file with a read date, a source and items in EUR and USD' {
+        $doc = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'tools' 'lab-prices.json') -Raw | ConvertFrom-Json
+        $doc.readDate | Should -Match '^\d{4}-\d{2}-\d{2}$'
+        $doc.source | Should -Be 'https://prices.azure.com/api/retail/prices'
+        @($doc.Items | Where-Object currencyCode -eq 'EUR').Count | Should -BeGreaterThan 0
+        @($doc.Items | Where-Object currencyCode -eq 'USD').Count | Should -BeGreaterThan 0
+        @($doc.Items | Where-Object type -ne 'Consumption').Count | Should -Be 0
+    }
+
+    It 'gives every manifest phase a Cost entry' {
+        $phases = @((Import-PowerShellDataFile -LiteralPath (Join-Path $script:RepoRoot 'tools' 'lab-cycle-manifest.psd1')).Phases)
+        foreach ($phase in $phases) {
+            ($null -ne $phase.Cost.Amount -or "$($phase.Cost.None)".Trim()) | Should -BeTrue -Because "phase $($phase.Id) needs a Cost entry"
+        }
+    }
+}
