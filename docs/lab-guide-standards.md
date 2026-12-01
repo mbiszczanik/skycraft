@@ -190,6 +190,7 @@ az [command] --name [value] --resource-group [rg] --output table
 - Tables for multi-field forms
 - Always include **Expected Result** after step groups
 - **Screenshots**: Place **after** Expected Result (Instructions → Result → Screenshot)
+- **PowerShell or Portal only**: a step that changes Azure (it clicks **Create**, **Save**, **Apply**, **Add**, **Delete** ...) holds a `powershell` block, or says `Portal only` with the reason (a demo, a test of a deny, a setting no cmdlet sets). `tools/Test-LabConsistency.ps1` (check `ChangeStepCommand`) fails on a step with neither
 
 ### Check Boxes, Switches and Places
 
