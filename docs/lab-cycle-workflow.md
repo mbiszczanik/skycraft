@@ -21,11 +21,11 @@ It does not replace the Portal pass: the Portal accepts only a person with MFA, 
 
 - **labs**: phase ids from [`tools/lab-cycle-manifest.psd1`](../tools/lab-cycle-manifest.psd1), comma-separated. `1.1` (users, guest, groups) and `1.2r` (Lab 1.2's role assignments with the full `Test-Lab.ps1`) run only when named; they use the Graph token of the workflow's Az sign-in (`SKYCRAFT_GRAPH_FROM_AZ`, see [TROUBLESHOOTING.md](../TROUBLESHOOTING.md)).
 - **teardown**: on by default. Off leaves the labs standing for a look in the Portal; tear them down later with `tools/Remove-LabCycle.ps1`.
-- **ops_email**: only for the alert labs (5.1).
+- **ops_email**: only for the alert labs (5.1). The run masks it in the log.
 
 ## The shared subscription
 
-The course and agent sessions build in the same subscription. Before it changes anything, the run takes the subscription tag `SkyCraftHold` = `<holder> until <UTC time>` with [`tools/Set-LabTenantHold.ps1`](../tools/Set-LabTenantHold.ps1); while another holder's hold has not expired, the run stops as **not executed**. It releases the tag at the end, also after a failure. A hold that was never released expires after its hours. Sessions that build by hand take and release the same tag:
+The course and agent sessions build in the same subscription. Before it changes anything, the run takes the subscription tag `SkyCraftHold` = `<holder> until <UTC time>` with [`tools/Set-LabTenantHold.ps1`](../tools/Set-LabTenantHold.ps1); while another holder's hold has not expired, the run stops as **not executed**. It releases the tag at the end, also after a failure. A hold that was never released expires after its hours. The tag is a convention, not a lock: reading and writing it are two calls, so two holders that start within seconds of each other can both take it. Sessions that build by hand take and release the same tag:
 
 ```powershell
 .\tools\Set-LabTenantHold.ps1 -SubscriptionId <subscription-id> -Holder course-session -Action Acquire

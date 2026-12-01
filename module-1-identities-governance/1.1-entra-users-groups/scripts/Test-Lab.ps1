@@ -627,8 +627,8 @@ foreach ($item in $expectedGroups) {
         # A membership added seconds ago can read as an empty group for a while (#527, an automated
         # run checks right after New-LabUser.ps1), so an empty answer is read again before it fails.
         $waitSeconds = if ($env:SKYCRAFT_GRAPH_RETRY_SECONDS -match '^\d+$') { [int]$env:SKYCRAFT_GRAPH_RETRY_SECONDS } else { 10 }
-        for ($reread = 1; -not $members -and $reread -le 3; $reread++) {
-            Write-Host "  -> [WAIT] $groupName reads as empty; reading again in $waitSeconds s ($reread of 3)." -ForegroundColor Gray
+        for ($reread = 1; -not $members -and $reread -le 6; $reread++) {
+            Write-Host "  -> [WAIT] $groupName reads as empty; reading again in $waitSeconds s ($reread of 6)." -ForegroundColor Gray
             Start-Sleep -Seconds $waitSeconds
             $members = Get-MgGroupMember -GroupId $group.Id -All -ErrorAction Stop
         }

@@ -21,6 +21,9 @@
     A record with status DryRun or Succeeded(Resumed) did not run in this cycle and does not
     count as run. Skipped records are not failures of their own: the cause lab already is.
 
+    The cycle's exit code does not count teardown failures, so this script does: a teardown or
+    assertion record (Kind 'Teardown') with status Failed makes the verdict failed.
+
     Reads only the results file. It makes no Azure call and writes nothing.
 
 .PARAMETER ResultsPath
@@ -34,6 +37,9 @@
 
 .PARAMETER RunId
     The run id of the workflow or the cycle. Letters, digits, dot, dash and underscore only.
+
+.PARAMETER RequireTeardown
+    The run was meant to tear the labs down: no teardown record at all makes the verdict failed.
 
 .PARAMETER AuthFailed
     The run could not authenticate. Reported as not-executed whatever the file holds.
@@ -58,7 +64,9 @@ param(
 
     [string]$RunId,
 
-    [switch]$AuthFailed
+    [switch]$AuthFailed,
+
+    [switch]$RequireTeardown
 )
 
 $ErrorActionPreference = 'Stop'
@@ -153,11 +161,17 @@ if ($ranIds.Count -eq 0) {
 $missing = @($ExpectedLab | Where-Object { -not $ranIds.Contains($_) } | Select-Object -Unique)
 $failedAll = @($failedIds) + @($missing | Where-Object { -not $failedIds.Contains($_) })
 
-if ($CycleExitCode -ne 0 -or $failedIds.Count -gt 0 -or $missing.Count -gt 0) {
+$teardown = @($records | Where-Object { [string]$_.Kind -eq 'Teardown' })
+$teardownFailed = @($teardown | Where-Object { [string]$_.Status -like 'Failed*' }).Count
+$teardownMissing = $RequireTeardown -and $teardown.Count -eq 0
+
+if ($CycleExitCode -ne 0 -or $failedIds.Count -gt 0 -or $missing.Count -gt 0 -or $teardownFailed -gt 0 -or $teardownMissing) {
     $parts = [System.Collections.Generic.List[string]]::new()
     if ($CycleExitCode -ne 0) { $parts.Add("the cycle exited $CycleExitCode") }
     if ($failedIds.Count -gt 0) { $parts.Add("lab(s) failed: $($failedIds -join ', ')") }
     if ($missing.Count -gt 0) { $parts.Add("expected lab(s) have no run record: $($missing -join ', ')") }
+    if ($teardownFailed -gt 0) { $parts.Add("$teardownFailed teardown record(s) failed, so resources may be left") }
+    if ($teardownMissing) { $parts.Add('no teardown record, so resources may be left') }
     Write-Verdict -Verdict 'failed' -Ran $ranIds -Failed $failedAll -Reason (($parts -join '; ') + '.') -Code 1
 }
 

@@ -105,6 +105,33 @@ Describe 'Get-LabCycleVerdict' {
         }
     }
 
+    Context 'teardown' {
+        It 'reports failed when a <Name> record failed although the cycle exited 0' -ForEach @(
+            @{ Name = 'lab teardown'; Lab = '1.3' }
+            @{ Name = 'assertion'; Lab = '(assertion)' }
+        ) {
+            $f = New-ResultsFile "td-$($Lab -replace '\W').jsonl" @((Rec '1.3' 'Succeeded'), (@{ Kind = 'Teardown'; Lab = $Lab; Status = 'Failed'; Detail = 'SECRET TRANSCRIPT TEXT' } | ConvertTo-Json -Compress))
+            $r = Invoke-Verdict @('-ResultsPath', $f, '-ExpectedLab', '1.3', '-CycleExitCode', '0', '-RunId', 'r1')
+            $r.ExitCode | Should -Be 1
+            $r.Json.verdict | Should -Be 'failed'
+            $r.Json.reason | Should -Match 'teardown'
+            $r.Json.reason | Should -Not -Match 'TRANSCRIPT'
+        }
+
+        It 'reports failed with -RequireTeardown when no teardown record exists' {
+            $f = New-ResultsFile 'td-none.jsonl' @((Rec '1.3' 'Succeeded'))
+            $r = Invoke-Verdict @('-ResultsPath', $f, '-ExpectedLab', '1.3', '-CycleExitCode', '0', '-RunId', 'r1', '-RequireTeardown')
+            $r.ExitCode | Should -Be 1
+            $r.Json.reason | Should -Match 'no teardown record'
+        }
+
+        It 'passes with -RequireTeardown when the teardown removed the lab' {
+            $f = New-ResultsFile 'td-ok.jsonl' @((Rec '1.3' 'Succeeded'), (@{ Kind = 'Teardown'; Lab = '1.3'; Status = 'Removed' } | ConvertTo-Json -Compress))
+            $r = Invoke-Verdict @('-ResultsPath', $f, '-ExpectedLab', '1.3', '-CycleExitCode', '0', '-RunId', 'r1', '-RequireTeardown')
+            $r.ExitCode | Should -Be 0
+        }
+    }
+
     Context 'not-executed' {
         It 'reports not-executed and exits 3 when the results file is missing' {
             $r = Invoke-Verdict @('-ResultsPath', (Join-Path $script:Dir 'absent.jsonl'), '-ExpectedLab', '1.2', '-CycleExitCode', '0', '-RunId', 'r1')

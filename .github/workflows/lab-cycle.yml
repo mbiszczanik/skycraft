@@ -55,7 +55,6 @@ jobs:
       HOLDER: lab-cycle-${{ github.run_id }}
       LABS: ${{ inputs.labs }}
       TEARDOWN: ${{ inputs.teardown }}
-      OPS_EMAIL: ${{ inputs.ops_email }}
       RUN_ID: ${{ github.run_id }}
     steps:
       - name: Check the environment's secrets
@@ -124,7 +123,12 @@ jobs:
           $labs = @($env:LABS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
           $cycle = @{ SubscriptionId = $env:SUB; Labs = $labs; Yes = $true }
           if ($env:TEARDOWN -ne 'true') { $cycle['SkipCleanup'] = $true }
-          if ($env:OPS_EMAIL) { $cycle['OpsEmail'] = $env:OPS_EMAIL }
+          # Read from the event file, not env: a step prints its env before ::add-mask:: runs.
+          $opsEmail = (Get-Content -Raw -LiteralPath $env:GITHUB_EVENT_PATH | ConvertFrom-Json).inputs.ops_email
+          if ($opsEmail) {
+              Write-Host "::add-mask::$opsEmail"
+              $cycle['OpsEmail'] = $opsEmail
+          }
           ./tools/Invoke-LabCycle.ps1 @cycle
           "code=$LASTEXITCODE" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
           # The verdict step decides the outcome; this step only records the exit code.
@@ -143,6 +147,7 @@ jobs:
           $verdictArgs = @{ ResultsPath = 'tools/lab-cycle-logs/lab-cycle-results.jsonl'; ExpectedLab = $labs; RunId = $env:RUN_ID }
           if ($env:CYCLE_CODE -match '^\d+$') { $verdictArgs['CycleExitCode'] = [int]$env:CYCLE_CODE }
           if ($env:HOLD_CODE -ne '0') { $verdictArgs['AuthFailed'] = $true }
+          if ($env:TEARDOWN -eq 'true') { $verdictArgs['RequireTeardown'] = $true }
           $line = ./tools/Get-LabCycleVerdict.ps1 @verdictArgs
           $code = $LASTEXITCODE
           $line | Set-Content -LiteralPath verdict.json
