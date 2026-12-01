@@ -161,6 +161,7 @@ jobs:
           $code = $LASTEXITCODE
           $line | Set-Content -LiteralPath verdict.json
           $verdict = $line | ConvertFrom-Json
+          Write-Host "Verdict: $($verdict.verdict). $($verdict.reason)"
           $summary = @("## Lab cycle: $($verdict.verdict)", '', "Labs: $($labs -join ', ')", "Reason: $($verdict.reason)")
           if ($env:HOLD_CODE -eq '3') { $summary += 'The shared subscription was held by someone else (SkyCraftHold tag); nothing ran.' }
           # Masking does not reach the job summary, so it holds fixed fields only, never report or
