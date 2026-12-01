@@ -48,7 +48,12 @@ BeforeAll {
             $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$blobSoftDeleteDays' }, $true)
     $daysAssignment | Should -Not -BeNullOrEmpty -Because 'Deploy-Bicep.ps1 keeps the soft delete days in $blobSoftDeleteDays'
     . ([scriptblock]::Create($daysAssignment.Extent.Text))
-    foreach ($name in 'Get-LabSignedInObjectId', 'Test-LabDataRoleAssigned', 'Resolve-LabDataPrincipalId', 'Test-LabBlobRestoreConflict') {
+    $commonPath = (Resolve-Path (Join-Path $PSScriptRoot '../../../tools/LabCommon.psm1')).Path
+    $shared = [System.Management.Automation.Language.Parser]::ParseFile($commonPath, [ref]$null, [ref]$null).Find({ param($n)
+            $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-LabBlobRestoreConflict' }, $true)
+    $shared | Should -Not -BeNullOrEmpty -Because 'tools/LabCommon.psm1 defines the guard Labs 4.1, 4.2 and 4.4 share'
+    . ([scriptblock]::Create($shared.Extent.Text))
+    foreach ($name in 'Get-LabSignedInObjectId', 'Test-LabDataRoleAssigned', 'Resolve-LabDataPrincipalId') {
         $definition = $script:Ast.Find({ param($n)
                 $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
         $definition | Should -Not -BeNullOrEmpty -Because "Deploy-Bicep.ps1 defines $name"
