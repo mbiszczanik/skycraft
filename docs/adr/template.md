@@ -28,3 +28,9 @@ What changes because of this decision. Cover at least:
 
 Optional, but useful for the non-obvious decisions. One or two sentences
 per alternative, focused on *why it was rejected*, not what it is.
+
+## Changelog
+
+One dated line per revision after the ADR was accepted, newest last.
+
+- YYYY-MM-DD (#PR): what changed

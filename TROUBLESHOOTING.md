@@ -159,6 +159,12 @@ Rotation:
 - Certificates expire too. Re-run the `New-SelfSignedCertificate` block with `--append`, update `SKYCRAFT_GRAPH_CERT_THUMBPRINT`, then remove the old credential.
 - After rotating, verify without touching the tenant's state: `pwsh -NoProfile -File .\module-1-identities-governance\1.1-entra-users-groups\scripts\Test-Lab.ps1`. It signs in and only reads. A working credential reaches `Connected to Tenant` with a tenant ID and the tenant's initial domain; a broken one stops with `[ERROR]` before any check runs. Any `[FAIL]` lines after that only mean the lab's users and groups are absent, so in a tenant where Lab 1.1 has not been done, an exit code of 1 is expected and says nothing about the credential.
 
+### Signing in to Graph with the Az sign-in's token (`SKYCRAFT_GRAPH_FROM_AZ`)
+
+An automated run that signs in to Az as a workload identity, such as a GitHub Actions job with OIDC (#527), has no secret or certificate to give Microsoft Graph. With `SKYCRAFT_GRAPH_FROM_AZ` set (any value) and no `SKYCRAFT_GRAPH_CLIENT_*` variable, the Module 1 scripts take the Graph token of the current Az sign-in (`Get-AzAccessToken -ResourceTypeName MSGraph`) and never prompt.
+
+The token holds the identity's Microsoft Graph application permissions. When one the script needs is missing, the script stops before any change with "The Microsoft Graph token of the Az sign-in lacks ...": grant that application permission with admin consent (`tools/New-LabCycleIdentity.ps1` grants the ones Module 1 needs), then run again. A configured `SKYCRAFT_GRAPH_CLIENT_*` principal still wins over this variable.
+
 ## 💻 Environment Issues
 
 ### "The term 'az' is not recognized" or "The term 'bicep' is not recognized"
