@@ -122,6 +122,19 @@ Describe 'Test-LabConsistency.ps1 - findings' {
         $run.Output | Should -Match '\[PrerequisiteEdges\].*depend on Lab 1\.1'
     }
 
+    It 'reads a dependency on another phase of the same lab as no prerequisite (#527)' {
+        $manifest = "@{ Phases = @( @{ Id = '1.2'; Lab = 'module-1-x/1.2-a'; DependsOn = @('1.1') }; @{ Id = '1.2r'; Lab = 'module-1-x/1.2-a'; DependsOn = @('1.1', '1.2') } ) }"
+        $run = Invoke-Gate -Repo (Initialize-LabFixture -Manifest $manifest)
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+    }
+
+    It 'names the dependency by its lab when the phase id is not a lab number (#527)' {
+        $manifest = "@{ Phases = @( @{ Id = 'entra'; Lab = 'module-1-x/1.1-e'; DependsOn = @() }; @{ Id = '1.2'; Lab = 'module-1-x/1.2-a'; DependsOn = @('entra') } ) }"
+        $guide = $script:GoodGuide -replace 'Lab 1\.1 is done\.', 'Nothing else is needed.'
+        $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $guide -Manifest $manifest)
+        $run.Output | Should -Match '\[PrerequisiteEdges\].*depend on Lab 1\.1'
+    }
+
     It 'fails when the guide has no Prerequisites section at all' {
         $guide = $script:GoodGuide -replace '(?s)## Prerequisites.*?(?=## Steps)', ''
         $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $guide)

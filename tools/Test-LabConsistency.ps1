@@ -141,15 +141,21 @@ foreach ($file in $validators) {
 }
 
 # PrerequisiteEdges and LeavesBehindSection
+# A phase id is not always a lab number (1.2r is a second phase of Lab 1.2, #527): edges are read as labs.
+$labOfPhase = @{}
+foreach ($phase in $phases) { $labOfPhase[$phase.Id] = $phase.Lab }
 foreach ($phase in $phases) {
-    $labId = $phase.Id
     $labFolder = $phase.Lab
+    $labId = [regex]::Match($labFolder, '/(\d\.\d)-').Groups[1].Value
     $guide = $guides | Where-Object { $_ -like "$labFolder/lab-guide-*.md" } | Select-Object -First 1
     if (-not $guide) { Add-Finding -Check 'PrerequisiteEdges' -File "$labFolder/lab-guide-$labId.md" -Match 'guide' -Detail 'the lab has no guide file'; continue }
 
     $text = Get-Content -LiteralPath (Join-Path $RepoRoot $guide) -Raw
     $section = [regex]::Match($text, '(?ms)^##\s+\S*\s*Prerequisites\s*$(?<body>.*?)(?=^##\s)')
-    foreach ($edge in @($phase.DependsOn)) {
+    foreach ($dependency in @($phase.DependsOn)) {
+        $edgeLab = $labOfPhase[$dependency]
+        if ($edgeLab -eq $labFolder) { continue }
+        $edge = if ($edgeLab) { [regex]::Match($edgeLab, '/(\d\.\d)-').Groups[1].Value } else { $dependency }
         if (-not $section.Success) {
             Add-Finding -Check 'PrerequisiteEdges' -File $guide -Match $edge -Detail "no Prerequisites section, so the dependency on Lab $edge is not named"
         } elseif ($section.Groups['body'].Value -notmatch "\bLab\s+$([regex]::Escape($edge))\b") {
