@@ -117,6 +117,7 @@
             Id            = '1.1'
             Lab           = 'module-1-identities-governance/1.1-entra-users-groups'
             DeployScript  = 'New-LabUser.ps1'
+            Cost          = @{ None = 'Entra users and groups only, the phase deploys no Azure resource' }
             Deploy        = @{}
             PostDeploy    = $null
             Test          = @{}
@@ -157,6 +158,7 @@
             Id            = '1.2r'
             Lab           = 'module-1-identities-governance/1.2-rbac'
             ParamFile     = 'bicep/parameters/resource-groups.bicepparam'
+            Cost          = @{ Amount = 0; Currency = 'EUR'; Per = 'Day'; Source = 'Same template as phase 1.2; role assignments cost nothing' }
             Deploy        = @{ IncludeRoleAssignments = $true }
             PostDeploy    = $null
             Test          = @{}

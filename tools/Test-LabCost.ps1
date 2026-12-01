@@ -178,6 +178,12 @@ foreach ($phase in $phases) {
         $failures.Add("Lab ${id}: Cost needs a non-negative Amount, a Currency and Per = Hour, Day or Month."); continue
     }
 
+    # A phase with no parameter file has nothing to expand; only a None cost may say so.
+    if (-not $phase.ParamFile -and "$($cost.None)".Trim()) {
+        $table.Add([pscustomobject]@{ Lab = $id; Stated = 'none'; Estimate = '-'; Verdict = 'no template'; Unknown = '' })
+        continue
+    }
+
     # Expand.
     $resources = $null
     $expandError = $null
