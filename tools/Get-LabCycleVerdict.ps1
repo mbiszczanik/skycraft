@@ -116,7 +116,7 @@ function Write-Verdict {
 }
 
 if ($AuthFailed) {
-    Write-Verdict -Verdict 'not-executed' -Ran @() -Failed @() -Reason 'The run could not authenticate, so no lab was built.' -Code 3
+    Write-Verdict -Verdict 'not-executed' -Ran @() -Failed @() -Reason 'The run could not authenticate, or someone else held the subscription, so no lab was built.' -Code 3
 }
 
 if (-not (Test-Path -LiteralPath $ResultsPath -PathType Leaf)) {
