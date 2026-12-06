@@ -52,6 +52,14 @@ Describe 'Get-LabCostEstimate' {
         $row.MonthlyCost | Should -Be 2.00
     }
 
+    It 'prices a per-day item written 1/Day, the unit the retail API gives a container registry (#528)' {
+        $acr = @{ Name = 'acr1'; Type = 'Microsoft.ContainerRegistry/registries'; Sku = 'Standard'; Quantity = 1; Region = 'swedencentral' }
+        $item = [pscustomobject]@{ serviceName = 'Container Registry'; skuName = 'Standard'; armRegionName = 'swedencentral'; unitOfMeasure = '1/Day'; retailPrice = 0.60 }
+        $row = Get-LabCostEstimate -Resource @($acr) -PriceList @($item, $script:Prices[4])
+        $row.Status | Should -Be 'priced'
+        $row.MonthlyCost | Should -Be 18.25
+    }
+
     It 'takes the highest price when several items match' {
         $ip = @{ Name = 'ip1'; Type = 'Microsoft.Network/publicIPAddresses'; Sku = 'Standard'; Quantity = 1; Region = 'swedencentral' }
         $row = Get-LabCostEstimate -Resource @($ip) -PriceList $script:Prices
