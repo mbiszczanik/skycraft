@@ -145,8 +145,11 @@ $vnet.Subnets.Name
 | -------------------- | ----- | ----- | ---------------- |
 | **Standard_B2ls_v2** | 2     | 4 GB  | Dev Authserver   |
 | **Standard_B2s_v2**  | 2     | 8 GB  | Dev Worldserver  |
-| **Standard_D2s_v3**  | 2     | 8 GB  | Prod Authserver  |
-| **Standard_D4s_v3**  | 4     | 16 GB | Prod Worldserver |
+| **Standard_D2s_v6**  | 2     | 8 GB  | Prod Authserver  |
+| **Standard_D4s_v6**  | 4     | 16 GB | Prod Worldserver |
+
+> [!NOTE]
+> The D v3 sizes (`Standard_D2s_v3`, `Standard_D4s_v3`) were not offered to the lab subscription in Sweden Central on 2026-11-23, so the lab uses their v6 successors with the same vCPUs and memory. The v6 sizes need an image with NVMe support (the lab's Ubuntu 22.04 Gen2 image has it) and do not support Azure Disk Encryption: a prod deployment on them uses `-SkipEncryption` or encryption at host.
 
 **B-series vs D-series**:
 
@@ -1243,7 +1246,7 @@ Not all sizes are available in all zones or regions:
 ```powershell
 # Check in which zones a size is offered, and whether this subscription may use it
 Get-AzComputeResourceSku -Location swedencentral |
-    Where-Object { $_.ResourceType -eq 'virtualMachines' -and $_.Name -eq 'Standard_D4s_v3' } |
+    Where-Object { $_.ResourceType -eq 'virtualMachines' -and $_.Name -eq 'Standard_D4s_v6' } |
     Select-Object Name,
         @{N='Zones';E={$_.LocationInfo.Zones -join ','}},
         @{N='Restrictions';E={$_.Restrictions.ReasonCode -join ','}}
@@ -1719,7 +1722,7 @@ Test your understanding with these questions:
 
    </details>
 
-3. **What happens when you resize a VM from Standard_B2ls_v2 to Standard_D4s_v3?**
+3. **What happens when you resize a VM from Standard_B2ls_v2 to Standard_D4s_v6?**
 
    <details>
      <summary>**Click to see the answer**</summary>
@@ -1734,14 +1737,14 @@ Test your understanding with these questions:
    5. Data disks remain attached
 
    **What Changes**:
-   | Property | B2ls_v2 | D4s_v3 |
+   | Property | B2ls_v2 | D4s_v6 |
    |----------|---------|--------|
    | vCPUs | 2 | 4 |
    | RAM | 4 GB | 16 GB |
-   | Temp disk | None (Bsv2 is diskless) | 32 GB |
-   | Max data disks | 4 | 8 |
+   | Temp disk | None (Bsv2 is diskless) | None (Dsv6 is diskless) |
+   | Max data disks | 4 | 12 |
    | Max NICs | 2 | 2 |
-   | Cost | ~$30/month | ~$140/month |
+   | Cost | ~$32/month | ~$156/month |
 
    **What's Preserved**:
    - OS disk data and configuration
@@ -1893,8 +1896,8 @@ Test your understanding with these questions:
    - **Production**: D-series recommended for consistent performance
 
    **Cost Comparison**:
-   - Standard_B2ls_v2: ~$30/month
-   - Standard_D2s_v3: ~$70/month
+   - Standard_B2ls_v2: ~$32/month
+   - Standard_D2s_v6: ~$78/month
    - B-series saves ~60% for variable workloads
 
    </details>
