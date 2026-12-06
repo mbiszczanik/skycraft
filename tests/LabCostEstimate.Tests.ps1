@@ -60,6 +60,22 @@ Describe 'Get-LabCostEstimate' {
         $row.MonthlyCost | Should -Be 18.25
     }
 
+    It 'prices each meter of one SKU on its own row when the resource names a Meter, and converts 1 GB Hour (#528)' {
+        $aci = @(
+            @{ Name = 'aci1'; Type = 'Microsoft.ContainerInstance/containerGroups'; Sku = 'Standard'; Meter = 'Standard vCPU Duration'; Quantity = 1; Region = 'swedencentral' }
+            @{ Name = 'aci1/memory'; Type = 'Microsoft.ContainerInstance/containerGroups'; Sku = 'Standard'; Meter = 'Standard Memory Duration'; Quantity = 1.5; Region = 'swedencentral' }
+        )
+        $items = @(
+            [pscustomobject]@{ serviceName = 'Container Instances'; skuName = 'Standard'; meterName = 'Standard vCPU Duration'; armRegionName = 'swedencentral'; unitOfMeasure = '1 Hour'; retailPrice = 0.04 }
+            [pscustomobject]@{ serviceName = 'Container Instances'; skuName = 'Standard'; meterName = 'Standard Memory Duration'; armRegionName = 'swedencentral'; unitOfMeasure = '1 GB Hour'; retailPrice = 0.004 }
+        )
+        $rows = @(Get-LabCostEstimate -Resource $aci -PriceList $items)
+        $rows.Status | Should -Be @('priced', 'priced')
+        $rows[0].MonthlyCost | Should -Be 29.20
+        $rows[1].MonthlyCost | Should -Be 4.38
+        $rows.UnpricedMeters | Should -Be @(0, 0)
+    }
+
     It 'takes the highest price when several items match' {
         $ip = @{ Name = 'ip1'; Type = 'Microsoft.Network/publicIPAddresses'; Sku = 'Standard'; Quantity = 1; Region = 'swedencentral' }
         $row = Get-LabCostEstimate -Resource @($ip) -PriceList $script:Prices

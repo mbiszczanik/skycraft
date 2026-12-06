@@ -63,6 +63,7 @@ $script:ServiceByType = @{
     'microsoft.web/serverfarms'           = 'Azure App Service'
     'microsoft.containerregistry/registries' = 'Container Registry'
     'microsoft.network/loadbalancers'     = 'Load Balancer'
+    'microsoft.containerinstance/containergroups' = 'Container Instances'
 }
 
 function ConvertTo-MonthlyFactor {
@@ -71,7 +72,7 @@ function ConvertTo-MonthlyFactor {
         Months-per-price-unit factor for a retail price unit, or $null when the unit is not time based.
 
     .DESCRIPTION
-        '1 Hour' becomes 730, '1 Day' and '1/Day' about 30.42, and '1/Month', '1 GB/Month' and '1 Month' become 1.
+        '1 Hour' and '1 GB Hour' become 730, '1 Day' and '1/Day' about 30.42, and '1/Month', '1 GB/Month' and '1 Month' become 1.
         Any other unit ('10K', '1 GB') returns $null so the row is
         reported unknown instead of being priced on a guess.
 
@@ -83,7 +84,7 @@ function ConvertTo-MonthlyFactor {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$UnitOfMeasure)
 
     switch -Regex ($UnitOfMeasure.Trim()) {
-        '^1 Hour$'            { return $script:HoursPerMonth }
+        '^1( GB)? Hour$'      { return $script:HoursPerMonth }
         '^1[ /]Day$'          { return $script:DaysPerMonth }
         '^1( GB)?[ /]Month$'  { return 1 }
     }
@@ -97,8 +98,9 @@ function Get-LabCostEstimate {
 
     .DESCRIPTION
         Each resource needs Name, Type, Sku, Quantity and Region. A price item matches on skuName and
-        armRegionName (case-insensitive), and on serviceName too where the resource type has a known
-        service. A row is 'priced' with a number, 'no charge' with zero, or 'unknown' with $null.
+        armRegionName (case-insensitive), on serviceName too where the resource type has a known
+        service, and on meterName when the resource has a Meter (a resource billed by several meters
+        of one SKU, such as a container group's vCPU and memory, is passed as one row per meter). A row is 'priced' with a number, 'no charge' with zero, or 'unknown' with $null.
         Throws, naming the input, when the resource list or the price list is empty.
 
     .PARAMETER Resource
@@ -142,6 +144,7 @@ function Get-LabCostEstimate {
             if ([string]$price.skuName -ne [string]$item.Sku) { continue }
             if ([string]$price.armRegionName -ne [string]$item.Region) { continue }
             if ($service -and [string]$price.serviceName -ne $service) { continue }
+            if ($item.Meter -and [string]$price.meterName -ne [string]$item.Meter) { continue }
             # A missing, non-numeric or negative amount is no price (never zero); both that and a unit
             # the estimate cannot convert leave a matching meter unpriced, which is counted below.
             $amount = [decimal]0

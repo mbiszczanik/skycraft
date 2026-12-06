@@ -84,6 +84,23 @@ Describe 'Test-LabCost.ps1 - verdicts' {
         $r.Output | Should -Match 'Lab 9\.1: exceeds'
     }
 
+    It 'prices a Linux container group by its requested vCPU and memory, summed over its containers' {
+        $prices = @{ readDate = '2026-12-06'; Items = @(
+            @{ currencyCode = 'EUR'; serviceName = 'Container Instances'; skuName = 'Standard'; meterName = 'Standard vCPU Duration'; armRegionName = 'swedencentral'; unitOfMeasure = '1 Hour'; retailPrice = 0.04 }
+            @{ currencyCode = 'EUR'; serviceName = 'Container Instances'; skuName = 'Standard'; meterName = 'Standard Memory Duration'; armRegionName = 'swedencentral'; unitOfMeasure = '1 GB Hour'; retailPrice = 0.004 }
+        ) }
+        $aci = @{ type = 'Microsoft.ContainerInstance/containerGroups'; name = 'aci1'; location = 'swedencentral'
+            properties = @{ osType = 'Linux'; containers = @(
+                @{ name = 'a'; properties = @{ resources = @{ requests = @{ cpu = 1; memoryInGB = '1' } } } }
+                @{ name = 'b'; properties = @{ resources = @{ requests = @{ cpu = 0.5; memoryInGB = '0.5' } } } }
+            ) } }
+        # 1.5 vCPU x 0.04 x 730 = 43.80; 1.5 GB x 0.004 x 730 = 4.38; total 48.18, within 40 plus 25 percent (50).
+        $r = Invoke-CostGate -Resources @{ '9.1' = @($aci) } -Prices $prices
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match '48\.18 EUR'
+        $r.Output | Should -Match 'passed, clean'
+    }
+
     It 'fails on an unknown row whose type the allowlist does not name' {
         $r = Invoke-CostGate -Resources @{ '9.1' = @($script:Vm, $script:Vault) }
         $r.ExitCode | Should -Be 1

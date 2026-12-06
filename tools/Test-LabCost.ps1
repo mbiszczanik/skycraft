@@ -88,7 +88,7 @@ function Get-DiskSku {
     return $null
 }
 
-# One expanded resource to the rows Get-LabCostEstimate takes; a VM adds a row for its OS disk.
+# One expanded resource to the rows Get-LabCostEstimate takes; a VM adds a row for its OS disk, a container group one for its memory.
 function ConvertTo-CostResource {
     param([object]$Resource)
     $type = [string]$Resource.type
@@ -115,6 +115,18 @@ function ConvertTo-CostResource {
         }
         { $_ -in 'microsoft.network/publicipaddresses', 'microsoft.network/loadbalancers', 'microsoft.containerregistry/registries' } {
             $row.Sku = [string]$Resource.sku.name
+        }
+        'microsoft.containerinstance/containergroups' {
+            # Billed per vCPU hour and per GB hour of the requested resources: one row per meter.
+            # shortcut: Linux meters only (Windows adds a software meter), and the group is counted as running all month.
+            if ([string]$props.osType -eq 'Linux') {
+                $requests = @($props.containers | ForEach-Object { $_.properties.resources.requests })
+                $row.Sku = 'Standard'; $row.Meter = 'Standard vCPU Duration'
+                $row.Quantity = [decimal](($requests | Measure-Object -Property cpu -Sum).Sum)
+                $extra = [ordered]@{ Name = "$($row.Name)/memory"; Type = $type; Sku = 'Standard'; Meter = 'Standard Memory Duration'
+                    Quantity = [decimal](($requests | ForEach-Object { [decimal]::Parse([string]$_.memoryInGB, [cultureinfo]::InvariantCulture) } | Measure-Object -Sum).Sum)
+                    Region = $row.Region }
+            }
         }
     }
     [pscustomobject]$row
