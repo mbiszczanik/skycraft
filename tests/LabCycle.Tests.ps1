@@ -74,7 +74,7 @@ $ArgumentCases = @(
         $labDir = Join-Path (Join-Path $RepoRoot $phase.Lab) 'scripts'
 
         $steps = @(
-            @{ Script = 'Deploy-Bicep.ps1'; Arguments = $phase.Deploy }
+            @{ Script = $(if ($phase.DeployScript) { $phase.DeployScript } else { 'Deploy-Bicep.ps1' }); Arguments = $phase.Deploy }
             @{ Script = 'Test-Lab.ps1';     Arguments = $phase.Test }
         )
         if ($phase.PostDeploy) {
@@ -136,7 +136,7 @@ $PhasePathCases = @(
         @{
             PhaseId   = $phase.Id
             LabPath   = (Join-Path $RepoRoot $phase.Lab)
-            ParamPath = (Join-Path (Join-Path $RepoRoot $phase.Lab) $phase.ParamFile)
+            ParamPath = if ($phase.ParamFile) { Join-Path (Join-Path $RepoRoot $phase.Lab) $phase.ParamFile } else { $null }
         }
     }
 )
@@ -163,7 +163,8 @@ BeforeAll {
     $script:ToolsDir     = Join-Path $script:RepoRoot 'tools'
     $script:ManifestPath = Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1'
     $script:Manifest     = Import-PowerShellDataFile -LiteralPath $script:ManifestPath
-    $script:LivePhases   = @($script:Manifest.Phases | Where-Object { -not $_.Excluded })
+    # The default cycle: OnlyWhenNamed phases (#527) run only when -Labs names them.
+    $script:LivePhases   = @($script:Manifest.Phases | Where-Object { -not $_.Excluded -and -not $_.OnlyWhenNamed })
 
     Import-Module (Join-Path $script:ToolsDir 'LabCycle.psm1') -Force
 
@@ -470,7 +471,7 @@ Describe 'Manifest - accounts for every parameter file in the repository' {
         ) | Sort-Object
 
         $claimed = @(
-            foreach ($phase in $script:Manifest.Phases) { "$($phase.Lab)/$($phase.ParamFile)" }
+            foreach ($phase in @($script:Manifest.Phases | Where-Object { $_.ParamFile })) { "$($phase.Lab)/$($phase.ParamFile)" }
             foreach ($entry in @($script:Manifest.CompileOnly)) { "$($entry.Lab)/$($entry.ParamFile)" }
         ) | Sort-Object
 
@@ -498,7 +499,8 @@ Describe 'Manifest - every path it names exists' {
         Test-Path -LiteralPath $LabPath | Should -BeTrue
     }
 
-    It "'<PhaseId>' names a parameter file that exists" -ForEach $PhasePathCases {
+    # A phase with a DeployScript and no Bicep (Lab 1.1, #527) has no parameter file to name.
+    It "'<PhaseId>' names a parameter file that exists" -ForEach @($PhasePathCases | Where-Object { $_.ParamPath }) {
         Test-Path -LiteralPath $ParamPath | Should -BeTrue
     }
 }
@@ -692,7 +694,7 @@ Describe 'Manifest - teardown covers what the cycle deploys' {
         $expected = @($labsInDeployOrder | Where-Object { $_ -ne $locks })
         [array]::Reverse($expected)
 
-        $actual = @($script:Manifest.Teardowns | ForEach-Object { $_.Lab } | Where-Object { $_ -ne $locks })
+        $actual = @($script:Manifest.Teardowns | Where-Object { -not $_.OnlyWhenNamed } | ForEach-Object { $_.Lab } | Where-Object { $_ -ne $locks })
         $actual | Should -Be $expected
     }
 }
@@ -2907,5 +2909,97 @@ Describe 'Isolation - no test reached a real default' {
         # Last in the file on purpose. A forgotten override inside a try/catch in the orchestrator
         # does not fail the test that made it; it lands here, named (#152).
         $script:PoisonLedger | Should -BeNullOrEmpty -Because 'every orchestrator call has to override every probe and runner, or a developer box that is signed in runs the real one'
+    }
+}
+
+Describe 'Engine - OnlyWhenNamed and DeployScript phases (#527)' {
+    BeforeAll {
+        $script:NamedManifest = New-FixtureManifest -Body @'
+@{
+    Phases = @(
+        @{ Id = 'entra'; Lab = 'module-1-identities-governance/1.1-entra-users-groups'; DeployScript = 'New-LabUser.ps1'; Deploy = @{}; PostDeploy = $null; Test = @{}; DependsOn = @(); TimeoutMs = 1000; Excluded = $null; OnlyWhenNamed = $true }
+        @{ Id = 'rg';    Lab = 'module-1-identities-governance/1.2-rbac'; ParamFile = 'x'; Deploy = @{}; PostDeploy = $null; Test = @{}; DependsOn = @(); TimeoutMs = 1000; Excluded = $null }
+    )
+    SoftDeleteGuards = @()
+    CompileOnly = @()
+    Teardowns = @()
+}
+'@
+    }
+
+    It 'leaves an OnlyWhenNamed phase out of a cycle that does not name it' {
+        $seen = [System.Collections.Generic.List[string]]::new()
+        $runner = { param($Invocation) if ($Invocation.Kind -eq 'Deploy') { $seen.Add($Invocation.Phase.Id) }; 0 }.GetNewClosure()
+
+        & $script:InvokeCycle -SubscriptionId 'fixture-subscription' -ManifestPath $script:NamedManifest `
+            -PhaseRunner $runner -PreflightRunner { @() } -ContextProbe $script:GoodContext `
+            -Yes -SkipCleanup @script:OfflinePaths | Out-Null
+
+        @($seen) | Should -Be @('rg')
+    }
+
+    It 'runs it, with its DeployScript, when -Labs names it' {
+        $deploys = [System.Collections.Generic.List[string]]::new()
+        $runner = { param($Invocation) if ($Invocation.Kind -eq 'Deploy') { $deploys.Add("$($Invocation.Phase.Id):$($Invocation.Script)") }; 0 }.GetNewClosure()
+
+        & $script:InvokeCycle -SubscriptionId 'fixture-subscription' -ManifestPath $script:NamedManifest -Labs 'entra', 'rg' `
+            -PhaseRunner $runner -PreflightRunner { @() } -ContextProbe $script:GoodContext `
+            -Yes -SkipCleanup @script:OfflinePaths | Out-Null
+
+        @($deploys) | Should -Be @('entra:New-LabUser.ps1', 'rg:')
+    }
+}
+
+Describe 'Manifest - Lab 1.1 runs and tears down only when named (#527)' {
+    It 'marks phases 1.1 and 1.2r and the Lab 1.1 teardown OnlyWhenNamed' {
+        @($script:Manifest.Phases | Where-Object { $_.Id -in '1.1', '1.2r' } | Where-Object { $_.OnlyWhenNamed -eq $true }).Count | Should -Be 2
+        @($script:Manifest.Teardowns | Where-Object { $_.Lab -like '*1.1-entra-users-groups' })[0].OnlyWhenNamed | Should -BeTrue
+    }
+
+    It 'tears Lab 1.1 down last, after Lab 1.2 whose role assignments name its principals' {
+        $labs = @($script:Manifest.Teardowns | ForEach-Object { $_.Lab })
+        $labs[-1] | Should -BeLike '*1.1-entra-users-groups'
+    }
+}
+
+Describe 'Teardown - an OnlyWhenNamed teardown runs only when -Labs names its phase (#527)' {
+    BeforeAll {
+        $script:NamedTeardownManifest = New-FixtureManifest -Body @'
+@{
+    Phases = @(
+        @{ Id = '1.1'; Lab = 'module-1-identities-governance/1.1-entra-users-groups'; DeployScript = 'New-LabUser.ps1'; Deploy = @{}; PostDeploy = $null; Test = @{}; DependsOn = @(); TimeoutMs = 1000; Excluded = $null; OnlyWhenNamed = $true }
+        @{ Id = '1.2'; Lab = 'module-1-identities-governance/1.2-rbac'; ParamFile = 'x'; Deploy = @{}; PostDeploy = $null; Test = @{}; DependsOn = @(); TimeoutMs = 1000; Excluded = $null }
+    )
+    SoftDeleteGuards = @()
+    CompileOnly = @()
+    Teardowns = @(
+        @{ Lab = 'module-1-identities-governance/1.2-rbac'; Invocations = @(@{ Force = $true }); TimeoutMs = 1000 }
+        @{ Lab = 'module-1-identities-governance/1.1-entra-users-groups'; Invocations = @(@{ Force = $true }); TimeoutMs = 1000; OnlyWhenNamed = $true }
+    )
+    ResidualSweep = @{ BackupResourceGroupPrefix = 'AzureBackupRG_'; AssertAbsent = @(); ResourceGroups = @() }
+    ToolingFloor = @{ AzCli = '2.75.0'; AzPowerShell = '7.5.0' }
+}
+'@
+        $script:NamedProbes = @{
+            DiagnosticTargetProbe = { @() }; DiagnosticSettingProbe = { @() }; DiagnosticSettingRemover = { 0 }
+            ContextProbe = $script:GoodContext; ToolingFloorRunner = { @() }; BackupResourceGroupProbe = { @() }
+            ResourceGroupProbe = { $null }; VaultProbe = { $null }; ResourceGroupRemover = { $null }
+        }
+    }
+
+    It 'skips it when no -Labs is given' {
+        $seen = [System.Collections.Generic.List[string]]::new()
+        $runner = { param($Invocation) $seen.Add($Invocation.Lab); 0 }.GetNewClosure()
+        & $script:RemoveCycle -SubscriptionId 'fixture-subscription' -ManifestPath $script:NamedTeardownManifest -TeardownRunner $runner -Confirm:$false `
+            -LogDirectory $script:OfflinePaths.LogDirectory -ResultsPath $script:OfflinePaths.ResultsPath @script:NamedProbes | Out-Null
+        @($seen) | Should -Be @('module-1-identities-governance/1.2-rbac')
+    }
+
+    It 'runs it, last, when -Labs names phase 1.1' {
+        $seen = [System.Collections.Generic.List[string]]::new()
+        $runner = { param($Invocation) $seen.Add($Invocation.Lab); 0 }.GetNewClosure()
+        & $script:RemoveCycle -SubscriptionId 'fixture-subscription' -ManifestPath $script:NamedTeardownManifest -Labs '1.1', '1.2' -TeardownRunner $runner -Confirm:$false `
+            -LogDirectory $script:OfflinePaths.LogDirectory -ResultsPath $script:OfflinePaths.ResultsPath @script:NamedProbes | Out-Null
+        @($seen) | Should -Be @('module-1-identities-governance/1.2-rbac', 'module-1-identities-governance/1.1-entra-users-groups')
     }
 }

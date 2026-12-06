@@ -87,3 +87,12 @@ Merge method: **squash and merge only**. Other options disabled.
   Considered, viable, but more configuration surface than is justified
   for a single-maintainer project today. Worth re-evaluating if/when a
   second maintainer joins.
+
+## Changelog
+
+Revisions after acceptance, newest last (recorded on #552 from the git history).
+
+- 2026-06-16 (#56): the required status checks follow-up marked as implemented.
+- 2026-09-21 (#148): the live verification check of ADR-0006 added to the required checks.
+- 2026-09-22 (#158): the `PR Title (Conventional Commits)` check of ADR-0007 added to the required checks.
+- 2026-09-22 (#162): Markdownlint and gitleaks recorded as required checks.
