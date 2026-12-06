@@ -365,7 +365,9 @@ if ($uniqueNameProblems.Count -gt 0) {
     exit 2
 }
 
-$teardowns = @($manifest.Teardowns)
+# An OnlyWhenNamed teardown (Lab 1.1, #527) runs only when -Labs names a phase of its lab, as its phase does.
+$namedLabs = @(@($manifest.Phases) | Where-Object { @($Labs) -contains $_.Id } | ForEach-Object { $_.Lab })
+$teardowns = @(@($manifest.Teardowns) | Where-Object { -not $_.OnlyWhenNamed -or $_.Lab -in $namedLabs })
 $partial   = $false
 if (@($Labs).Count -gt 0) {
     $partial = $true
