@@ -110,6 +110,22 @@
 
         # -- Module 1 ------------------------------------------------------------------------
         @{
+            Id            = '1.1'
+            Lab           = 'module-1-identities-governance/1.1-entra-users-groups'
+            DeployScript  = 'New-LabUser.ps1'
+            Deploy        = @{}
+            PostDeploy    = $null
+            Test          = @{}
+            DependsOn     = @()
+            TimeoutMs     = 900000
+            StdinAnswers  = $null
+            Excluded      = $null
+            OnlyWhenNamed = $true
+            # Entra users, guest and groups, no Azure resource and no Bicep. Needs a Microsoft Graph
+            # identity (SKYCRAFT_GRAPH_FROM_AZ in the lab-cycle workflow, #527), so it runs only when
+            # -Labs names it; a cycle without Graph keeps running from 1.2 as before.
+        }
+        @{
             Id           = '1.2'
             Lab          = 'module-1-identities-governance/1.2-rbac'
             ParamFile    = 'bicep/parameters/resource-groups.bicepparam'
@@ -131,6 +147,22 @@
             # Failed(Test) on every cycle for objects it never deploys. -SkipRoleAssignments limits
             # the validator to the resource groups, which is all this phase deploys - the role
             # checks still run, and still count, whenever a learner runs Test-Lab.ps1 without it.
+        }
+        @{
+            Id            = '1.2r'
+            Lab           = 'module-1-identities-governance/1.2-rbac'
+            ParamFile     = 'bicep/parameters/resource-groups.bicepparam'
+            Deploy        = @{ IncludeRoleAssignments = $true }
+            PostDeploy    = $null
+            Test          = @{}
+            DependsOn     = @('1.1', '1.2')
+            TimeoutMs     = 1200000
+            StdinAnswers  = $null
+            Excluded      = $null
+            OnlyWhenNamed = $true
+            # The five role assignments phase 1.2 leaves out, for the principals phase 1.1 creates,
+            # and the full Test-Lab.ps1 with its role checks (#527). Phase 1.2's teardown removes the
+            # Owner assignment and the resource-group deletes take the other four.
         }
         @{
             Id           = '1.3'
@@ -544,6 +576,8 @@
         @{ Lab = 'module-2-networking/2.2-secure-access';                   Invocations = @(@{ Force = $true }); TimeoutMs = 1200000 }
         @{ Lab = 'module-2-networking/2.1-virtual-networks';                Invocations = @(@{ Force = $true }); TimeoutMs = 1200000 }
         @{ Lab = 'module-1-identities-governance/1.2-rbac';                 Invocations = @(@{ Force = $true }); TimeoutMs = 1200000 }
+        # Last: Lab 1.2's role assignments name these principals. Only when -Labs names phase 1.1 (#527).
+        @{ Lab = 'module-1-identities-governance/1.1-entra-users-groups';   Invocations = @(@{ Force = $true }); TimeoutMs = 900000; OnlyWhenNamed = $true }
     )
 
     # -- What the cycle checks and deletes after every lab has been torn down ----------------------
@@ -584,6 +618,14 @@
         AssertAbsent = @(
             @{ Kind = 'RecoveryServicesVault'; Name = 'platform-skycraft-swc-rsv'; ResourceGroup = 'platform-skycraft-swc-rg' }
             @{ Kind = 'DataProtectionBackupVault'; Name = 'platform-skycraft-swc-bv'; ResourceGroup = 'platform-skycraft-swc-rg' }
+        )
+
+        # Subscription-scope budgets that must be gone once teardown has run (#526). Lab is the lab
+        # of origin. KeptByDesign, when present, is the reason the budget is kept: it is reported
+        # as kept and does not fail. The budget at resource group scope is deleted with its group,
+        # which ResourceGroups below already asserts.
+        AssertAbsentBudgets = @(
+            @{ Name = 'SkyCraft-Monthly-Budget'; Lab = '1.3' }
         )
 
         # Deleted last, after every lab teardown has run against them. Emptied by the per-lab

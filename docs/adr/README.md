@@ -5,10 +5,13 @@ tooling, and architecture. Each ADR is a short, dated note explaining
 **what** was decided, **why** at the time, and **what consequences** the
 decision has.
 
-ADRs are append-only. We don't edit them after they are accepted — we write
-a new ADR that supersedes the old one. That way the *history of the
-project's thinking* stays intact, which is more valuable than a tidy
-"current state" document that hides the reasoning.
+An accepted ADR may be revised in place when the decision is refined
+rather than reversed. Every such revision adds a dated line to the ADR's
+`## Changelog` section saying what changed and in which PR, so the
+*history of the project's thinking* stays readable next to the current
+text (git keeps the full diff). A decision that is reversed gets a new ADR
+that supersedes the old one. (Decided on #552: ADR-0002 and ADR-0006 had
+been revised in place while this file still said ADRs were append-only.)
 
 ## What goes here vs. elsewhere
 
@@ -30,8 +33,10 @@ domain/lab decisions → `DESIGN-DECISIONS.md`.
    possible. The point is to capture reasoning, not write a thesis.
 3. Open a PR like any other change. The ADR is `Proposed` until merged;
    then it is `Accepted`.
-4. If a later ADR overrules this one, do not delete or edit this file —
-   change its status to `Superseded by ADR-NNNN` and add a link.
+4. To refine an accepted ADR, edit it in its own PR and add a line to its
+   `## Changelog`: `- YYYY-MM-DD (#PR): what changed`.
+5. If a later ADR overrules this one, do not delete it — change its status
+   to `Superseded by ADR-NNNN` and add a link.
 
 ## Status values
 
