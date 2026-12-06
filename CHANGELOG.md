@@ -9,6 +9,18 @@ ADR-0007). Sections up to 0.9.0 were written by hand in
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form. Versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.0](https://github.com/mbiszczanik/skycraft/compare/v0.25.0...v0.26.0) (2026-12-06)
+
+
+### Features
+
+* **cost:** check each lab's estimated monthly cost against the cost its guide states (Refs [#528](https://github.com/mbiszczanik/skycraft/issues/528)) ([#624](https://github.com/mbiszczanik/skycraft/issues/624)) ([3018410](https://github.com/mbiszczanik/skycraft/commit/3018410e660d0818c16b285ce6e52f0763efe418))
+
+
+### Documentation
+
+* **module-1:** the architecture drawings say the delete locks end at Step 1.3.14 (Refs [#554](https://github.com/mbiszczanik/skycraft/issues/554)) ([#593](https://github.com/mbiszczanik/skycraft/issues/593)) ([f29f4f5](https://github.com/mbiszczanik/skycraft/commit/f29f4f502a491886bc6401ae2744bf774ea9638a))
+
 ## [0.25.0](https://github.com/mbiszczanik/skycraft/compare/v0.24.0...v0.25.0) (2026-12-06)
 
 
