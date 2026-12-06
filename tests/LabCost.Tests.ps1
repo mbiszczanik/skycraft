@@ -99,6 +99,35 @@ Describe 'Test-LabCost.ps1 - verdicts' {
         $r.Output | Should -Not -Match 'passed, clean'
     }
 
+    It 'counts an allowlisted fixed fee in the total, so a cost increase there fails' {
+        $lb = @{ type = 'Microsoft.Network/loadBalancers'; name = 'lb1'; location = 'swedencentral' }
+        $allow = "@{ Unpriced = @( @{ Type = 'Microsoft.Network/loadBalancers'; MonthlyPerResource = 10; Reason = 'fixed fee, test' } ); Unexpanded = @() }"
+        # 31.20 + 10 = 41.20: within 40 (limit 50), clean; over 30 (limit 37.50).
+        $r = Invoke-CostGate -Resources @{ '9.1' = @($script:Vm, $lb) } -Allowlist $allow
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match '41\.20 EUR'
+        $r.Output | Should -Match 'passed, clean'
+        $r = Invoke-CostGate -Cost "@{ Amount = 30; Currency = 'EUR'; Per = 'Month'; Source = 'test' }" -Resources @{ '9.1' = @($script:Vm, $lb) } -Allowlist $allow
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'Lab 9\.1: exceeds'
+    }
+
+    It 'counts an allowlisted type with no fixed fee as zero and keeps the pass clean' {
+        $allow = "@{ Unpriced = @( @{ Type = 'Microsoft.KeyVault/vaults'; NoFixedFee = `$true; Reason = 'usage only' } ); Unexpanded = @() }"
+        $r = Invoke-CostGate -Resources @{ '9.1' = @($script:Vm, $script:Vault) } -Allowlist $allow
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match '31\.20 EUR'
+        $r.Output | Should -Match 'passed, clean'
+    }
+
+    It 'fails on an allowlist entry with both a fixed fee and NoFixedFee, or a negative fee' {
+        foreach ($entry in "MonthlyPerResource = 1; NoFixedFee = `$true", 'MonthlyPerResource = -1', "MonthlyPerResource = 'abc'") {
+            $r = Invoke-CostGate -Resources @{ '9.1' = @($script:Vm, $script:Vault) } -Allowlist "@{ Unpriced = @( @{ Type = 'Microsoft.KeyVault/vaults'; $entry; Reason = 'x' } ); Unexpanded = @() }"
+            $r.ExitCode | Should -Be 1 -Because "entry: $entry"
+            $r.Output | Should -Match 'MonthlyPerResource'
+        }
+    }
+
     It 'reports a lab with no stated cost without a verdict, and not as a clean pass' {
         $r = Invoke-CostGate -Cost "@{ None = 'the guide lists no price' }"
         $r.ExitCode | Should -Be 0 -Because $r.Output

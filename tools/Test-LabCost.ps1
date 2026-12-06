@@ -24,7 +24,9 @@
         malformed, or no lab was checked (an empty run is not a pass).
 
     The script passes while unknown rows are allowlisted, and then says that it is not a clean pass:
-    the known total of such a lab leaves out what the price file cannot price.
+    the known total of such a lab leaves out what the price file cannot price. An allowlist entry with
+    MonthlyPerResource adds that fee per resource to the total, and one with NoFixedFee = $true counts
+    the type as zero; both rows are then known, so the pass can be clean.
 
 .PARAMETER RepoRoot
     The repository to check. Default: the parent of this script's folder.
@@ -133,6 +135,13 @@ try {
             }
         }
     }
+    foreach ($entry in @($allowlist.Unpriced)) {
+        if ($entry.ContainsKey('MonthlyPerResource')) {
+            $fee = [decimal]0
+            $ok = [decimal]::TryParse([string]$entry.MonthlyPerResource, [System.Globalization.NumberStyles]::Float, [cultureinfo]::InvariantCulture, [ref]$fee)
+            if (-not $ok -or $fee -lt 0 -or $entry.NoFixedFee) { throw "The allowlist entry '$($entry.Type)' needs MonthlyPerResource as a non-negative number, and not together with NoFixedFee." }
+        }
+    }
     if (-not (Test-Path -LiteralPath $PriceFile)) { throw "The price file '$PriceFile' does not exist." }
     $priceDoc = Get-Content -LiteralPath $PriceFile -Raw | ConvertFrom-Json
     $prices = @($priceDoc.Items)
@@ -226,8 +235,16 @@ foreach ($phase in $phases) {
     $unknownRows = @($rows | Where-Object { $null -eq $_.MonthlyCost })
     foreach ($row in $unknownRows) {
         [void]$unknownTypes.Add($row.Type)
-        if ($row.Type -notin $allowedTypes) { $failures.Add("Lab ${id}: '$($row.Name)' ($($row.Type), SKU '$($row.Sku)') has no price. Add a SKU rule and a meter to tools/lab-prices.json, or add the type to the allowlist's Unpriced section with a reason.") }
+        if ($row.Type -notin $allowedTypes) { $failures.Add("Lab ${id}: '$($row.Name)' ($($row.Type), SKU '$($row.Sku)') has no price. Add a SKU rule and a meter to tools/lab-prices.json, or add the type to the allowlist's Unpriced section with a reason."); continue }
+        # An allowlisted fixed fee counts, so a lab priced by such types still fails when it grows.
+        $entry = @($allowlist.Unpriced | Where-Object { $_.Type -eq $row.Type })[0]
+        if ($entry.NoFixedFee) { $row.MonthlyCost = [decimal]0; $row.Status = 'no fixed fee' }
+        elseif ($entry.ContainsKey('MonthlyPerResource')) {
+            $row.MonthlyCost = [math]::Round([decimal]::Parse([string]$entry.MonthlyPerResource, [cultureinfo]::InvariantCulture) * [decimal]$row.Quantity, 2)
+            $row.Status = 'allowlisted fee'
+        }
     }
+    $unknownRows = @($rows | Where-Object { $null -eq $_.MonthlyCost })
     foreach ($row in @($rows | Where-Object { [int]$_.UnpricedMeters -gt 0 })) {
         $failures.Add("Lab ${id}: '$($row.Name)' has $($row.UnpricedMeters) matching meter(s) the estimate could not price; tools/lab-prices.json holds fixed-fee meters only.")
     }
