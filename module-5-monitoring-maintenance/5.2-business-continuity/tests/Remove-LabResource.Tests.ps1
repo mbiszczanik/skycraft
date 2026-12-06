@@ -80,6 +80,8 @@ BeforeAll {
         'Get-AzDiagnosticSetting'
         'Remove-AzDiagnosticSetting'
         'Get-AzStorageAccount'
+        'Get-AzStorageBlobServiceProperty'
+        'Disable-AzStorageBlobRestorePolicy'
         'Invoke-AzRestMethod'
         'Get-AzRecoveryServicesVault'
         'Get-AzRecoveryServicesBackupItem'
@@ -198,12 +200,29 @@ function Get-AzDataProtectionBackupInstance {
     if (Invoke-StubLookup -Name 'Get-AzDataProtectionBackupInstance') { return }
     if (Test-StubEmpty) { return }
     [pscustomobject]@{ Name = 'prodskycraftswcsa-blob-instance' }
+    if ($env:SKYCRAFT_STUB_SECOND_INSTANCE -eq '1') { [pscustomobject]@{ Name = 'stub-second-instance' } }
 }
 
 function Remove-AzDataProtectionBackupInstance {
     [CmdletBinding()]
     param($ResourceGroupName, $VaultName, $Name)
     Invoke-StubGate -Name 'Remove-AzDataProtectionBackupInstance'
+    if ($Name -eq 'stub-second-instance') { throw 'stub: the second instance cannot be deleted' }
+}
+
+# Blob backup leaves point-in-time restore on (#364).
+function Get-AzStorageBlobServiceProperty {
+    [CmdletBinding()]
+    param($ResourceGroupName, $StorageAccountName)
+    Invoke-StubGate -Name 'Get-AzStorageBlobServiceProperty'
+    if (Test-StubEmpty) { return }
+    [pscustomobject]@{ RestorePolicy = [pscustomobject]@{ Enabled = $true; Days = 30 } }
+}
+
+function Disable-AzStorageBlobRestorePolicy {
+    [CmdletBinding()]
+    param($ResourceGroupName, $StorageAccountName)
+    Invoke-StubGate -Name 'Disable-AzStorageBlobRestorePolicy'
 }
 
 function Remove-AzDataProtectionBackupVault {
@@ -491,13 +510,15 @@ function Invoke-StubArmDiskRestorePointRoute {
             [string]$Sas = '',
             [switch]$SiteRecovery,
             [switch]$TestFailoverLeft,
-            [string]$ExtInfo = 'ok'
+            [string]$ExtInfo = 'ok',
+            [switch]$SecondInstance,
+            [switch]$WhatIfRun
         )
 
         $logPath = Join-Path $Stub.Directory 'calls.log'
         Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
 
-        $run = Invoke-LabScriptWithStub -Stub $Stub -ScriptPath $script:ScriptPath -ArgumentList (@('-Force') + $(if ($KeyVaultName) { '-KeyVaultName', $KeyVaultName })) -Environment @{
+        $run = Invoke-LabScriptWithStub -Stub $Stub -ScriptPath $script:ScriptPath -ArgumentList (@('-Force') + $(if ($WhatIfRun) { '-WhatIf' }) + $(if ($KeyVaultName) { '-KeyVaultName', $KeyVaultName })) -Environment @{
             SKYCRAFT_STUB_FAIL       = $Fail -join ','
             SKYCRAFT_STUB_LOOKUP     = $Lookup -join ','
             SKYCRAFT_STUB_EMPTY      = if ($Empty) { '1' } else { '0' }
@@ -512,6 +533,7 @@ function Invoke-StubArmDiskRestorePointRoute {
             SKYCRAFT_STUB_ASR        = if ($SiteRecovery) { '1' } else { '0' }
             SKYCRAFT_STUB_ASR_TFO    = if ($TestFailoverLeft) { '1' } else { '0' }
             SKYCRAFT_STUB_EXTINFO    = $ExtInfo
+            SKYCRAFT_STUB_SECOND_INSTANCE = if ($SecondInstance) { '1' } else { '0' }
         }
 
         $calls = if (Test-Path -LiteralPath $logPath) { @(Get-Content -LiteralPath $logPath) } else { @() }
@@ -552,6 +574,11 @@ function Invoke-AzRestMethod {
     $script:VaultStuck  = Invoke-CleanupScript -Stub $script:Stub -Fail 'Remove-AzRecoveryServicesVault'
     $script:TwoStuck    = Invoke-CleanupScript -Stub $script:Stub -Fail 'Remove-AzDataProtectionBackupInstance', 'Remove-AzRecoveryServicesVault'
     $script:FirstStuck  = Invoke-CleanupScript -Stub $script:Stub -Fail 'Remove-AzDataProtectionBackupInstance'
+    $script:PitrStuck   = Invoke-CleanupScript -Stub $script:Stub -Fail 'Disable-AzStorageBlobRestorePolicy'
+    $script:OneOfTwoStuck = Invoke-CleanupScript -Stub $script:Stub -SecondInstance
+    $script:VaultGone   = Invoke-CleanupScript -Stub $script:Stub -Lookup 'Get-AzDataProtectionBackupVault=notfound'
+    $script:PitrPreview = Invoke-CleanupScript -Stub $script:Stub -WhatIfRun
+    $script:Rerun       = Invoke-CleanupScript -Stub $script:Stub -Lookup 'Get-AzDataProtectionBackupInstance=notfound'
     $script:StaleModule = Invoke-CleanupScript -Stub $script:Stub -RecoveryServicesVersion '7.1.0'
     $script:NoFriendly  = Invoke-CleanupScript -Stub $script:Stub -NoFriendlyName
     $script:SnapshotRgStuck = Invoke-CleanupScript -Stub $script:Stub -Fail 'Remove-AzResourceGroup:platform-skycraft-swc-rpc1-rg'
@@ -638,7 +665,7 @@ Describe 'Lab 5.2 Remove-LabResource.ps1 - test harness' {
         # Refused is the child exiting 99 before the script ran; anything else means the stubs
         # were in effect. Asserted on every scenario: a refusal in one of them is a half-stubbed
         # session, not a scenario-specific failure.
-        foreach ($run in @($script:Clean, $script:Nothing, $script:VaultStuck, $script:TwoStuck, $script:FirstStuck, $script:StaleModule, $script:NoFriendly, $script:SnapshotRgStuck, $script:StillProtected,
+        foreach ($run in @($script:Clean, $script:Nothing, $script:VaultStuck, $script:TwoStuck, $script:FirstStuck, $script:PitrStuck, $script:StaleModule, $script:NoFriendly, $script:SnapshotRgStuck, $script:StillProtected,
                 $script:TopLevelDenied, $script:DependantsFailed, $script:ListingDenied, $script:NotFound,
                 $script:DependantsNotFound, $script:RoleNotFound, $script:VaultDenied, $script:RecheckDenied,
                 $script:StorageDenied, $script:RoleStuck, $script:RsvDiagDenied, $script:BvDiagDenied,
@@ -684,16 +711,46 @@ Describe 'Lab 5.2 Remove-LabResource.ps1 - exit code contract' {
     }
 }
 
-Describe 'Lab 5.2 Remove-LabResource.ps1 - point-in-time restore outlives the blob backup (#453)' {
+Describe 'Lab 5.2 Remove-LabResource.ps1 - point-in-time restore outlives the blob backup (#453, #364)' {
 
-    It 'says point-in-time restore may stay on the account once the blob backup instance is deleted' {
-        $script:Clean.Calls  | Should -Contain 'Remove-AzDataProtectionBackupInstance'
-        $script:Clean.Output | Should -Match "Deleted\s+\[INFO\] Point-in-time restore[^\r\n]*may stay on prodskycraftswcsa; Lab 4\.2's cleanup turns it off"
+    It 'turns point-in-time restore off on the account once the blob backup instance is deleted' {
+        $calls = @($script:Clean.Calls)
+        $calls | Should -Contain 'Disable-AzStorageBlobRestorePolicy'
+        [array]::IndexOf($calls, 'Disable-AzStorageBlobRestorePolicy') | Should -BeGreaterThan ([array]::IndexOf($calls, 'Remove-AzDataProtectionBackupInstance'))
+        $script:Clean.Output | Should -Match 'Turned off point-in-time restore on prodskycraftswcsa'
     }
 
-    It 'does not say so when the blob backup instance could not be deleted' {
+    It 'leaves point-in-time restore alone when the blob backup instance could not be deleted' {
         $script:FirstStuck.Output | Should -Match '\[ERROR\] Could not delete blob backup instance'
-        $script:FirstStuck.Output | Should -Not -Match 'Point-in-time restore'
+        $script:FirstStuck.Calls  | Should -Not -Contain 'Disable-AzStorageBlobRestorePolicy'
+    }
+
+    It 'counts a point-in-time restore that could not be turned off and exits 1' {
+        $script:PitrStuck.ExitCode | Should -Be 1 -Because "output was:`n$($script:PitrStuck.Output)"
+        $script:PitrStuck.Output   | Should -Match '\[ERROR\] Could not turn off point-in-time restore on prodskycraftswcsa'
+    }
+
+    It 'turns it off on a rerun that finds the vault but no blob backup instance' {
+        $script:Rerun.Calls | Should -Not -Contain 'Remove-AzDataProtectionBackupInstance'
+        $script:Rerun.Calls | Should -Contain 'Disable-AzStorageBlobRestorePolicy'
+    }
+
+    It 'turns it off when an earlier cleanup removed the vault and left it on' {
+        $script:VaultGone.Calls | Should -Contain 'Disable-AzStorageBlobRestorePolicy'
+    }
+
+    It 'leaves it on when the vault could not be looked up' {
+        $script:TopLevelDenied.Calls | Should -Not -Contain 'Disable-AzStorageBlobRestorePolicy'
+    }
+
+    It 'leaves it on while one of two blob backup instances could not be deleted' {
+        $script:OneOfTwoStuck.Output | Should -Match 'Point-in-time restore left on prodskycraftswcsa'
+        $script:OneOfTwoStuck.Calls  | Should -Not -Contain 'Disable-AzStorageBlobRestorePolicy'
+    }
+
+    It 'previews the change under -WhatIf and makes none' {
+        $script:PitrPreview.Output | Should -Match 'Turn off point-in-time restore'
+        $script:PitrPreview.Calls  | Should -Not -Contain 'Disable-AzStorageBlobRestorePolicy'
     }
 }
 
