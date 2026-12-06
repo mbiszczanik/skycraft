@@ -69,7 +69,7 @@ function Get-AzSubscriptionDeploymentWhatIfResult { [CmdletBinding()] param() }
         param([string[]]$ArgumentList)
         $log = Join-Path $script:Stub.Directory ('calls-' + [guid]::NewGuid().ToString('N') + '.log')
         $run = Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $script:ScriptPath `
-            -ArgumentList (@('-Force', '-SshKeyPath', $script:SshKey) + $ArgumentList) -Environment @{ SKYCRAFT_STUB_LOG = $log }
+            -ArgumentList (@('-Force', '-SshKeyPath', "'$($script:SshKey)'") + $ArgumentList) -Environment @{ SKYCRAFT_STUB_LOG = $log }
         $calls = if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() }
         [pscustomobject]@{ ExitCode = $run.ExitCode; Refused = $run.Refused; Output = $run.Output; Calls = $calls }
     }
