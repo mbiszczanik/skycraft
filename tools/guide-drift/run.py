@@ -444,6 +444,7 @@ INTERACTIVE = ("a, button, [role=link], [role=button], [role=menuitem], [role=tr
                "[role=option], [role=checkbox], [role=radio]")
 # A blade menu's button that opens all its collapsed groups ('Manage', 'Monitoring', 'Help').
 EXPAND_ALL = "Expand all headers"
+LIST_FILTER = "Filter"     # the filter box of an open multi-select list (#296, run 20261207-180328)
 # The global search's dropdown when the box names none in aria-controls or aria-owns: a popup of
 # these roles that was not visible before typing (MARK_POPUPS_JS records the visible ones first,
 # NEW_POPUP_JS asks, UNMARK_POPUPS_JS forgets them after the search). Only when that record could
@@ -2120,6 +2121,7 @@ class Runner:
         self.records: list[dict] = self.earlier_results() if args.resume else []
         self.first_failure: str | None = None   # the step every later step is skipped because of
         self.expanded = False                   # whether the current item opened the menu groups
+        self.filtered: set[str] = set()         # labels the current item typed into a list's filter
         self.reloaded = False                   # whether the current item reloaded the page (#614)
         # The blade the current step started on, to record once its first item went through; None
         # when there is none to record (one is recorded already, or the view has none), and after
@@ -2252,8 +2254,26 @@ class Runner:
             element = find_exact(self.page, label, field=(kind == "field"), decorated=settled)
             if element is None and kind in ("navigation", "action") and settled:
                 self.expand_menu_groups(label)
+                if kind == "action":
+                    self.filter_open_list(label)
             return element
         return look
+
+    def filter_open_list(self, label: str) -> None:
+        """Type `label` into the filter box of an open list, once per label and item: the Portal's
+        region list renders only some of its options (run 20261207-180328: 'Sweden Central' was not
+        on screen until the list was filtered). Only when exactly one searchbox named LIST_FILTER
+        is visible; the looks go on to the same deadline."""
+        if label in self.filtered:
+            return
+        self.filtered.add(label)
+        try:
+            box = unique_visible(self.page, lambda f: f.get_by_role("searchbox", name=LIST_FILTER, exact=True))
+            if box is not None:
+                box.fill(label, timeout=FIND_TIMEOUT_MS)
+                print(f"Typed '{label}' into the open list's {LIST_FILTER} box to look for it.")
+        except (Ambiguous, PlaywrightError):
+            pass
 
     def wait_for_deployment(self, what: str, look: Callable[[], Found | None],
                             snapshots: list[str | None] | None = None) -> tuple[float | None, Found | None]:
@@ -2960,6 +2980,7 @@ class Runner:
                 continue
             position += 1
             self.expanded = False
+            self.filtered = set()
             self.reloaded = False
             self.first_item = position == 0
             if item["kind"] == "tag":

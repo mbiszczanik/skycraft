@@ -3340,6 +3340,33 @@ class FindOnScreenTests(RunnerTestCase):
         self.assertTrue(record["observed"].startswith("ambiguous: 3 visible elements match"))
         self.assertEqual(sum(node.clicked for node in radios.values()), 0)
 
+    # Run 20261207-180328: the region list renders only some options until its Filter box is used.
+    def region_list(self, filters: int = 1) -> tuple[Screen, ScreenNode, list[ScreenNode]]:
+        screen = Screen(("option", "East US", ScreenNode()))
+        sweden = ScreenNode()
+        boxes = []
+        for _ in range(filters):
+            box = ScreenNode(on_fill=lambda: screen.add(("option", "Sweden Central", sweden))
+                             if not any(n == "Sweden Central" for _, n, _ in screen.entries) else None)
+            screen.add(("searchbox", "Filter", box))
+            boxes.append(box)
+        return screen, sweden, boxes
+
+    TICK = {"kind": "action", "labels": ["Sweden Central"], "line": 497}
+
+    def test_an_option_the_list_has_not_rendered_is_found_through_its_filter_box(self) -> None:
+        screen, sweden, (box,) = self.region_list()
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.TICK, "Sweden Central")
+        self.assertEqual((record["outcome"], sweden.clicked, box.filled, r.ask.prompts),
+                         ("match", 1, ["Sweden Central"], []))
+
+    def test_no_filter_box_is_guessed_between_two(self) -> None:
+        screen, sweden, boxes = self.region_list(filters=2)
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.TICK, "Sweden Central", answers=["u not on screen"])
+        self.assertEqual((record["outcome"], sweden.clicked, [b.filled for b in boxes]), ("unknown", 0, [[], []]))
+
     # Run 20261123-172651 (#614): the blade's frame held the Portal's error screen, not its list.
     ASSIGNMENTS = ('- heading "Policy | Assignments" [level=2]\n'
                    "- button \"Close content 'Policy | Assignments'\"\n"
