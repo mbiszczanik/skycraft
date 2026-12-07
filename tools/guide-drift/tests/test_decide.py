@@ -194,6 +194,14 @@ class RepeatedLabel(unittest.TestCase):
         step = {"id": "x", "items": [chain, field]}
         self.assertEqual(label_key(step, field, "rg-x"), "rg-x")
 
+    def test_an_item_naming_the_label_twice_counts_once(self):
+        picker = {"kind": "navigation", "field": "Region", "labels": ["Region", "x"]}
+        twice = {"kind": "action", "labels": ["Save", "Save"]}
+        later = {"kind": "action", "labels": ["Region", "Save"]}
+        step = {"id": "x", "items": [picker, twice, later]}
+        self.assertEqual(label_key(step, later, "Region"), "Region #2")
+        self.assertEqual(label_key(step, later, "Save"), "Save #2")
+
     def test_each_occurrence_replays_its_own_decision(self):
         recording = {"steps": {"1.3.9": {"labels": {"Allowed locations": self.RADIO,
                                                     "Allowed locations #2": self.COMBO}}}}

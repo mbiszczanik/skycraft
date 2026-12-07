@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Pester 5 tests: every guide drift recording refers only to steps and labels its guide has.
 
@@ -155,9 +155,12 @@ function Get-StepLabel {
 function Get-LabelProblem {
     param([object]$Step, [string]$Label)
     if ($Label -cmatch '^(.+) #([2-9]|[1-9]\d+)$') {
-        $named = @(Get-StepLabel -Step $Step -Kind decided | Where-Object { $_ -ceq $Matches[1] }).Count
+        $base = $Matches[1]
+        # Items naming the label, each once (decide.label_key counts the same way).
+        $named = @(@($Step.items) | Where-Object {
+                @(Get-StepLabel -Step ([pscustomobject]@{ items = @($_) }) -Kind decided) -ccontains $base }).Count
         if ($named -ge [int]$Matches[2]) { return }
-        return "step $($Step.id) key '$Label' needs label '$($Matches[1])' $($Matches[2]) times, the step names it $named"
+        return "step $($Step.id) key '$Label' needs $($Matches[2]) items naming '$base', the step has $named"
     }
     if (@(Get-StepLabel -Step $Step -Kind decided) -ccontains $Label) { return }
     if (@(Get-StepLabel -Step $Step -Kind resource) -ccontains $Label) {
@@ -175,6 +178,7 @@ $LabelFixture = [pscustomobject]@{ id = '9.9.1'; items = @(
         [pscustomobject]@{ kind = 'action'; labels = @('Save') }
         [pscustomobject]@{ kind = 'field'; label = 'Name'; value = 'x' }
         [pscustomobject]@{ kind = 'action'; labels = @('Save') }
+        [pscustomobject]@{ kind = 'action'; labels = @('Close', 'Close') }
         [pscustomobject]@{ kind = 'tag'; name = 'Project'; value = 'SkyCraft' }
     )
 }
@@ -188,8 +192,9 @@ $LabelRuleCases = @(
     @{ label = 'dev-skycraft-swc-lb'; problem = "step 9.9.1 label 'dev-skycraft-swc-lb' is a resource name, which the runner opens by name and never asks about" }
     @{ label = 'Project'; problem = "step 9.9.1 label 'Project' is not in the guide" }
     @{ label = 'Save #2'; problem = '' }
-    @{ label = 'Save #3'; problem = "step 9.9.1 key 'Save #3' needs label 'Save' 3 times, the step names it 2" }
-    @{ label = 'Name #2'; problem = "step 9.9.1 key 'Name #2' needs label 'Name' 2 times, the step names it 1" }
+    @{ label = 'Save #3'; problem = "step 9.9.1 key 'Save #3' needs 3 items naming 'Save', the step has 2" }
+    @{ label = 'Name #2'; problem = "step 9.9.1 key 'Name #2' needs 2 items naming 'Name', the step has 1" }
+    @{ label = 'Close #2'; problem = "step 9.9.1 key 'Close #2' needs 2 items naming 'Close', the step has 1" }
 ) | ForEach-Object { $_.actual = @(Get-LabelProblem -Step $LabelFixture -Label $_.label) -join '; '; $_ }
 
 # Why a step entry's 'skip' (#200) is malformed; nothing when the entry has none or a reason.

@@ -167,13 +167,13 @@ def decided_labels(item: dict) -> list[str]:
 def label_key(step: dict, item: dict, label: str) -> str:
     """The key of `label` in the recording's step entry (#634): the label itself where `item` is
     the first of the step's items to name it, '<label> #<n>' where it is the n-th, so a label a
-    step names twice keeps two decisions. Earlier items count each time they name it.
-    shortcut: an item naming the label twice shares one key; key per index if a guide does that."""
+    step names twice keeps two decisions. Each earlier item naming it counts once, as the
+    recording test counts; an item naming it twice shares one key."""
     seen = 1
     for other in step.get("items", ()):
         if other is item:
             return label if seen == 1 else f"{label} #{seen}"
-        seen += decided_labels(other).count(label)
+        seen += label in decided_labels(other)
     return label
 
 
