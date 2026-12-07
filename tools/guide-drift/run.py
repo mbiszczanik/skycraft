@@ -541,7 +541,50 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--resume", action="store_true")
     p.add_argument("--deployment-timeout-minutes", type=whole_minutes, default=DEPLOYMENT_TIMEOUT_MIN,
                    help="how long a lookup waits at most for a Portal deployment still running (#328)")
+    p.add_argument("--console-dir", type=Path, default=None,
+                   help="copy the console to console.log there and read answers from answers.txt (#631)")
     return p.parse_args(argv)
+
+
+class Tee:
+    """A text stream copied, as written, to a console log (#631): an agent that started the run
+    reads console.log, as a native process's output never reaches Start-Transcript."""
+
+    def __init__(self, stream, log) -> None:
+        self.stream, self.log = stream, log
+
+    def write(self, text: str) -> int:
+        self.stream.write(text)
+        self.log.write(text)
+        self.log.flush()
+        return len(text)
+
+    def flush(self) -> None:
+        self.stream.flush()
+        self.log.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+def file_answers(path: Path, poll_s: float = 1.0) -> Callable[[str], str]:
+    """input() for --console-dir (#631): print the prompt, then wait for the next complete line
+    (ending with a newline) appended to `path`, and echo it as a console shows what was typed."""
+    used = 0    # bytes of the file already answered with
+
+    def ask(text: str) -> str:
+        nonlocal used
+        print(text, flush=True)
+        while True:
+            # Bytes, not text: a bare CR is no line end yet, and a half-written character is not decoded.
+            data = path.read_bytes() if path.exists() else b""
+            end = data.find(b"\n", used)
+            if end >= 0:
+                line, used = data[used:end].rstrip(b"\r").decode("utf-8", errors="replace"), end + 1
+                print(line, flush=True)
+                return line
+            time.sleep(poll_s)
+    return ask
 
 
 def whole_minutes(text: str) -> int:
@@ -3495,6 +3538,15 @@ def main(argv: list[str] | None = None) -> int:
     # otherwise use the ANSI code page and fail on the first arrow.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = parse_args(argv)
+    ask: Callable[[str], str] = input
+    if args.console_dir is not None:
+        args.console_dir.mkdir(parents=True, exist_ok=True)
+        answers = args.console_dir / "answers.txt"
+        answers.write_text("", encoding="utf-8")     # an answer left from an earlier run is never used
+        log = open(args.console_dir / "console.log", "w", encoding="utf-8")  # noqa: SIM115 - lives as long as the run
+        sys.stdout, sys.stderr = Tee(sys.stdout, log), Tee(sys.stderr, log)
+        ask = file_answers(answers)
+        print(f"Console copied to {args.console_dir / 'console.log'}; answers are read from {answers}.")
     args.repo_root = Path(__file__).resolve().parents[2]
     steps = json.loads(args.steps.read_text(encoding="utf-8"))
     recording = json.loads(args.recording.read_text(encoding="utf-8"))
@@ -3553,7 +3605,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as error:          # noqa: BLE001 - e.g. OSError saving --auth-state
             print(f"Could not open the Portal: {shown(error)}")
             return NOT_STARTED
-        runner = Runner(page, steps, recording, args, state=state)
+        runner = Runner(page, steps, recording, args, ask=ask, state=state)
         redactor, secrets = runner.redactor, runner.secrets     # one redactor for the run from here
         try:
             return runner.run(state)
