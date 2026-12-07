@@ -116,7 +116,9 @@ for up to BLADE_LOAD_TIMEOUT_MS more (BLADE_EMPTY_TIMEOUT_MS for a titled blade)
 has rendered, it is looked for FIND_TIMEOUT_MS again. Only then is the person asked. A blade
 showing the Portal's error screen instead (blade_shows_error, #614) gets its Refresh clicked once
 and the label looked for again; still missing, the item is unknown with the screen's text, kept as
-blade-<step>-<line>.error.txt, and nobody is asked.
+blade-<step>-<line>.error.txt, and nobody is asked. A blade still empty at its limit whose iframe is
+on screen while no child frame is in the window (blade_frame_out_of_reach, #614) gets the page
+reloaded once per item, and the label is looked for again before the person is asked.
 
 A Portal deployment takes from seconds to ten minutes, so before the blade check, a lookup that
 found nothing waits for one that the screen shows still running (issue #328, wait_for_deployment):
@@ -617,6 +619,19 @@ def frame_snapshots(page: Page) -> list[str | None]:
         except PlaywrightError:     # timed out, or the frame went away while the Portal navigated
             snapshots.append(None)
     return snapshots
+
+
+def blade_frame_out_of_reach(outline: list[tuple[str, str]], page: Page) -> bool:
+    """Whether the newest blade is an empty one whose bare iframe is in the outline
+    (blade_still_loading gives BLADE_EMPTY) while no child frame's iframe is in the window: the frame
+    that renders the blade is missing from Playwright's frame list (#614)."""
+    if blade_still_loading(outline) != BLADE_EMPTY or ("iframe", "") not in outline:
+        return False
+    viewport = getattr(page, "viewport_size", None)
+    try:
+        return not any(frame_in_window(frame, viewport) for frame in all_frames(page)[1:])
+    except (PlaywrightError, AttributeError):
+        return False
 
 
 def frame_facts(page: Page) -> list[str]:
@@ -2089,6 +2104,7 @@ class Runner:
         self.records: list[dict] = self.earlier_results() if args.resume else []
         self.first_failure: str | None = None   # the step every later step is skipped because of
         self.expanded = False                   # whether the current item opened the menu groups
+        self.reloaded = False                   # whether the current item reloaded the page (#614)
         # The blade the current step started on, to record once its first item went through; None
         # when there is none to record (one is recorded already, or the view has none), and after
         # the first item (#207).
@@ -2355,8 +2371,31 @@ class Runner:
         if found is rendered:
             found = in_time(self.page, renew() if renew else look)
         if found is None:
-            if blade_shows_error(aria_outline(self.page)):
+            outline = aria_outline(self.page)
+            if blade_shows_error(outline):
                 return self.refresh_error_screen(step, item, label, renew() if renew else look)
+            if not self.reloaded and blade_frame_out_of_reach(outline, self.page):
+                return self.reload_for_frame(step, item, label, renew() if renew else look)
+            self.save_blade_outline(step, item, label, outline)
+        return found
+
+    def reload_for_frame(self, step: dict, item: dict, label: str,
+                         look: Callable[[], Locator | None]) -> Locator | None:
+        """The newest blade's iframe is on screen but no child frame the runner can read is in the
+        window (#614, run 20261207-121258: the Portal showed the Assign policy form, Playwright's frame
+        list held only the parked frames). Reload the page once per item: the Portal reopens the blade
+        from its address in a frame that is read again, and anything typed into the lost frame was
+        never reachable. Then look for BLADE_EMPTY_TIMEOUT_MS; still missing, keep the outline and
+        return None, so the person is asked as before."""
+        self.reloaded = True
+        print(f"The blade's frame is on screen but out of the runner's reach: reloading the page once "
+              f"before looking for '{label}' again.")
+        try:
+            self.page.reload(wait_until="domcontentloaded")
+        except PlaywrightError:
+            pass
+        found = in_time(self.page, look, ms=BLADE_EMPTY_TIMEOUT_MS)
+        if found is None:
             self.save_blade_outline(step, item, label)
         return found
 
@@ -2899,6 +2938,7 @@ class Runner:
                 continue
             position += 1
             self.expanded = False
+            self.reloaded = False
             self.first_item = position == 0
             if item["kind"] == "tag":
                 # Decided as a field's value is (#210): a value that is no text to type is reported.

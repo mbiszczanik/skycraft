@@ -471,6 +471,13 @@ class FakePage:
         self.main_frame = Screen()       # an empty screen unless a test patches run.all_frames
         self.frames = [self.main_frame]
         self.now = 0.0                   # seconds; only waits move it (FindOnScreenTests' clock)
+        self.reloads = 0
+        self.on_reload = None            # what a reload changes on screen
+
+    def reload(self, wait_until=None) -> None:
+        self.reloads += 1
+        if self.on_reload:
+            self.on_reload()
 
     def is_closed(self) -> bool:
         return self.closed
@@ -3362,6 +3369,51 @@ class FindOnScreenTests(RunnerTestCase):
                          ("unknown", 0, 0, []))
         self.assertTrue(record["observed"].startswith(
             "the Portal showed its error screen in the blade, with no single Refresh to retry"))
+
+    # Run 20261207-121258 (#614): the Portal showed the Assign policy form, while the frame list held
+    # no child frame in the window, so the blade read as an empty one with a bare iframe.
+    ASSIGN_FORM = ('- heading "Assign policy" [level=2]\n'
+                   "- button \"Close content 'Assign policy'\"\n"
+                   '- iframe\n')
+    BASICS = {"kind": "action", "labels": ["Basics"], "line": 484}
+
+    def frame_out_of_reach(self, reload_brings_it: bool) -> tuple[Screen, ScreenNode, FakePage]:
+        screen = Screen(tree=self.TOP_BAR + self.ASSIGN_FORM)
+        basics = ScreenNode()
+        page = FakePage()
+
+        def reloaded() -> None:
+            if reload_brings_it:
+                screen.tree = self.TOP_BAR + self.ASSIGN_FORM + '- tab "Basics"\n'
+                screen.add(("tab", "Basics", basics))
+
+        page.on_reload = reloaded
+        return screen, basics, page
+
+    def test_a_blade_whose_frame_is_out_of_reach_is_reloaded_once_and_the_label_found_after_it(self) -> None:
+        screen, basics, page = self.frame_out_of_reach(reload_brings_it=True)
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.BASICS, "Basics", page=page)
+        self.assertEqual((record["outcome"], page.reloads, basics.clicked, r.ask.prompts), ("match", 1, 1, []))
+        self.assertEqual(list((self.tmp / "logs" / "test").glob("blade-*")), [])
+
+    def test_a_reload_that_does_not_bring_the_frame_back_asks_the_person_as_before(self) -> None:
+        screen, _, page = self.frame_out_of_reach(reload_brings_it=False)
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.BASICS, "Basics", page=page, answers=["g"])
+        self.assertEqual((page.reloads, len(r.ask.prompts)), (1, 1))
+        self.assertIn("iframe", self.blade_outline(484))
+
+    def test_an_empty_blade_with_a_child_frame_in_the_window_is_not_reloaded(self) -> None:
+        screen, _, page = self.frame_out_of_reach(reload_brings_it=True)
+        r = run.Runner(page, STEPS, self.recording, self.args(), ask=Answers("g"))
+        step = {"id": "9.9.1", "title": "One", "items": [self.BASICS], "images": []}
+        with mock.patch.object(run, "all_frames", lambda page: [screen, Screen()]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "candidates_on_screen", return_value=[]), \
+                mock.patch("builtins.print"):
+            self.quietly(lambda: r.act_on_label(step, self.BASICS, "Basics", None))
+        self.assertEqual((page.reloads, len(r.ask.prompts)), (0, 1))     # viewport None: the frame counts
 
     def test_a_blade_that_never_gets_its_title_is_asked_about_after_the_longer_limit(self) -> None:
         screen = Screen(tree=self.TOP_BAR + "- button \"Close content 'undefined'\"\n")
