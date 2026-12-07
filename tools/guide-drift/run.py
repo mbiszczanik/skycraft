@@ -1580,6 +1580,22 @@ def option_selected(element: Locator) -> bool:
         return False
 
 
+def find_in_row(page: Page, role: str, name: str | re.Pattern[str],
+                label: str | re.Pattern[str]) -> Locator | None:
+    """The one visible `role`/`name` element inside the visible list rows that have a cell named
+    exactly `label` (#633): a picker gives every row its own radio 'Select', and the row's cell
+    says which entry it is. None when no row gives one; raises Ambiguous when several do."""
+    viewport = page.viewport_size
+    found: list[Locator] = []
+    for row in visible_across_frames(page, lambda f: f.get_by_role("row")):
+        try:
+            if any(row.get_by_role(cell, name=label, exact=True).count() for cell in ("gridcell", "cell")):
+                found += visible_in(row.get_by_role(role, name=name, exact=True), viewport)
+        except PlaywrightError:     # the row went away while the list re-rendered
+            continue
+    return only_one(found)
+
+
 def find_by_name(page: Page, role: str | None, name: str | re.Pattern[str]) -> Locator | None:
     """The element a decision chose, by role and name: a string matches exactly and case-
     sensitively, a pattern (Redactor.matcher) as written. Raises Ambiguous rather than guess."""
@@ -2645,8 +2661,14 @@ class Runner:
                 try:
                     element = find_by_name(self.page, decision.role, self.redactor.matcher(decision.name))
                 except Ambiguous as error:
-                    record.update(outcome="unknown", observed=f"ambiguous: {error} named '{decision.name}'")
-                    return record
+                    try:    # several rows each hold the control: take the one in the row the guide names (#633)
+                        element = (find_in_row(self.page, decision.role, self.redactor.matcher(decision.name),
+                                               self.redactor.matcher(label)) if decision.role else None)
+                    except Ambiguous:
+                        element = None
+                    if element is None:
+                        record.update(outcome="unknown", observed=f"ambiguous: {error} named '{decision.name}'")
+                        return record
         if decision.kind == "ignore":
             record.update(outcome="match", observed=None)
             return record

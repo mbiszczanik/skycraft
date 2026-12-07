@@ -3312,6 +3312,34 @@ class FindOnScreenTests(RunnerTestCase):
         self.assertEqual(sorted(path.name for path in (self.tmp / "logs" / "test").glob("blade-*")),
                          ["blade-9.9.1-3.aria.txt", "blade-9.9.1-4.aria.txt"])
 
+    # Run 20261207-173041 (#633): the definition picker's rows each hold a radio 'Select'.
+    def picker(self, *names: str) -> tuple[Screen, dict[str, ScreenNode]]:
+        radios = {name: ScreenNode() for name in names}
+        screen = Screen(*[("row", f"Select {name} 1.1.0 General BuiltIn",
+                           ScreenNode(children=Screen(("radio", "Select", radios[name]),
+                                                      ("gridcell", name, ScreenNode(interactive=False)))))
+                          for name in names])
+        return screen, radios
+
+    PICK = {"kind": "action", "labels": ["Allowed locations"], "line": 489}
+
+    def test_the_chosen_control_is_taken_from_the_row_whose_cell_is_the_label(self) -> None:
+        screen, radios = self.picker("Allowed locations for resource groups", "Allowed locations", "Azure Cosmos DB allowed locations")
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.PICK, "Allowed locations", answers=["c 1"],
+                                 candidates=[run.Candidate("radio", "Select", count=3, in_entry=True)])
+        self.assertEqual(record["outcome"], "drift")
+        self.assertEqual([radios[n].clicked for n in radios], [0, 1, 0])
+
+    def test_rows_that_do_not_single_out_one_control_stay_ambiguous(self) -> None:
+        screen, radios = self.picker("Allowed locations", "Allowed locations", "Other")
+        with mock.patch("builtins.print"):
+            record, _ = self.act(screen, self.PICK, "Allowed locations", answers=["c 1"],
+                                 candidates=[run.Candidate("radio", "Select", count=3, in_entry=True)])
+        self.assertEqual(record["outcome"], "unknown")
+        self.assertTrue(record["observed"].startswith("ambiguous: 3 visible elements match"))
+        self.assertEqual(sum(node.clicked for node in radios.values()), 0)
+
     # Run 20261123-172651 (#614): the blade's frame held the Portal's error screen, not its list.
     ASSIGNMENTS = ('- heading "Policy | Assignments" [level=2]\n'
                    "- button \"Close content 'Policy | Assignments'\"\n"
