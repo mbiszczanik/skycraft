@@ -503,7 +503,8 @@ class DecisionRecordingTests(RunnerTestCase):
         super().setUp()
         (self.tmp / "guide.md").write_text("# Lab\n\n2. Click **+ New group**\n", encoding="utf-8")
 
-    def act(self, answers, element, label="+ New group", exact=None, extra=()):
+    def act(self, answers, element, label="+ New group", exact=None, extra=(), step=None):
+        step = step or self.STEP
         r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers(*answers))
         candidates = [run.Candidate("button", "New group"), run.Candidate("link", "Groups"),
                       run.Candidate("button", "Delete group"), run.Candidate("link", "Contoso Ltd"),
@@ -513,7 +514,7 @@ class DecisionRecordingTests(RunnerTestCase):
                 mock.patch.object(run, "candidates_on_screen", return_value=candidates), \
                 mock.patch.object(run.time, "monotonic", lambda: next(clock)), \
                 mock.patch.object(run, "find_by_name", return_value=element) as self.find_by_name:
-            record = self.quietly(lambda: r.act_on_label(self.STEP, self.STEP["items"][0], label))
+            record = self.quietly(lambda: r.act_on_label(step, step["items"][-1], label))
         saved = json.loads((self.tmp / "rec.json").read_text(encoding="utf-8"))
         return record, saved["steps"].get("9.9.1", {}).get("labels", {})
 
@@ -589,6 +590,17 @@ class DecisionRecordingTests(RunnerTestCase):
         self.assertEqual((record["outcome"], record["severity"], record["observed"]), ("drift", "misleading", "New group"))
         self.assertEqual(record["proposedEdit"]["new"], "2. Click **New group**")
         self.assertEqual(labels["+ New group"]["name"], "New group")
+
+    def test_a_label_the_step_names_again_is_recorded_under_its_occurrence(self) -> None:
+        # #634: the second item's answer must not overwrite the first item's decision.
+        first = {"decision": "ignore"}
+        self.recording["steps"]["9.9.1"] = {"labels": {"+ New group": first}}
+        twice = dict(self.STEP, items=[{"kind": "action", "labels": ["+ New group"], "line": 3},
+                                       {"kind": "action", "labels": ["+ New group"], "line": 5}])
+        record, labels = self.act(["1"], FakeElement(), step=twice)
+        self.assertEqual(record["outcome"], "drift")      # asked, not replayed from the first item
+        self.assertEqual(labels["+ New group"], first)
+        self.assertEqual(labels["+ New group #2"]["name"], "New group")
 
     def test_a_chosen_element_whose_click_failed_is_not_recorded(self) -> None:
         record, labels = self.act(["1"], FakeElement(fail=run.PlaywrightError("timed out")))

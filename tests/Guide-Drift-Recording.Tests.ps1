@@ -151,8 +151,14 @@ function Get-StepLabel {
 }
 
 # Why a recorded decision for $Label in the parsed $Step can never be used; nothing when it can.
+# A key '<label> #<n>' is the n-th time the step names the label (#634, decide.label_key).
 function Get-LabelProblem {
     param([object]$Step, [string]$Label)
+    if ($Label -cmatch '^(.+) #([2-9]|[1-9]\d+)$') {
+        $named = @(Get-StepLabel -Step $Step -Kind decided | Where-Object { $_ -ceq $Matches[1] }).Count
+        if ($named -ge [int]$Matches[2]) { return }
+        return "step $($Step.id) key '$Label' needs label '$($Matches[1])' $($Matches[2]) times, the step names it $named"
+    }
     if (@(Get-StepLabel -Step $Step -Kind decided) -ccontains $Label) { return }
     if (@(Get-StepLabel -Step $Step -Kind resource) -ccontains $Label) {
         "step $($Step.id) label '$Label' is a resource name, which the runner opens by name and never asks about"
@@ -168,6 +174,7 @@ $LabelFixture = [pscustomobject]@{ id = '9.9.1'; items = @(
         [pscustomobject]@{ kind = 'navigation'; field = 'Destination'; labels = @('Send to Log Analytics workspace', 'platform-skycraft-swc-law'); resources = @(1) }
         [pscustomobject]@{ kind = 'action'; labels = @('Save') }
         [pscustomobject]@{ kind = 'field'; label = 'Name'; value = 'x' }
+        [pscustomobject]@{ kind = 'action'; labels = @('Save') }
         [pscustomobject]@{ kind = 'tag'; name = 'Project'; value = 'SkyCraft' }
     )
 }
@@ -180,6 +187,9 @@ $LabelRuleCases = @(
     @{ label = 'platform-skycraft-swc-law'; problem = "step 9.9.1 label 'platform-skycraft-swc-law' is a resource name, which the runner opens by name and never asks about" }
     @{ label = 'dev-skycraft-swc-lb'; problem = "step 9.9.1 label 'dev-skycraft-swc-lb' is a resource name, which the runner opens by name and never asks about" }
     @{ label = 'Project'; problem = "step 9.9.1 label 'Project' is not in the guide" }
+    @{ label = 'Save #2'; problem = '' }
+    @{ label = 'Save #3'; problem = "step 9.9.1 key 'Save #3' needs label 'Save' 3 times, the step names it 2" }
+    @{ label = 'Name #2'; problem = "step 9.9.1 key 'Name #2' needs label 'Name' 2 times, the step names it 1" }
 ) | ForEach-Object { $_.actual = @(Get-LabelProblem -Step $LabelFixture -Label $_.label) -join '; '; $_ }
 
 # Why a step entry's 'skip' (#200) is malformed; nothing when the entry has none or a reason.

@@ -151,6 +151,32 @@ DELETE_WORDS = ("delete", "remove", "detach")
 CHANGE_WORDS = ("create", "add", "save", "assign", "invite", "update", "apply", "register")
 
 
+def decided_labels(item: dict) -> list[str]:
+    """The labels of `item` run.py asks the deciders about: a field's label, the field whose picker
+    a chain opens (#250), the chain's labels that are not resource names (#199); none for a tag or
+    a check list."""
+    if item.get("kind") == "field":
+        return [item["label"]]
+    if item.get("kind") in ("tag", "check"):
+        return []
+    resources = set(item.get("resources", ()))
+    return ([item["field"]] if item.get("field") else []) + [
+        label for index, label in enumerate(item.get("labels", ())) if index not in resources]
+
+
+def label_key(step: dict, item: dict, label: str) -> str:
+    """The key of `label` in the recording's step entry (#634): the label itself where `item` is
+    the first of the step's items to name it, '<label> #<n>' where it is the n-th, so a label a
+    step names twice keeps two decisions. Earlier items count each time they name it.
+    shortcut: an item naming the label twice shares one key; key per index if a guide does that."""
+    seen = 1
+    for other in step.get("items", ()):
+        if other is item:
+            return label if seen == 1 else f"{label} #{seen}"
+        seen += decided_labels(other).count(label)
+    return label
+
+
 def step_risk(step: dict, item: dict, label: str) -> str:
     """'delete', 'change' or 'read': a keyword check on the first word of the step title, of the
     item's text and of the label. Delete wins over change."""
@@ -209,7 +235,7 @@ class ReplayDecider:
 
     def __call__(self, step: dict, item: dict, label: str,
                  candidates: list[Candidate]) -> Decision | None:
-        entry = self.recording.get("steps", {}).get(step["id"], {}).get("labels", {}).get(label)
+        entry = self.recording.get("steps", {}).get(step["id"], {}).get("labels", {}).get(label_key(step, item, label))
         if not entry:
             return None
         if entry["decision"] == "ignore":
