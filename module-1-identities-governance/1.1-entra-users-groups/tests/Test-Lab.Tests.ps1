@@ -205,6 +205,11 @@ function Get-MgGroupMember {
     Write-StubCall -Name 'Get-MgGroupMember'
     if (Test-StubListed -Variable 'SKYCRAFT_STUB_MEMBERFAIL' -Name $GroupId) { Write-Error "stub lookup failure: Get-MgGroupMember $GroupId"; return }
     if (Test-StubListed -Variable 'SKYCRAFT_STUB_NOMEMBERS' -Name $GroupId) { return }
+    # LATEMEMBERS: the first read of the group is empty, as right after a membership is added (#527).
+    if (Test-StubListed -Variable 'SKYCRAFT_STUB_LATEMEMBERS' -Name $GroupId) {
+        $marker = "$env:SKYCRAFT_STUB_LOG.late.$GroupId"
+        if (-not (Test-Path -LiteralPath $marker)) { Set-Content -LiteralPath $marker -Value 1; return }
+    }
     if (Test-StubListed -Variable 'SKYCRAFT_STUB_WRONGMEMBER' -Name $GroupId) { return New-StubMember -Id 'someone.else' }
     if (Test-StubListed -Variable 'SKYCRAFT_STUB_EXTRAMEMBER' -Name $GroupId) {
         New-StubMember -Id 'nested-group' -Type '#microsoft.graph.group'
@@ -225,6 +230,7 @@ function Get-MgGroupMember {
             [string[]]$MemberFail = @(),
             [string[]]$UserIdFail = @(),
             [string[]]$ExtraMember = @(),
+            [string[]]$LateMembers = @(),
             [string[]]$Fail = @(),
             [switch]$LookupFail,
             [switch]$NoContext
@@ -240,6 +246,8 @@ function Get-MgGroupMember {
             SKYCRAFT_STUB_MEMBERFAIL       = $MemberFail -join ','
             SKYCRAFT_STUB_USERIDFAIL       = $UserIdFail -join ','
             SKYCRAFT_STUB_EXTRAMEMBER      = $ExtraMember -join ','
+            SKYCRAFT_STUB_LATEMEMBERS      = $LateMembers -join ','
+            SKYCRAFT_GRAPH_RETRY_SECONDS   = '0'
             SKYCRAFT_STUB_FAIL             = $Fail -join ','
             SKYCRAFT_STUB_LOOKUPFAIL       = if ($LookupFail) { '1' } else { '0' }
             SKYCRAFT_STUB_NOCONTEXT        = if ($NoContext) { '1' } else { '0' }
@@ -341,6 +349,13 @@ Describe 'Lab 1.1 Test-Lab.ps1 - failures are counted and set the exit code (#24
         $run.Output | Should -Match '\[FAIL\] Verify: Chromie Timewalker NOT found in group'
         $run.FailLines | Should -Be 1
         $run.Output | Should -Match 'Failed: 1\b'
+    }
+
+    It 'reads an empty group again and passes when the member shows up on the next read (#527)' {
+        $run = Invoke-ValidatorScript -Stub $script:Stub -LateMembers 'SkyCraft-Admins'
+        $run.ExitCode | Should -Be 0 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match '\[WAIT\] SkyCraft-Admins reads as empty'
+        $run.Output | Should -Match '\[OK\] Verify: Malfurion Stormrage is a member'
     }
 
     It 'exits 1 and reports 1 failed when a group has no members at all' {
