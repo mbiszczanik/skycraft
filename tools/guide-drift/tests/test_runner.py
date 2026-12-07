@@ -2365,8 +2365,12 @@ class Screen:
             return name is None or (n == name if isinstance(name, str) else bool(name.search(n)))
         return ScreenLocator([node for r, n, node in self.everything() if r == role and hit(n)])
 
-    def get_by_role(self, role, name=None, exact=None) -> ScreenLocator:
-        return self._find(role, name)
+    def get_by_role(self, role, name=None, exact=None, expanded=None) -> ScreenLocator:
+        found = self._find(role, name)
+        if expanded is None:
+            return found
+        want = "true" if expanded else "false"
+        return ScreenLocator([node for node in found.nodes if node.attrs.get("aria-expanded") == want])
 
     def get_by_text(self, text, exact=None) -> ScreenLocator:
         return self._find("text", text)
@@ -3341,8 +3345,9 @@ class FindOnScreenTests(RunnerTestCase):
         self.assertEqual(sum(node.clicked for node in radios.values()), 0)
 
     # Run 20261207-180328: the region list renders only some options until its Filter box is used.
-    def region_list(self, filters: int = 1) -> tuple[Screen, ScreenNode, list[ScreenNode]]:
-        screen = Screen(("option", "East US", ScreenNode()))
+    def region_list(self, filters: int = 1, open_list: bool = True) -> tuple[Screen, ScreenNode, list[ScreenNode]]:
+        screen = Screen(("option", "East US", ScreenNode()),
+                        ("combobox", "Location", ScreenNode(attrs={"aria-expanded": "true" if open_list else "false"})))
         sweden = ScreenNode()
         boxes = []
         for _ in range(filters):
@@ -3366,6 +3371,31 @@ class FindOnScreenTests(RunnerTestCase):
         with mock.patch("builtins.print"):
             record, r = self.act(screen, self.TICK, "Sweden Central", answers=["u not on screen"])
         self.assertEqual((record["outcome"], sweden.clicked, [b.filled for b in boxes]), ("unknown", 0, [[], []]))
+
+    def test_a_filter_box_without_an_open_list_is_left_alone(self) -> None:
+        screen, sweden, (box,) = self.region_list(open_list=False)     # a grid's filter, no drop-down open
+        with mock.patch("builtins.print"):
+            record, _ = self.act(screen, self.TICK, "Sweden Central", answers=["u not on screen"])
+        self.assertEqual((record["outcome"], box.filled, sweden.clicked), ("unknown", [], 0))
+
+    def test_a_filter_box_that_renders_late_is_still_used(self) -> None:
+        screen = Screen(("combobox", "Location", ScreenNode(attrs={"aria-expanded": "true"})))
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        box = ScreenNode()
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), mock.patch("builtins.print"):
+            r.filter_open_list("Sweden Central")             # the list has no filter box yet
+            screen.add(("searchbox", "Filter", box))
+            r.filter_open_list("Sweden Central")
+            r.filter_open_list("Sweden Central")             # typed once: not again
+        self.assertEqual(box.filled, ["Sweden Central"])
+
+    def test_no_reload_once_the_step_has_set_a_value(self) -> None:
+        screen, _, page = self.frame_out_of_reach(reload_brings_it=True)
+        r = run.Runner(page, STEPS, self.recording, self.args(), ask=Answers("g"))
+        r.step_changed = True                                # an earlier item of the step filled a field
+        with mock.patch("builtins.print"):
+            self.act(screen, self.BASICS, "Basics", runner=r)
+        self.assertEqual((page.reloads, len(r.ask.prompts)), (0, 1))
 
     # Run 20261123-172651 (#614): the blade's frame held the Portal's error screen, not its list.
     ASSIGNMENTS = ('- heading "Policy | Assignments" [level=2]\n'

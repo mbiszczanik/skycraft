@@ -445,6 +445,7 @@ INTERACTIVE = ("a, button, [role=link], [role=button], [role=menuitem], [role=tr
 # A blade menu's button that opens all its collapsed groups ('Manage', 'Monitoring', 'Help').
 EXPAND_ALL = "Expand all headers"
 LIST_FILTER = "Filter"     # the filter box of an open multi-select list (#296, run 20261207-180328)
+VALUE_CHOICE_ROLES = ("option", "radio", "checkbox", "switch", "combobox")
 # The global search's dropdown when the box names none in aria-controls or aria-owns: a popup of
 # these roles that was not visible before typing (MARK_POPUPS_JS records the visible ones first,
 # NEW_POPUP_JS asks, UNMARK_POPUPS_JS forgets them after the search). Only when that record could
@@ -2123,6 +2124,7 @@ class Runner:
         self.expanded = False                   # whether the current item opened the menu groups
         self.filtered: set[str] = set()         # labels the current item typed into a list's filter
         self.reloaded = False                   # whether the current item reloaded the page (#614)
+        self.step_changed = False               # whether the current step set a value a reload would lose
         # The blade the current step started on, to record once its first item went through; None
         # when there is none to record (one is recorded already, or the view has none), and after
         # the first item (#207).
@@ -2263,14 +2265,18 @@ class Runner:
         """Type `label` into the filter box of an open list, once per label and item: the Portal's
         region list renders only some of its options (run 20261207-180328: 'Sweden Central' was not
         on screen until the list was filtered). Only when exactly one searchbox named LIST_FILTER
-        is visible; the looks go on to the same deadline."""
+        is visible while exactly one combo box is expanded (an open drop-down, not a grid's filter);
+        a label counts as filtered only once it was typed, so a box that renders late is still used.
+        The looks go on to the same deadline."""
         if label in self.filtered:
             return
-        self.filtered.add(label)
         try:
+            if unique_visible(self.page, lambda f: f.get_by_role("combobox", expanded=True)) is None:
+                return
             box = unique_visible(self.page, lambda f: f.get_by_role("searchbox", name=LIST_FILTER, exact=True))
             if box is not None:
                 box.fill(label, timeout=FIND_TIMEOUT_MS)
+                self.filtered.add(label)
                 print(f"Typed '{label}' into the open list's {LIST_FILTER} box to look for it.")
         except (Ambiguous, PlaywrightError):
             pass
@@ -2410,7 +2416,7 @@ class Runner:
             outline = aria_outline(self.page)
             if blade_shows_error(outline):
                 return self.refresh_error_screen(step, item, label, renew() if renew else look)
-            if not self.reloaded and blade_frame_out_of_reach(outline, self.page):
+            if not self.reloaded and not self.step_changed and blade_frame_out_of_reach(outline, self.page):
                 return self.reload_for_frame(step, item, label, renew() if renew else look)
             self.save_blade_outline(step, item, label, outline)
         return found
@@ -2742,6 +2748,10 @@ class Runner:
             return record
         # Replay must never inherit a choice the runner could not act on.
         self.remember(step, label, pending)
+        # shortcut: a plain click on an option or radio found by its own name is not seen, only fields,
+        # stated items and decisions for such roles; enough for the reload guard (#614 review).
+        if kind == "field" or state is not None or decision.role in VALUE_CHOICE_ROLES:
+            self.step_changed = True
         if decision.kind == "drift":      # misleading or cosmetic: acted on, under a different name
             why = self.not_proposed(step, decision, label)     # #211: the edit, or why there is none
             record.update(outcome="drift", severity=decision.severity, observed=decision.name, notProposed=why,
@@ -2967,6 +2977,7 @@ class Runner:
         if self.page.is_closed():
             raise PageClosed("the browser window was closed")
         entry = self.step_entry(step)
+        self.step_changed = False
         self.start_seen = self.check_start(step)
         step_failed = False
         in_form = False     # a field of the item before was acted on: the form is open
