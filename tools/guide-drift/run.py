@@ -570,16 +570,17 @@ class Tee:
 def file_answers(path: Path, poll_s: float = 1.0) -> Callable[[str], str]:
     """input() for --console-dir (#631): print the prompt, then wait for the next complete line
     (ending with a newline) appended to `path`, and echo it as a console shows what was typed."""
-    used = 0    # characters of the file already answered with
+    used = 0    # bytes of the file already answered with
 
     def ask(text: str) -> str:
         nonlocal used
         print(text, flush=True)
         while True:
-            content = path.read_text(encoding="utf-8") if path.exists() else ""
-            end = content.find("\n", used)
+            # Bytes, not text: a bare CR is no line end yet, and a half-written character is not decoded.
+            data = path.read_bytes() if path.exists() else b""
+            end = data.find(b"\n", used)
             if end >= 0:
-                line, used = content[used:end].rstrip("\r"), end + 1
+                line, used = data[used:end].rstrip(b"\r").decode("utf-8", errors="replace"), end + 1
                 print(line, flush=True)
                 return line
             time.sleep(poll_s)

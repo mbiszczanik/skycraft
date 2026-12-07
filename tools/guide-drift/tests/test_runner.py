@@ -5752,6 +5752,22 @@ class ConsoleDirectoryTests(unittest.TestCase):
             self.assertEqual(len(sleeps), 4)                 # nothing was answered from a partial line
             self.assertEqual(out.getvalue(), "> \nfirst\n> \nsecond\n")
 
+    def test_a_bare_cr_or_a_half_written_character_is_waited_for(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "answers.txt"
+            path.write_bytes(b"first\r")
+            ask = run.file_answers(path, poll_s=0)
+            writes = iter([b"first\r\n\xc5", b"first\r\n\xc5\xbc\n"])    # 'ż' split over two appends
+            sleeps = []
+
+            def sleep(_: float) -> None:
+                sleeps.append(1)
+                path.write_bytes(next(writes))
+            with mock.patch.object(run.time, "sleep", sleep), redirect_stdout(io.StringIO()):
+                self.assertEqual(ask("> "), "first")
+                self.assertEqual(ask("> "), "ż")
+            self.assertEqual(len(sleeps), 2)
+
     def test_the_tee_copies_what_is_written_to_the_log(self) -> None:
         console, log = io.StringIO(), io.StringIO()
         tee = run.Tee(console, log)
