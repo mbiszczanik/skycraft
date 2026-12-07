@@ -764,7 +764,7 @@ function Write-LabCycleReport {
         if (@($Idempotence).Count -eq 0) { $lines.Add('-IdempotencePass was on, but no phase succeeded on its first run, so none was rerun.') }
         else {
             $notIdempotent = @($Idempotence | Where-Object { $_.Status -eq 'NotIdempotent' })
-            $lines.Add("Deploy and Test run a second time after a first run that fully succeeded. Idempotent: $(@($Idempotence).Count - $notIdempotent.Count). NotIdempotent: $($notIdempotent.Count). A finding does not change the phase's status or the exit code.")
+            $lines.Add("Deploy and Test run a second time after a first run that fully succeeded. Idempotent: $(@($Idempotence).Count - $notIdempotent.Count). NotIdempotent: $($notIdempotent.Count). A NotIdempotent finding does not change the phase's status or its dependents, but each one adds 1 to the cycle's exit code.")
             $lines.Add('')
             $lines.Add('| Phase | Lab | Result | Second Deploy exit | Second Test exit |')
             $lines.Add('| --- | --- | --- | --- | --- |')

@@ -193,8 +193,9 @@
     After a phase's Deploy, PostDeploy and Test all exit 0, run its Deploy a second time with the
     same arguments and then its Test, through the same PhaseRunner (issue #525). Both exit codes
     go to the results file (Kind 'Idempotence') and to the report. A non-zero code records the lab
-    as NotIdempotent: a finding next to the phase's first-run result, so the phase status, its
-    dependents and the exit code stay as they are. PostDeploy is not repeated. Nothing runs under
+    as NotIdempotent: a finding next to the phase's first-run result, so the phase status and its
+    dependents stay as they are, but each NotIdempotent lab adds 1 to the exit code (maintainer's
+    decision of 2026-12-06). PostDeploy is not repeated. Nothing runs under
     -DryRun, and a phase whose first run failed gets no second run. The rerun costs about as much
     as the first run, so use it in a confirming run, not in an extra cycle.
 
@@ -915,6 +916,8 @@ foreach ($phase in $excluded) {
 $failedCount  = @($results | Where-Object { $_.Status -like 'Failed*' }).Count
 $validationOnlyCount = @($results | Where-Object { $_.Status -like 'Failed*' -and -not (Test-LabCycleStatusBlocksDependent -Status $_.Status) }).Count
 $skippedCount = @($results | Where-Object { $_.Status -eq 'Skipped' }).Count
+# Maintainer's decision of 2026-12-06 (#525): a NotIdempotent lab fails the cycle, but not its phase or dependents.
+$notIdempotentCount = @($idempotence | Where-Object { $_.Status -eq 'NotIdempotent' }).Count
 
 # -- Coverage, split by what actually happened -----------------------------------------------
 # One number would misrepresent the run. A parameter file that was deployed and validated and one
@@ -941,7 +944,8 @@ if ($DryRun) {
 
 Write-Host ''
 $validationOnlyText = if ($validationOnlyCount -gt 0) { " ($validationOnlyCount in validation only)" } else { '' }
-Write-Host "  Succeeded $($succeeded.Count)  Failed $failedCount$validationOnlyText  Skipped $skippedCount  Excluded $($excluded.Count)" -ForegroundColor Cyan
+$notIdempotentText = if ($IdempotencePass -and -not $DryRun) { "  NotIdempotent $notIdempotentCount" } else { '' }
+Write-Host "  Succeeded $($succeeded.Count)  Failed $failedCount$validationOnlyText  Skipped $skippedCount  Excluded $($excluded.Count)$notIdempotentText" -ForegroundColor Cyan
 Write-Host "  Coverage: $($coverage.Live) deployed and validated, $($coverage.DeployedNotValidated) deployed but not validated, $($coverage.Failed) failed, $($coverage.NotRun) never ran, $($coverage.CompileOnly) compile-only, $($coverage.Uncovered) unaccounted for" -ForegroundColor Cyan
 
 # Checks skipped by design (#543). An entry bound to a Phase counts only when that phase ran.
@@ -980,6 +984,8 @@ Write-Host ''
     LeftBehind            = $leftBehind
     # One finding per rerun phase (-IdempotencePass); empty otherwise.
     Idempotence           = $idempotence
+    # Added to the exit code (#525).
+    NotIdempotentCount    = $notIdempotentCount
 }
 
 # THE LAST STATEMENT, AND THE POINT OF THE WHOLE PROJECT. A run that reports success while phases
@@ -989,12 +995,13 @@ Write-Host ''
 # tools/Invoke-LabScript.ps1.
 #
 # Teardown failures are deliberately not in this number; they are in the report and in the object
-# above.
+# above. NotIdempotent findings of -IdempotencePass are in it (#525).
 #
 # $Host.SetShouldExit as well as `exit`: a script carrying '#Requires -Modules' launched with
 # 'pwsh -File' has its `exit` discarded and the process reports 0 regardless. This script declares
 # no module requirement, so `exit` alone would work today, and tests/Exit-Code-Propagation.Tests.ps1
 # requires the guard only of a tools script that declares one (#124) - but an orchestrator whose
 # entire value is a trustworthy exit code is the last place to depend on that staying true.
-$Host.SetShouldExit($failedCount)
-exit $failedCount
+$exitCount = $failedCount + $notIdempotentCount
+$Host.SetShouldExit($exitCount)
+exit $exitCount
