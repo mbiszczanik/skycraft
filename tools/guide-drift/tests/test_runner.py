@@ -2035,6 +2035,40 @@ class SnapshotKeyTests(unittest.TestCase):
                          {("link", "Deepest"): True, ("link", "Top"): False})
 
 
+class DismissCalloutTests(unittest.TestCase):
+    """dismiss_callout (#656): a dialog's one 'dismiss' button is clicked, nothing else is."""
+
+    @staticmethod
+    def page(*entries) -> FakePage:
+        page = FakePage()
+        page.main_frame = Screen(*entries)
+        page.frames = [page.main_frame]
+        return page
+
+    def test_a_dialog_with_a_dismiss_button_is_closed(self) -> None:
+        dismiss, compare = ScreenNode(), ScreenNode()
+        dialog = ScreenNode(children=Screen(("button", "dismiss", dismiss), ("button", "Compare workloads", compare)))
+        self.assertTrue(run.dismiss_callout(self.page(("dialog", "", dialog))))
+        self.assertEqual((dismiss.clicked, compare.clicked), (1, 0))
+
+    def test_a_dialog_without_one_is_left_alone(self) -> None:
+        close, ok = ScreenNode(), ScreenNode()
+        dialog = ScreenNode(children=Screen(("button", "Close", close), ("button", "OK", ok)))
+        self.assertFalse(run.dismiss_callout(self.page(("dialog", "", dialog))))
+        self.assertEqual((close.clicked, ok.clicked), (0, 0))
+
+    def test_a_dismiss_button_outside_a_dialog_is_left_alone(self) -> None:
+        dismiss = ScreenNode()
+        self.assertFalse(run.dismiss_callout(self.page(("button", "Dismiss", dismiss))))
+        self.assertEqual(dismiss.clicked, 0)
+
+    def test_two_dismiss_buttons_in_one_dialog_are_left_alone(self) -> None:
+        first, second = ScreenNode(), ScreenNode()
+        dialog = ScreenNode(children=Screen(("button", "dismiss", first), ("button", "Dismiss", second)))
+        self.assertFalse(run.dismiss_callout(self.page(("dialog", "", dialog))))
+        self.assertEqual((first.clicked, second.clicked), (0, 0))
+
+
 class BladeStillLoadingTests(unittest.TestCase):
     """blade_still_loading: whether a blade's frame is open while its content is not rendered
     yet (issue #233), from the accessibility outline (role, name) in tree order; aria_outline:
@@ -4127,6 +4161,35 @@ class ResourceTests(RunnerTestCase):
                          ([self.LB], [], 1, 0, []))                              # opened: nothing to close
         self.assertGreaterEqual(r.page.now, run.FIND_TIMEOUT_MS / 1000)          # the screen first, as long as a label
         candidates.assert_not_called()
+
+    def test_a_resource_result_named_by_its_name_and_type_is_opened(self) -> None:
+        # Run 20261208-101645 (#650): option "dev-skycraft-swc-vnet Virtual network", the name in a
+        # <strong>; the result's text reads 'dev-skycraft-swc-vnetVirtual network' (probe, same day).
+        for whole in (f"{self.LB}Load balancer", f"{self.LB} Load balancer"):
+            with self.subTest(whole=whole):
+                option, name = self.result("Resources", whole), self.result("Resources", whole)
+                docs = self.result("Documentation (99+)", whole)
+                screen = Screen()
+                self.with_search(screen, ("option", whole, option), ("text", self.LB, name), ("text", self.LB, docs))
+                record, r, _ = self.open(screen)
+                self.assertEqual((record["outcome"], record["observed"]), ("match", "opened from the Portal's search"))
+                self.assertEqual((name.clicked, option.clicked, docs.clicked, r.ask.prompts), (1, 0, 0, []))
+
+    def test_a_longer_resource_name_is_not_taken_for_the_name_and_type(self) -> None:
+        longer = self.result("Resources", f"{self.LB}-pipPublic IP address")   # the name highlighted in it
+        screen = Screen()
+        self.with_search(screen, ("text", self.LB, longer))
+        record, _, _ = self.open(screen)
+        self.assertEqual((record["outcome"], longer.clicked), ("drift", 0))
+
+    def test_two_resources_named_by_name_and_type_stay_ambiguous(self) -> None:
+        first, second = (self.result("Resources", f"{self.LB}Load balancer") for _ in range(2))
+        screen = Screen()
+        self.with_search(screen, ("text", self.LB, first), ("text", self.LB, second))
+        record, _, _ = self.open(screen)
+        # An ambiguous text match counts as not found (find_in_roles): no result opened.
+        self.assertEqual((record["outcome"], record["severity"]), ("drift", "blocking"))
+        self.assertEqual((first.clicked, second.clicked), (0, 0))
 
     def test_later_in_a_chain_a_resource_is_looked_for_on_screen_only(self) -> None:
         # The label before it opened a picker or a list (5.3.6, 5.2.3): a search would leave it.

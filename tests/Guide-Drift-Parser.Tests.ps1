@@ -1616,3 +1616,21 @@ Describe 'parse.py - lab 1.1, an image outside a step is attached to the step af
         @($all | Select-Object -Unique).Count | Should -Be $all.Count
     }
 }
+
+Describe "parse.py - 'In the Azure Portal, search for' (#646)" {
+    It 'reads <Guide> line <Line> as a global search for <Label>' -ForEach @(
+        @{ Guide = 'module-2-networking/2.2-secure-access/lab-guide-2.2.md'; Line = 566; Label = 'Bastions' }
+        @{ Guide = 'module-2-networking/2.3-name-resolution/lab-guide-2.3.md'; Line = 294; Label = 'Private DNS zones' }
+        @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 100; Label = 'Container registries' }
+        @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 222; Label = 'Container instances' }
+        @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 342; Label = 'Container Apps' }
+    ) {
+        $out = Join-Path $TestDrive "search-the-$Line.json"
+        & $script:Python $script:Parser (Join-Path $script:RepoRoot $Guide) --out $out --repo-root $script:RepoRoot
+        $items = @((Get-Content -Raw -Encoding utf8 -LiteralPath $out | ConvertFrom-Json).steps | ForEach-Object { $_.items })
+        $item = $items | Where-Object line -eq $Line
+        $item.kind | Should -Be 'search'
+        $item.scope | Should -Be 'global'
+        @($item.labels) | Should -Be @($Label)
+    }
+}
