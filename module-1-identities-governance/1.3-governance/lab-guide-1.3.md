@@ -303,7 +303,7 @@ Now create one with the tag:
 Finally, delete the test resource group `rg-test-with-tag` (the policy denied `rg-test-no-tag`, so it does not exist):
 
 11. In Azure Portal, search for **Resource groups**
-12. Click **rg-test-with-tag**
+12. Click **Refresh**, then click **rg-test-with-tag**
 13. Click **Delete resource group**
 14. Fill in the confirmation field:
 
