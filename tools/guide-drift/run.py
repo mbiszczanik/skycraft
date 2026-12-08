@@ -523,6 +523,8 @@ FIELD_CANDIDATE_JS = r"""e => {
 }"""
 # FIELD_CANDIDATE_JS over every element of a locator in one call (visible_in's `keep_js`).
 FIELD_CANDIDATES_JS = f"els => els.map({FIELD_CANDIDATE_JS})"
+# field_beside: the element right after a field's label.
+BESIDE_XPATH = "following-sibling::*[1]"
 # What toggle_kind reads of an element: [tag, type attribute].
 TAG_TYPE_JS = "e => [e.tagName.toLowerCase(), (e.getAttribute('type') || '').toLowerCase()]"
 # For a check box's label (label_of): [whether it belongs to the input, whether it holds a link].
@@ -1214,7 +1216,23 @@ def find_field(page: Page, label: str) -> Locator | None:
         element = one_field(fields(lambda f, role=role: f.get_by_role(role, name=label, exact=True)))
         if element is not None:
             return element
-    return None
+    return field_beside(page, label)
+
+
+def field_beside(page: Page, label: str) -> Locator | None:
+    """The field right after visible text that starts with `label` but is not tied to it: Create
+    Advisor Alerts shows the label 'Select existing resource group' (and an info icon) followed by
+    a combo box named 'Resource group' (#672). Only one such text on screen, and only one text box
+    or combo box in the element after it, counts; anything else is not found, so a list's column
+    header never gets a field this way."""
+    texts = visible_across_frames(page, lambda f: f.get_by_text(re.compile("^" + re.escape(label))))
+    if len(texts) != 1:
+        return None
+    after = texts[0].locator(f"xpath={BESIDE_XPATH}")
+    if after.get_by_role("row").count():
+        return None
+    found = [box for role in ("textbox", "combobox") for box in after.get_by_role(role).all() if box.is_visible()]
+    return found[0] if len(found) == 1 else None
 
 
 def editable(element: Locator, value: str = "") -> bool:
