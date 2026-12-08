@@ -274,21 +274,25 @@ First, try to create a resource group **WITHOUT** the "Environment" tag:
 
 Now create one with the tag:
 
-6. Close the error details, or the form if the Tags tab showed the error, and click **+ Create** again
-7. On the **Basics** tab, fill in:
+6. In Azure Portal, search for **Resource groups**
+7. Click **+ Create**
+
+**Note**: Searching opens the list on top of whatever is still open (the first form or the error details), so there is nothing to close first. After **Create** the Portal may show the first form again; item 11 opens the list the same way.
+
+8. On the **Basics** tab, fill in:
 
 | Field               | Value            |
 | ------------------- | ---------------- |
 | Resource group name | rg-test-with-tag |
 | Region              | Sweden Central   |
 
-8. Click the **Tags** tab and add:
+9. Click the **Tags** tab and add:
 
 | Name        | Value |
 | ----------- | ----- |
 | Environment | Test  |
 
-9. Click **Review + create**, then **Create**
+10. Click **Review + create**, then **Create**
 
 **Expected Result**: Creation succeeds because the required tag is present.
 
@@ -298,14 +302,15 @@ Now create one with the tag:
 
 Finally, delete the test resource group `rg-test-with-tag` (the policy denied `rg-test-no-tag`, so it does not exist):
 
-10. Click **Refresh**, then click **rg-test-with-tag**
-11. Click **Delete resource group**
-12. Fill in the confirmation field:
+11. In Azure Portal, search for **Resource groups**
+12. Click **Refresh**, then click **rg-test-with-tag**
+13. Click **Delete resource group**
+14. Fill in the confirmation field:
 
 - **Enter resource group name to confirm deletion**: `rg-test-with-tag`
 
-13. Click outside the field, then click **Delete**
-14. In the **Delete confirmation** dialog, click **Delete**
+15. Click outside the field, then click **Delete**
+16. In the **Delete confirmation** dialog, click **Delete**
 
 **Note**: The **Delete** button stays greyed out until the name is typed and the field loses focus. That is why you click outside the field first.
 
@@ -528,29 +533,30 @@ The list is a multi-select with a filter box; with both regions ticked, the fiel
 
 **Note**: A role takes about five minutes to take effect after it is granted. Do not start the remediation task sooner than five minutes after Step 1.3.8 (in the Portal, or with the PowerShell or CLI commands there). If the task fails with an authorization error, wait a few minutes and create it again.
 
-5. In the left menu, click **Compliance**
-6. Click **Inherit-Project-Tag**
+5. In Azure Portal, search for **Policy**
+6. In the left menu, click **Compliance**
+7. Click **Inherit-Project-Tag**
 
 **Note**: **Compliance** lists an assignment by its display name, `Inherit-Project-Tag` on every path. An assignment made with the Bicep path or `scripts/Invoke-LabGovernance.ps1` before they used the guide's names shows as `Inherit Project Tag from Resource Group`: click that one instead.
 
-7. Click **Create remediation task**
-8. Click **Remediate**
+8. Click **Create remediation task**
+9. Click **Remediate**
 
 The **New remediation task** page opens with that assignment already selected, so **Remediate** is the only thing to click there.
 
 A task can finish as succeeded without remediating anything, so check its result a few minutes later:
 
-9. In the left menu, click **Remediation**
-10. Click the **Remediation tasks** tab
-11. Click your task, the newest in the list. In the list, its Remediated Resources column reads `1 out of 1`; its details page shows the status Complete and lists the resource it remediated, `advisor-cost-recommendations`. A task that reads `0 out of 0` remediated nothing, even when its status says Complete
-12. In Azure Portal, search for **Resource groups**
-13. Click on **prod-skycraft-swc-rg**
-14. Click on **Advisor-Cost-Recommendations**
-15. In the left menu, click **Tags**
+10. In the left menu, click **Remediation**
+11. Click the **Remediation tasks** tab
+12. Click your task, the newest in the list. In the list, its Remediated Resources column reads `1 out of 1`; its details page shows the status Complete and lists the resource it remediated, `advisor-cost-recommendations`. A task that reads `0 out of 0` remediated nothing, even when its status says Complete
+13. In Azure Portal, search for **Resource groups**
+14. Click on **prod-skycraft-swc-rg**
+15. Click on **Advisor-Cost-Recommendations**
+16. In the left menu, click **Tags**
 
 **Expected Result**: The Portal confirms with **Remediation task creation succeeded**. Once the task has finished (a few minutes), it lists one remediated resource, the **Tags** page of `Advisor-Cost-Recommendations` shows `Project` = `SkyCraft`, and after the next compliance evaluation `Inherit-Project-Tag` shows the alert as compliant.
 
-**Note**: If the task remediated 0 resources and the alert has no `Project` tag, wait until about ten minutes have passed since **Compliance** first listed the alert as non-compliant under `Inherit-Project-Tag`, then create a new task in the Portal (items 5-15 again). As an alternative, start the new task with the Az PowerShell command below (in Cloud Shell, for example) and check it with items 9-15. If you have run the command before, give the new task another `-Name` (for example `remediate-project-tag-2`) instead of reusing the earlier task's name. On new subscriptions, a task created about four minutes after the first non-compliant listing remediated nothing (2026-10-20), and one created about eleven minutes after it tagged the alert (2026-10-21).
+**Note**: If the task remediated 0 resources and the alert has no `Project` tag, wait until about ten minutes have passed since **Compliance** first listed the alert as non-compliant under `Inherit-Project-Tag`, then create a new task in the Portal (items 5-16 again). As an alternative, start the new task with the Az PowerShell command below (in Cloud Shell, for example) and check it with items 10-16. If you have run the command before, give the new task another `-Name` (for example `remediate-project-tag-2`) instead of reusing the earlier task's name. On new subscriptions, a task created about four minutes after the first non-compliant listing remediated nothing (2026-10-20), and one created about eleven minutes after it tagged the alert (2026-10-21).
 
 The same with Az PowerShell (the `Start-AzPolicyRemediation` cmdlet ships in the Az.PolicyInsights module):
 
