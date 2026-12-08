@@ -240,6 +240,12 @@ class TextLabelTests(BrowserTestCase):
         self.assertIsNone(run.find_field(self.page, "Name"))
         self.assertEqual(self.id_of(run.find_exact(self.page, "Name", field=True)), "name")
 
+    def test_an_info_icon_glyph_between_label_and_control_is_no_text(self) -> None:
+        # The Bastion form's 'SKU' (#692): an <i> of an icon font, U+E946, sits between the label and the radio group.
+        self.show('<label aria-label="SKU">SKU</label><div><i></i></div>'
+                  '<div role=radiogroup id=sku><input type=radio aria-label="Basic"></div>')
+        self.assertEqual(self.id_of(run.find_exact(self.page, "SKU", field=True)), "sku")
+
     def test_a_label_that_holds_its_control_is_still_the_field(self) -> None:
         self.show('<label aria-label="Domain">Domain <span role=combobox tabindex=0 id=domain></span></label>')
         self.assertIsNotNone(run.find_field(self.page, "Domain"))

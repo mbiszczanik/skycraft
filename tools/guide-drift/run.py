@@ -676,7 +676,7 @@ ZERO_SIZE_COMBOBOX_JS = r"""(e, token) => {
 }"""
 # The control that follows a non-interactive text in document order (find_by_text_label, #342): an
 # input, select or textarea, or an element of role combobox, textbox, listbox, spinbutton or
-# radiogroup, visible, with no other visible text between the two. It marks that control with
+# radiogroup, visible, with no other visible text between the two (an icon font glyph, U+E000-U+F8FF, is none: #692). It marks that control with
 # NEXT_CONTROL_ATTR = the token it is given (a locator can then find it in its frame) and answers
 # whether there is one. A text that is, or sits inside, an interactive element (INTERACTIVE)
 # answers false.
@@ -692,7 +692,7 @@ NEXT_CONTROL_JS = (
     "for (let n = walker.nextNode(); n; n = walker.nextNode()) { if (e.contains(n)) continue; "
     "if (n.nodeType === 1) { if (n.matches(control) && shown(n)) { "
     "n.setAttribute('" + NEXT_CONTROL_ATTR + "', token); return true; } } "
-    "else if (n.textContent.trim()) { const p = n.parentElement; "
+    "else if (n.textContent.replace(/[\\uE000-\\uF8FF]/g, '').trim()) { const p = n.parentElement; "
     "if (p && !/^(SCRIPT|STYLE|NOSCRIPT)$/.test(p.tagName) && shown(p)) return false; } } "
     "return false; }")
 LIST_FILTER = "Filter"     # the filter box of an open multi-select list (#296, run 20261207-180328)
