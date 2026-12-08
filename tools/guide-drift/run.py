@@ -1292,10 +1292,23 @@ def visible_across_frames(page: Page, make_locator: Callable[[Frame], Locator],
     return found
 
 
+# Where an element sits in a React view: its command bar ('header') or its content ('body'). An
+# empty list shows '+ Create' in both (#647).
+VIEW_PLACE_JS = "e => e.closest('.reactviewheader') ? 'header' : (e.closest('.reactviewbody') ? 'body' : '')"
+
+
 def only_one(found: list[Locator], by_text: bool = False) -> Locator | None:
     """The one element of `found`, or None when it is empty; raises Ambiguous when there are
-    several. The default choice of find_in_roles, whose signature `by_text` belongs to."""
+    several, unless exactly one sits in a React view's command bar and every other in its content
+    (VIEW_PLACE_JS, #647): that one is the command. The default choice of find_in_roles, whose
+    signature `by_text` belongs to."""
     if len(found) > 1:
+        try:
+            places = [element.evaluate(VIEW_PLACE_JS, timeout=1000) for element in found]
+        except PlaywrightError:
+            places = []
+        if places.count("header") == 1 and places.count("body") == len(found) - 1:
+            return found[places.index("header")]
         raise Ambiguous(f"{len(found)} visible elements match")
     return found[0] if found else None
 
@@ -1684,6 +1697,12 @@ def opens_a_list(element: Locator) -> bool:
     return role == "combobox" or popup == "listbox"
 
 
+def text_label(label: str) -> re.Pattern:
+    """Text that is `label`, or `label` followed by a Fluent UI icon glyph and whatever that icon's
+    hidden tooltip holds: Create Advisor Alerts' 'Select existing resource group' (#672)."""
+    return re.compile("^" + re.escape(label) + "(?:[-].*)?$", re.S)
+
+
 def find_by_text_label(page: Page, label: str, opens_list: bool = False) -> Locator | None:
     """The control whose label is plain text beside it (#342): the Portal's Create Advisor Alerts
     form has three combo boxes without a name under the texts 'Category', 'Sub-category' and
@@ -1699,7 +1718,7 @@ def find_by_text_label(page: Page, label: str, opens_list: bool = False) -> Loca
     viewport = page.viewport_size
     for frame in all_frames(page):
         try:
-            for text in visible_in(frame.get_by_text(label, exact=True), viewport):
+            for text in visible_in(frame.get_by_text(text_label(label)), viewport):
                 token = str(next(NEXT_CONTROL_TOKENS))
                 try:
                     if not text.evaluate(NEXT_CONTROL_JS, token, timeout=1000):
@@ -3036,10 +3055,14 @@ class Runner:
         """Whether `text` holds, as whole words, a display name this run has seen (#320): a
         directory object's, or the signed-in account's. Looks at the screen first, so a name
         shown right now counts before the run has moved on."""
+        return self.held_words(text) is not None
+
+    def held_words(self, text: str | None) -> tuple[str, ...] | None:
+        """The words of `text` that make up the seen display name it holds (holds_name), or None."""
         if not text:
-            return False
+            return None
         self.learn_names()
-        return self.named.held_by(text)
+        return self.named.held_words(text)
 
     def remember(self, step: dict, item: dict, label: str, entry: dict | None) -> None:
         if entry is not None:
@@ -4289,9 +4312,11 @@ class Runner:
                 if not self.recordable(answer):
                     print("That text holds an id, an address or a secret, which the recording cannot keep; "
                           "type a shorter text, or press Enter if it is not observable.")
-                elif self.holds_name(answer):
-                    print("That text holds a display name seen in this run, which the recording cannot "
-                          "keep; type a shorter text, or press Enter if it is not observable.")
+                # Text the guide's own check list or Expected Result holds is public already (#654).
+                elif (words := self.held_words(answer)) and answer.strip().casefold() not in shown.casefold():
+                    print(f"That text holds a display name seen in this run (its words '{' '.join(words)}'), "
+                          "which the recording cannot keep; type a shorter text, or press Enter if it is "
+                          "not observable.")
                 else:
                     break
             held = {"text": self.redactor.redact(answer)} if answer else None

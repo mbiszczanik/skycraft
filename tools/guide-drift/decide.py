@@ -83,6 +83,8 @@ DECORATIONS = (
     Decoration("", " *", DECORATED_FIELDS, "a required field's marker"),
     Decoration("", " information *", DECORATED_FIELDS, "a field label's info icon and required marker"),
     Decoration("", " Resource Manager", ("option",), "the search result's service group", fields=False, search=True),
+    # Create budget's 'Amount (€)' (#672); the guide says the label may carry the billing currency.
+    Decoration("", " (€)", DECORATED_FIELDS, "the billing currency in a field label"),
 )
 
 

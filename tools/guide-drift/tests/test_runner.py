@@ -2219,6 +2219,43 @@ class FillTagTests(unittest.TestCase):
                          [(["Project"], ["SkyCraft"]), (["Environment"], ["Platform"]), ([], [])])
 
 
+    def test_the_value_goes_into_the_row_of_the_name_when_typing_commits_the_row_before(self) -> None:
+        # Create action group's grid shows a row as plain cells once another row takes the focus
+        # (#669, run 20261208-124832, 1.3.7: Project and Owner lost their values). A Playwright
+        # locator finds its nodes again on every call, so this one does too.
+        class LazyScreen(Screen):
+            def _find(self, role, name):
+                find = super()._find
+                return types.SimpleNamespace(count=lambda: find(role, name).count(),
+                                             nth=lambda i: find(role, name).nth(i),
+                                             all=lambda: find(role, name).all())
+
+        screen = LazyScreen()
+        rows: list[tuple[ScreenNode, ScreenNode]] = []
+
+        def typed_name(name: ScreenNode) -> None:
+            screen.entries[:] = [e for e in screen.entries
+                                 if not any(e[2] is n or e[2] is v for n, v in rows if n.filled and n is not name)]
+            if rows[-1][0] is name:
+                add_row()
+
+        def add_row() -> None:
+            name, value = ScreenNode(tag="input"), ScreenNode(tag="input")
+            name.on_fill = lambda: typed_name(name)
+            rows.append((name, value))
+            screen.add(("combobox", "Name", name), ("combobox", "Value", value))
+
+        add_row()
+        page = FakePage()
+        page.main_frame = screen
+        page.frames = [screen]
+        for name, value in [("Environment", "Production"), ("Project", "SkyCraft"), ("CostCenter", "MSDN")]:
+            run.fill_tag(page, name, value)
+        self.assertEqual([(n.filled, v.filled) for n, v in rows],
+                         [(["Environment"], ["Production"]), (["Project"], ["SkyCraft"]),
+                          (["CostCenter"], ["MSDN"]), ([], [])])
+
+
 class DismissCalloutTests(unittest.TestCase):
     """dismiss_callout (#656): a dialog's one 'dismiss' button is clicked, nothing else is."""
 
@@ -2251,6 +2288,24 @@ class DismissCalloutTests(unittest.TestCase):
         dialog = ScreenNode(children=Screen(("button", "dismiss", first), ("button", "Dismiss", second)))
         self.assertFalse(run.dismiss_callout(self.page(("dialog", "", dialog))))
         self.assertEqual((first.clicked, second.clicked), (0, 0))
+
+
+class CommandBarTests(unittest.TestCase):
+    """only_one (#647): an empty list's two '+ Create' buttons, the view header's is the command."""
+
+    @staticmethod
+    def button(place: str) -> "ScreenNode":
+        return ScreenNode(attrs={"view-place": place})
+
+    def test_the_command_bars_button_wins_over_the_empty_states(self) -> None:
+        header, body = self.button("header"), self.button("body")
+        self.assertIs(run.only_one([body, header]), header)
+
+    def test_two_in_the_content_or_two_in_the_command_bar_stay_ambiguous(self) -> None:
+        for places in (("body", "body"), ("header", "header"), ("header", ""), ("header", "body", "")):
+            with self.subTest(places=places):
+                with self.assertRaises(run.Ambiguous):
+                    run.only_one([self.button(place) for place in places])
 
 
 class BladeStillLoadingTests(unittest.TestCase):
@@ -2510,6 +2565,8 @@ class ScreenNode(FakeElement):
                 raise run.PlaywrightError("element was detached")
             return [self.tag, self.attrs.get("role", ""), self.attrs.get("type", "").lower(),
                     self.attrs.get("aria-haspopup", "").lower(), self.editable]
+        if script == run.VIEW_PLACE_JS:
+            return self.attrs.get("view-place", "")
         if "tagName" in script:                     # fill_field: [tag, type]
             return [self.tag, self.attrs.get("type", "")]
         raise NotImplementedError(script)
@@ -6745,6 +6802,23 @@ class DisplayNameTests(RunnerTestCase):
         self.assertEqual(entry["result"], {"text": "Group created"})
         self.assertNotIn("Khadgar", (self.tmp / "rec.json").read_text(encoding="utf-8"))
 
+    def test_a_check_text_from_the_guide_is_kept_though_it_holds_a_seen_name(self) -> None:
+        # #654: 'Microsoft.Sql' at step 2.2.21, with a seen name 'Microsoft'.
+        r = self.runner_seeing("Microsoft")
+        r.ask = Answers("Microsoft.Sql")
+        entry = r.step_entry({"id": "9.9.1"})
+        with mock.patch.object(run, "text_on_screen", lambda page, text: True), redirect_stdout(io.StringIO()):
+            r.check_result({"id": "9.9.1", "expected": "Microsoft.Sql; Microsoft.Storage"}, entry)
+        self.assertEqual((len(r.ask.prompts), entry["result"]), (1, {"text": "Microsoft.Sql"}))
+
+    def test_a_refused_text_names_its_own_words_that_match(self) -> None:
+        r = self.runner_seeing(self.ENTRY)
+        r.ask = Answers(f"{self.ENTRY} created", "")
+        out = io.StringIO()
+        with mock.patch.object(run, "text_on_screen", lambda page, text: True), redirect_stdout(out):
+            r.check_result({"id": "9.9.1", "expected": "x"}, r.step_entry({"id": "9.9.1"}))
+        self.assertIn(f"its words '{self.ENTRY.casefold()}'", out.getvalue())
+
     def test_a_view_with_a_name_is_recorded_as_none_and_says_why(self) -> None:
         r = self.runner_seeing(self.ENTRY)
         r.page.url = address("Microsoft_AAD_UsersAndTenants/UserProfileMenuBlade/~/overview/name/Khadgar%20Archmage")
@@ -6908,6 +6982,15 @@ class TextLabelTests(RunnerTestCase):
         for text, box in zip(("Category", "Sub-category", "Impact level"), boxes):
             with self.subTest(label=text):
                 self.assertIs(self.find(screen, text), box)
+
+    def test_a_label_with_an_info_icon_and_its_tooltip_still_names_the_control(self) -> None:
+        # Create Advisor Alerts (#672): the label holds the icon's glyph and its hidden tooltip text.
+        box = self.combo()
+        screen = Screen(self.label("Select existing resource groupAlerts will be saved", box),
+                        ("combobox", "Resource group", box), ("combobox", "Resource group", self.combo()))
+        self.assertIs(self.find(screen, "Select existing resource group"), box)
+        self.assertIsNone(self.find(Screen(self.label("Select existing resource groups", box)),
+                                    "Select existing resource group"))
 
     def test_name_is_the_textbox_named_by_its_placeholder(self) -> None:
         # blade-1.3.16: textbox "Enter a unique name" under the text "Name"

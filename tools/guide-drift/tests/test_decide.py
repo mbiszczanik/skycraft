@@ -353,14 +353,15 @@ class Decorations(unittest.TestCase):
         # Only decorations a run has seen: the info icon's suffix alone, 'Email information', is not one.
         self.assertEqual([(d.prefix, d.suffix, d.fields) for d in DECORATIONS],
                          [("Select row ", "", False), ("", " *", True), ("", " information *", True),
-                          ("", " Resource Manager", False)])
+                          ("", " Resource Manager", False), ("", " (€)", True)])
 
     def test_each_decoration_of_the_label_is_recognised_on_its_roles_only(self):
         cases = {"Select row ": ("Select row Khadgar Archmage", ("checkbox",)),    # a list row's check box
                  " *": ("Email *", ("textbox", "combobox", "checkbox", "radio")),   # a required field's marker
                  " information *": ("Email information *",                          # lab 1.1's Email field
                                     ("textbox", "combobox", "checkbox", "radio")),
-                 " Resource Manager": ("Resource groups Resource Manager", ("option",))}   # a search result's group
+                 " Resource Manager": ("Resource groups Resource Manager", ("option",)),   # a search result's group
+                 " (€)": ("Email (€)", ("textbox", "combobox", "checkbox", "radio"))}  # Create budget's 'Amount (€)'
         for decoration in DECORATIONS:
             with self.subTest(decoration=decoration.what):
                 label = (self.MEMBER if decoration.prefix
