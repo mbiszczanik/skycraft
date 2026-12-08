@@ -274,7 +274,7 @@ First, try to create a resource group **WITHOUT** the "Environment" tag:
 
 Now create one with the tag:
 
-6. In Azure Portal, search for **Resource groups** again
+6. In Azure Portal, search for **Resource groups**
 7. Click **+ Create**
 
 **Note**: Searching opens the list again whether the form or the error details are still open, so there is nothing to close first.
