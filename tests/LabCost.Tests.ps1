@@ -38,16 +38,33 @@ BeforeAll {
     $script:Vault = @{ type = 'Microsoft.KeyVault/vaults'; name = 'kv1'; location = 'swedencentral' }
     $script:EmptyAllowlist = '@{ Unpriced = @(); Unexpanded = @() }'
 
+    function New-LeavesBehind {
+        param([string]$Column, [string[]]$Costs)
+        $rows = ($Costs | ForEach-Object { "| vm1 | rg | $_ |" }) -join "`n"
+        "# Lab 9.1`n`n## 📦 What This Lab Leaves Behind`n`n| Left behind | Where | $Column |`n| --- | --- | --- |`n$rows`n`n## Next`n`nLater text with 99 EUR outside the section.`n"
+    }
+    $script:Guide40 = New-LeavesBehind -Column 'Monthly cost' -Costs 'about 40 EUR'
+
     function Invoke-CostGate {
         param(
             [string]$Cost = "@{ Amount = 40; Currency = 'EUR'; Per = 'Month'; Source = 'test' }",
             [object]$Resources = @{ '9.1' = @($script:Vm) },
             [string]$Allowlist = $script:EmptyAllowlist,
             [object]$Prices = $script:Prices,
-            [switch]$NoPriceFile
+            [switch]$NoPriceFile,
+            # The lab guide's text; $null writes none. The default states the default Cost (#635).
+            [object]$Guide = $script:Guide40,
+            [switch]$GuideCheckOnly
         )
         $dir = Join-Path $script:Fixture ([guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path (Join-Path $dir 'tools') | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $dir 'module-9' '9.1-x') | Out-Null
+        if ($null -ne $Guide) { Set-Content -LiteralPath (Join-Path $dir 'module-9' '9.1-x' 'lab-guide-9.1.md') -Value $Guide }
+        if ($GuideCheckOnly) {
+            Set-Content -LiteralPath (Join-Path $dir 'tools' 'lab-cycle-manifest.psd1') -Value "@{ Phases = @( @{ Id = '9.1'; Lab = 'module-9/9.1-x'; ParamFile = 'p.bicepparam'; Cost = $Cost } ) }"
+            $output = & pwsh -NoProfile -File $script:Tool -RepoRoot $dir -GuideCheckOnly 2>&1 | Out-String
+            return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
+        }
         $costLine = if ($Cost) { "; Cost = $Cost" } else { '' }
         Set-Content -LiteralPath (Join-Path $dir 'tools' 'lab-cycle-manifest.psd1') -Value "@{ Phases = @( @{ Id = '9.1'; Lab = 'module-9/9.1-x'; ParamFile = 'p.bicepparam'$costLine } ) }"
         Set-Content -LiteralPath (Join-Path $dir 'allow.psd1') -Value $Allowlist
@@ -73,7 +90,7 @@ Describe 'Test-LabCost.ps1 - verdicts' {
 
     It 'converts a daily stated cost to a month before comparing' {
         # 1 EUR a day is 30.42 a month, limit 38.02; the estimate is 31.20: within.
-        $r = Invoke-CostGate -Cost "@{ Amount = 1; Currency = 'EUR'; Per = 'Day'; Source = 'test' }"
+        $r = Invoke-CostGate -Cost "@{ Amount = 1; Currency = 'EUR'; Per = 'Day'; Source = 'test' }" -Guide (New-LeavesBehind -Column 'Daily cost' -Costs 'about 1 EUR')
         $r.ExitCode | Should -Be 0 -Because $r.Output
         $r.Output | Should -Match '30\.42 EUR'
     }
@@ -204,7 +221,71 @@ Describe 'Test-LabCost.ps1 - broken input fails' {
     }
 }
 
+Describe 'Test-LabCost.ps1 - the manifest Cost against the guide (#635)' {
+    It 'fails when the guide states another figure, naming the lab and both figures' {
+        $r = Invoke-CostGate -Guide (New-LeavesBehind -Column 'Monthly cost' -Costs 'about 35 EUR')
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'Lab 9\.1: the manifest Cost figure 40 EUR is not a cost the guide states \(the guide''s EUR figures: 35\)'
+    }
+
+    It 'passes when the Parts are figures the guide states and add up to the Amount' {
+        $r = Invoke-CostGate -Cost "@{ Amount = 40; Currency = 'EUR'; Per = 'Month'; Parts = @(30, 10); Source = 'test' }" -Guide (New-LeavesBehind -Column 'Monthly cost' -Costs 'about 30 EUR', 'EUR 10')
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match 'passed, clean'
+    }
+
+    It 'fails when the Parts do not add up to the Amount' {
+        $r = Invoke-CostGate -Cost "@{ Amount = 40; Currency = 'EUR'; Per = 'Month'; Parts = @(20, 10); Source = 'test' }" -Guide (New-LeavesBehind -Column 'Monthly cost' -Costs '20 EUR', '10 EUR')
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'Parts add up to 30 EUR, not its Amount 40 EUR'
+    }
+
+    It 'fails when the figure is stated in another currency' {
+        $r = Invoke-CostGate -Guide (New-LeavesBehind -Column 'Monthly cost' -Costs 'about 40 USD')
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'figure 40 EUR is not a cost the guide states \(the guide''s EUR figures: none\)'
+    }
+
+    It 'fails when the guide''s cost column has another period' {
+        $r = Invoke-CostGate -Guide (New-LeavesBehind -Column 'Daily cost' -Costs 'about 40 EUR')
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'cost column is per Day, the manifest Cost per Month'
+    }
+
+    It 'fails when the guide states no cost and the manifest Cost is not zero' {
+        $r = Invoke-CostGate -Guide (New-LeavesBehind -Column 'Daily cost' -Costs 'None: it costs nothing')
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'Lab 9\.1: the guide states no cost, but the manifest Cost is 40 EUR per Month'
+    }
+
+    It 'fails when the guide has no Leaves Behind section, and when there is no guide' {
+        $r = Invoke-CostGate -Guide "# Lab 9.1`n`n## Clean Up`n`nAbout 40 EUR.`n"
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match "has no 'What This Lab Leaves Behind' section"
+        $r = Invoke-CostGate -Guide $null
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'expected one lab-guide-\*\.md in module-9/9\.1-x, found 0'
+    }
+
+    It 'fails when no guide states a cost at all, as nothing was compared' {
+        $r = Invoke-CostGate -Cost "@{ Amount = 0; Currency = 'EUR'; Per = 'Month'; Source = 'test' }" -Guide (New-LeavesBehind -Column 'Monthly cost' -Costs 'None') -GuideCheckOnly
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 'No guide states a cost'
+    }
+
+    It 'runs the guide comparison alone without a price file or allowlist' {
+        $r = Invoke-CostGate -GuideCheckOnly
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match 'Guide cost check passed'
+    }
+}
+
 Describe 'Test-LabCost.ps1 - the repository' {
+    It 'states in every manifest Cost the figures its guide states (#635)' {
+        $output = & pwsh -NoProfile -File $script:Tool -RepoRoot $script:RepoRoot -GuideCheckOnly 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $output
+    }
+
     It 'has a price file with a read date, a source and items in EUR and USD' {
         $doc = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'tools' 'lab-prices.json') -Raw | ConvertFrom-Json
         $doc.readDate | Should -Match '^\d{4}-\d{2}-\d{2}$'
