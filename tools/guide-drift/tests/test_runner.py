@@ -5432,14 +5432,15 @@ class StatedStateTests(RunnerTestCase):
         (self.tmp / "guide.md").write_text("# Lab\n", encoding="utf-8")
 
     def act(self, screen: Screen, state: bool | None, item: dict | None = None, label: str = LABEL,
-            state_only: bool = False):
+            state_only: bool = False, value: str | None = None):
         r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
         item = item or self.ITEM
         step = {"id": "9.9.1", "title": "One", "items": [item], "images": []}
         with mock.patch.object(run, "all_frames", lambda page: [screen]), \
                 mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
                 mock.patch.object(run, "candidates_on_screen", return_value=[]):
-            return self.quietly(lambda: r.act_on_label(step, item, label, state=state, state_only=state_only))
+            return self.quietly(lambda: r.act_on_label(step, item, label, value=value, state=state,
+                                                                state_only=state_only))
 
     def box(self, checked: bool, role: str = "checkbox", native: bool = True) -> tuple[Screen, ScreenNode]:
         """A check box (an <input type=checkbox> or a [role=checkbox]) or a [role=switch] named LABEL."""
@@ -5501,6 +5502,20 @@ class StatedStateTests(RunnerTestCase):
         record = self.act(screen, True)
         self.assertEqual((record["outcome"], record["observed"], node.checked),
                          ("unknown", f"disabled: '{self.LABEL}'", False))
+
+    def test_a_disabled_box_already_in_a_field_rows_state_is_already_set(self) -> None:
+        # Step 4.1.2's Advanced tab (#658): '| Enable network file system v3 | unchecked |', greyed out.
+        field = {"kind": "field", "labels": [self.LABEL], "line": 4}
+        for value, checked in (("unchecked", False), ("checked", True)):
+            with self.subTest(value=value):
+                screen, node = self.box(checked=checked)
+                node.disabled = True
+                record = self.act(screen, None, item=field, value=value)
+                self.assertEqual((record["outcome"], record["observed"], node.clicked), ("match", "already set", 0))
+        screen, node = self.box(checked=False)                 # in the other state: it cannot be set
+        node.disabled = True
+        record = self.act(screen, None, item=field, value="checked")
+        self.assertEqual((record["outcome"], record["observed"]), ("unknown", f"disabled: '{self.LABEL}'"))
 
     def test_a_state_only_label_that_is_no_toggle_is_unknown_and_never_clicked(self) -> None:
         # 'Toggle **X** to **Enabled**', 'Leave **X** unchecked': the words are no click.
