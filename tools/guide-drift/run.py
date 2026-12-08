@@ -427,7 +427,7 @@ from pathlib import Path
 from typing import Callable, Iterator, TypeVar
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Browser, Error as PlaywrightError, Frame, Locator, Page, sync_playwright
+from playwright.sync_api import Browser, ElementHandle, Error as PlaywrightError, Frame, Locator, Page, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).parent))
 from decide import DECORATIONS, decoration_of  # noqa: E402
@@ -589,6 +589,7 @@ OVERFLOW_ROLES = ("button", "menuitem")
 # without the attribute: the Portal's blades are such sections ('section.fxs-blade', labelled by the
 # title and subtitle; run 20261017-003656). The name is the text of the elements aria-labelledby
 # names, joined by a space, or else the aria-label, as the accessible name is computed.
+REGION_OF_JS = "e => e.closest('[role=region], section[aria-labelledby], section[aria-label]')"
 BLADE_OF_JS = r"""e => {
   const r = e.closest('[role=region], section[aria-labelledby], section[aria-label]');
   if (!r) return null;
@@ -1313,6 +1314,20 @@ def newest_blade(found: list[Locator], by_text: bool = False) -> Locator | None:
     return only_one(found, by_text)
 
 
+def page_left(handle: ElementHandle, blade: list) -> list:
+    """`blade` (BLADE_OF_JS of `handle`) with the left edge of its region on the page, which
+    bounding_box gives across frames; raises PlaywrightError when the region has no box."""
+    region = handle.evaluate_handle(REGION_OF_JS)
+    try:
+        element = region.as_element()
+        box = element.bounding_box() if element is not None else None
+    finally:
+        region.dispose()
+    if box is None:
+        raise PlaywrightError("the blade's region has no box on the page")
+    return [blade[0], box["x"]]
+
+
 def blade_of(element: Locator) -> list | None:
     """The blade the element sits in (BLADE_OF_JS): the closest region in its own frame, or, for
     an element of a child frame outside any region there, the region holding the iframe that
@@ -1322,13 +1337,15 @@ def blade_of(element: Locator) -> list | None:
     its own beside the others, in no region (the Resource groups list and a group's pane, each
     with a 'More commands', run 20261017-123546): the outermost such iframe then stands for the
     blade, as [IFRAME_BLADE, its left edge]. None for an element of the main frame that no
-    region holds; raises PlaywrightError when the element or a frame cannot be read."""
+    region holds; raises PlaywrightError when the element or a frame cannot be read. A region in
+    a child frame stands by its left edge on the page, not in its frame, so blades of different
+    frames compare (page_left)."""
     blade = element.evaluate(BLADE_OF_JS, timeout=1000)
-    if blade is not None:
-        return blade
     handle = element.element_handle(timeout=1000)
     try:
         frame = handle.owner_frame()
+        if blade is not None:
+            return blade if frame is None or frame.parent_frame is None else page_left(handle, blade)
     finally:
         handle.dispose()
     outermost = None        # the left edge of the iframe in the main frame that shows the element
@@ -1336,11 +1353,11 @@ def blade_of(element: Locator) -> list | None:
         iframe = frame.frame_element()
         try:
             blade = iframe.evaluate(BLADE_OF_JS)
+            if blade is not None:
+                return page_left(iframe, blade)
             box = iframe.bounding_box()
         finally:
             iframe.dispose()
-        if blade is not None:
-            return blade
         if box is not None:
             outermost = box["x"]
         frame = frame.parent_frame

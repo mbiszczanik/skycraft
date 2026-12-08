@@ -160,6 +160,20 @@ class BladeTests(BrowserTestCase):
         self.assertEqual(len(found), 2)
         self.assertEqual(self.id_of(run.newest_blade(found)), "cost-filter")
 
+    def test_a_region_inside_an_iframe_is_placed_by_its_left_edge_on_the_page(self) -> None:
+        # The iframe's own region starts at its x=0, which is page x=700: the newer pane on the right.
+        self.show('<section aria-label="Resource groups" style="position: absolute; left: 200px; width: 400px">'
+                  '<a href="#" id=list-tags>Tags</a></section>'
+                  '<iframe style="position: absolute; left: 700px; width: 600px; height: 300px; border: 0" '
+                  'srcdoc="<body style=margin:0><section aria-label=Pane style=position:absolute;left:0>'
+                  '<a href=# id=pane-tags>Tags</a></section></body>"></iframe>')
+        frame = self.page.frames[1]
+        frame.wait_for_selector("#pane-tags")
+        self.assertEqual(run.blade_of(frame.locator("#pane-tags")), ["Pane", 700])
+        found = run.visible_across_frames(self.page, lambda f: f.get_by_role("link", name="Tags", exact=True))
+        self.assertEqual(len(found), 2)
+        self.assertEqual(self.id_of(run.newest_blade(found)), "pane-tags")
+
     def test_a_react_blade_is_an_iframe_in_no_region_and_stands_by_its_left_edge(self) -> None:
         # The Resource groups list and a group's pane, each a React iframe beside the other, each
         # with a 'More commands' (run 20261017-123546, 1.3.6).
