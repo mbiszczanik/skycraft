@@ -20,6 +20,10 @@
       - a lab's parameter file does not expand and the allowlist does not name the lab;
       - an allowlist entry matches nothing any more (a stale entry hides nothing and must go);
       - a phase has no Cost entry, or one with neither an Amount nor a None reason;
+      - a phase's Cost disagrees with its guide's 'What This Lab Leaves Behind' section: a figure
+        (Parts, or the Amount) the section does not state in that currency, Parts that do not add up
+        to the Amount, a period other than the section's daily or monthly cost column, or a cost where
+        the section states none; or no guide states a cost at all (#635);
       - the price file is missing, unreadable or has no item in the stated currency, the allowlist is
         malformed, or no lab was checked (an empty run is not a pass).
 
@@ -44,6 +48,9 @@
 .PARAMETER MarginPercent
     Allowed excess over the stated cost, in percent. Default 25 (maintainer decision D17, #528).
 
+.PARAMETER GuideCheckOnly
+    Compare each phase's Cost with its guide only (#635) and exit: no price file, allowlist or PSRule.
+
 .EXAMPLE
     pwsh -NoProfile -File tools/Test-LabCost.ps1
 
@@ -60,7 +67,8 @@ param(
     [string]$PriceFile = (Join-Path $PSScriptRoot 'lab-prices.json'),
     [string]$AllowlistPath = (Join-Path $PSScriptRoot 'lab-cost-allowlist.psd1'),
     [string]$ResourceFile,
-    [ValidateRange(0, 1000)][decimal]$MarginPercent = 25
+    [ValidateRange(0, 1000)][decimal]$MarginPercent = 25,
+    [switch]$GuideCheckOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -135,6 +143,67 @@ function ConvertTo-CostResource {
 
 $monthlyFactor = @{ Hour = [decimal]730; Day = [decimal]730 / 24; Month = [decimal]1 }
 
+# Why a phase's Cost disagrees with its guide's 'What This Lab Leaves Behind' section (#635); nothing
+# when it agrees. Each of the Cost's Parts (or its Amount alone) must be a figure the section states
+# in the Cost's currency ('3.21 EUR', 'EUR 0.44'), the Parts must add up to the Amount, and a cost
+# column headed daily or monthly must match Per. A None cost and a zero Amount state nothing to compare.
+function Get-GuideCostProblem {
+    param([object]$Phase, [string]$Root, [ref]$Compared)
+    $id = [string]$Phase.Id
+    $cost = $Phase.Cost
+    $none = "$($cost.None)".Trim() -or $null -eq $cost.Amount
+    $guide = @(Get-ChildItem -LiteralPath (Join-Path $Root $Phase.Lab) -Filter 'lab-guide-*.md' -File -ErrorAction SilentlyContinue)
+    if ($guide.Count -ne 1) {
+        if ($none) { return }
+        return "Lab ${id}: expected one lab-guide-*.md in $($Phase.Lab), found $($guide.Count)."
+    }
+    $text = Get-Content -LiteralPath $guide[0].FullName -Raw
+    $section = [regex]::Match($text, '(?ms)^##[^\n]*Leaves Behind[^\n]*\n(.*?)(?=^## |\z)')
+    if (-not $section.Success) {
+        if ($none) { return }
+        return "Lab ${id}: $($guide[0].Name) has no 'What This Lab Leaves Behind' section to compare the manifest Cost with."
+    }
+    $currency = [string]$cost.Currency
+    $stated = @([regex]::Matches($section.Groups[1].Value, "(?<![\w.])(\d+(?:\.\d+)?)\s*$currency\b|\b$currency\s*(\d+(?:\.\d+)?)(?![\w.])") |
+        ForEach-Object { [decimal]::Parse(($_.Groups[1].Value + $_.Groups[2].Value), [cultureinfo]::InvariantCulture) })
+    $any = [regex]::IsMatch($section.Groups[1].Value, '\d\s*(EUR|USD)\b|\b(EUR|USD)\s*\d')
+    if ($any) { $Compared.Value++ }
+    if ($none) { return }
+    $amount = [decimal]$cost.Amount
+    if ($amount -eq 0) { return }
+    if (-not $any) { return "Lab ${id}: the guide states no cost, but the manifest Cost is $amount $currency per $($cost.Per)." }
+    $parts = @(if ($cost.Parts) { $cost.Parts } else { $cost.Amount }) | ForEach-Object { [decimal]$_ }
+    $sum = ($parts | Measure-Object -Sum).Sum
+    if ([math]::Round($sum, 2) -ne [math]::Round($amount, 2)) { "Lab ${id}: the manifest Cost Parts add up to $sum $currency, not its Amount $amount $currency." }
+    $shown = (@($stated | Sort-Object -Unique) -join ', ')
+    foreach ($part in $parts) {
+        if ($part -notin $stated) { "Lab ${id}: the manifest Cost figure $part $currency is not a cost the guide states (the guide's $currency figures: $(if ($shown) { $shown } else { 'none' }))." }
+    }
+    $header = [regex]::Match($section.Groups[1].Value, '(?im)^\|[^\n]*\bcost\b[^\n]*\|\s*$')
+    $per = if ($header.Value -match '(?i)\bdaily\b') { 'Day' } elseif ($header.Value -match '(?i)\bmonthly\b') { 'Month' } else { $null }
+    if ($per -and $per -ne $cost.Per) { "Lab ${id}: the guide's cost column is per $per, the manifest Cost per $($cost.Per)." }
+}
+
+if ($GuideCheckOnly) {
+    $guideFailures = [System.Collections.Generic.List[string]]::new()
+    $compared = 0
+    try {
+        $guidePhases = @((Import-PowerShellDataFile -LiteralPath (Join-Path $RepoRoot 'tools/lab-cycle-manifest.psd1')).Phases)
+    } catch {
+        Write-GateFailure "The lab-cycle manifest could not be read: $($_.Exception.Message)"
+        exit 1
+    }
+    foreach ($phase in $guidePhases) { @(Get-GuideCostProblem -Phase $phase -Root $RepoRoot -Compared ([ref]$compared)) | ForEach-Object { $guideFailures.Add($_) } }
+    if ($compared -eq 0) { $guideFailures.Add('No guide states a cost in its Leaves Behind section: nothing was compared, which is not a pass.') }
+    Write-Host "Guide cost check: $($guidePhases.Count) phase(s), $compared guide section(s) with a stated cost." -ForegroundColor Cyan
+    if ($guideFailures.Count) {
+        foreach ($f in $guideFailures) { Write-GateFailure $f }
+        exit 1
+    }
+    Write-Host 'Guide cost check passed.' -ForegroundColor Green
+    exit 0
+}
+
 # Inputs. A broken input fails before any lab is looked at.
 try {
     if (-not (Test-Path -LiteralPath $AllowlistPath)) { throw "The allowlist '$AllowlistPath' does not exist." }
@@ -188,6 +257,7 @@ $allowedLabs = @($allowlist.Unexpanded | ForEach-Object { $_.Lab })
 $table = [System.Collections.Generic.List[object]]::new()
 $checked = 0
 $incomplete = 0
+$guideCompared = 0
 
 foreach ($phase in $phases) {
     $id = [string]$phase.Id
@@ -198,6 +268,8 @@ foreach ($phase in $phases) {
     if ($null -ne $cost.Amount -and ($cost.Per -notin $monthlyFactor.Keys -or -not $cost.Currency -or [decimal]$cost.Amount -lt 0)) {
         $failures.Add("Lab ${id}: Cost needs a non-negative Amount, a Currency and Per = Hour, Day or Month."); continue
     }
+
+    @(Get-GuideCostProblem -Phase $phase -Root $RepoRoot -Compared ([ref]$guideCompared)) | ForEach-Object { $failures.Add($_) }
 
     # A phase with no parameter file has nothing to expand; only a None cost may say so.
     if (-not $phase.ParamFile -and "$($cost.None)".Trim()) {
@@ -282,6 +354,7 @@ foreach ($lab in $allowedLabs) {
     if (-not $unexpandedLabs.Contains($lab)) { $failures.Add("The allowlist's Unexpanded entry for Lab $lab matches no lab that fails to expand; remove it.") }
 }
 if ($checked -eq 0) { $failures.Add('No lab was checked. An empty run is not a pass: check the manifest and the expansion.') }
+if ($guideCompared -eq 0) { $failures.Add('No guide states a cost in its Leaves Behind section: nothing was compared with the manifest, which is not a pass.') }
 
 Write-Host "Lab cost check: price file read $($priceDoc.readDate), margin $MarginPercent percent, $($phases.Count) phase(s), $checked lab(s) estimated, $incomplete with unknown rows, no stated cost or no expansion (monthly amounts)." -ForegroundColor Cyan
 $table | Format-Table -AutoSize | Out-String -Width 200 | Write-Host

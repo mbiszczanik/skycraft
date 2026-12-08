@@ -13,7 +13,9 @@
 
     COST. A phase's Cost is the cost its guide states (Amount in Currency per Hour, Day or Month,
     Source saying where), or None with the reason the guide states none. tools/Test-LabCost.ps1
-    compares it with an estimate from the lab's parameter file and tools/lab-prices.json (#528).
+    compares it with an estimate from the lab's parameter file and tools/lab-prices.json (#528),
+    and with the guide's 'What This Lab Leaves Behind' section (#635): an Amount the guide gives as
+    a sum lists the guide's figures in Parts, each stated there in the same currency.
 
     PATHS. 'Lab' is relative to the repository root. Every phase runs with its own scripts/ folder
     as the working directory.
@@ -193,7 +195,7 @@
             Id           = '2.1'
             Lab          = 'module-2-networking/2.1-virtual-networks'
             ParamFile    = 'bicep/parameters/main.bicepparam'
-            Cost         = @{ Amount = 6.42; Currency = 'EUR'; Per = 'Month'; Source = 'Leaves Behind: the two public IPs, about 3.21 EUR each per month' }
+            Cost         = @{ Amount = 6.42; Currency = 'EUR'; Per = 'Month'; Parts = @(3.21, 3.21); Source = 'Leaves Behind: the two public IPs, about 3.21 EUR each per month' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -238,7 +240,7 @@
             Id           = '3.1'
             Lab          = 'module-3-compute/3.1-infrastructure-as-code'
             ParamFile    = 'bicep/parameters/dev.bicepparam'
-            Cost         = @{ Amount = 19.27; Currency = 'EUR'; Per = 'Month'; Source = 'Leaves Behind: public IP 3.21 EUR a month plus load balancer 16.06 EUR a month (Global reference)' }
+            Cost         = @{ Amount = 19.27; Currency = 'EUR'; Per = 'Month'; Parts = @(3.21, 16.06); Source = 'Leaves Behind: public IP 3.21 EUR a month plus load balancer 16.06 EUR a month (Global reference)' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -258,7 +260,7 @@
             Id           = '3.2'
             Lab          = 'module-3-compute/3.2-virtual-machines'
             ParamFile    = 'bicep/parameters/main.bicepparam'
-            Cost         = @{ Amount = 2.37; Currency = 'EUR'; Per = 'Day'; Source = 'Leaves Behind: two VMs about 1 EUR each, the auth OS disk about 0.12 EUR, the data disk about 0.25 EUR; the world OS disk has no number there' }
+            Cost         = @{ Amount = 2.37; Currency = 'EUR'; Per = 'Day'; Parts = @(1, 1, 0.12, 0.25); Source = 'Leaves Behind: two VMs about 1 EUR each, the auth OS disk about 0.12 EUR, the data disk about 0.25 EUR; the world OS disk has no number there' }
             # -Force skips the deploy confirmation. Before #103 this script read stdin, printed
             # 'Deployment cancelled.' and exited 0, so an unattended chain recorded a success and
             # the VMs were silently never created - which is the failure this whole orchestrator
@@ -293,7 +295,7 @@
             Id           = '3.3'
             Lab          = 'module-3-compute/3.3-containers'
             ParamFile    = 'bicep/parameters/main.bicepparam'
-            Cost         = @{ Amount = 2.00; Currency = 'EUR'; Per = 'Day'; Source = 'Leaves Behind: registry about 0.60 EUR, container instance about 1.20 EUR, container app up to about 0.20 EUR' }
+            Cost         = @{ Amount = 2.00; Currency = 'EUR'; Per = 'Day'; Parts = @(0.60, 1.20, 0.20); Source = 'Leaves Behind: registry about 0.60 EUR, container instance about 1.20 EUR, container app up to about 0.20 EUR' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
