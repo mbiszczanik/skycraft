@@ -58,6 +58,22 @@ Describe 'New-LabUser.ps1 — hard-coded password regression' {
     }
 }
 
+Describe 'New-LabUser.ps1 — an unattended run does not print the password (#527)' {
+    It 'prints the generated password only in the branch that runs without SKYCRAFT_UNATTENDED' {
+        $printAst = $script:Ast.FindAll({
+                $args[0] -is [System.Management.Automation.Language.CommandAst] -and
+                $args[0].GetCommandName() -eq 'Write-Host' -and $args[0].Extent.Text -match '\$plainPassword'
+            }, $true) | Select-Object -First 1
+        $printAst | Should -Not -BeNullOrEmpty
+
+        # The if/elseif that holds the print: its first clause is the unattended one and prints no password.
+        $ifAst = $printAst.Parent
+        while ($ifAst -and $ifAst -isnot [System.Management.Automation.Language.IfStatementAst]) { $ifAst = $ifAst.Parent }
+        $ifAst.Clauses[0].Item1.Extent.Text | Should -Match 'SKYCRAFT_UNATTENDED'
+        $ifAst.Clauses[0].Item2.Extent.Text | Should -Not -Match '\$plainPassword'
+    }
+}
+
 Describe 'New-LabUser.ps1 — parameter contract' {
     BeforeAll {
         $paramAst = $script:Ast.Find({
@@ -277,5 +293,208 @@ function New-MgInvitation   { [CmdletBinding()] param([Parameter(ValueFromRemain
         $run.Output | Should -Not -Match 'Connected to Tenant'
         $run.Calls | Should -Contain 'Connect-MgGraph' -Because 'the empty context must be the one the sign-in left'
         $run.Calls | Should -Not -Contain 'Get-MgDomain'
+    }
+}
+
+Describe 'New-LabUser.ps1 - profile properties passed to New-MgUser (#362)' {
+    BeforeAll {
+        Import-Module (Join-Path $PSScriptRoot '..' '..' '..' 'tests' 'Support' 'LabScriptStub.psm1') -Force
+
+        $requiredModules = @(
+            'Microsoft.Graph.Authentication'
+            'Microsoft.Graph.Users'
+            'Microsoft.Graph.Groups'
+            'Microsoft.Graph.Identity.DirectoryManagement'
+            'Microsoft.Graph.Identity.SignIns'
+        )
+        $stubCommands = @(
+            'Get-MgContext', 'Connect-MgGraph', 'Disconnect-MgGraph', 'Get-MgDomain', 'Get-MgUser'
+            'Get-MgGroup', 'Get-MgGroupMember', 'New-MgUser', 'New-MgGroup', 'New-MgGroupMember', 'New-MgInvitation'
+        )
+
+        # New-MgUser logs one 'UPN|keys|CompanyName|OfficeLocation' line of its bound parameters,
+        # password left out. Get-MgUser finds nothing, so the script takes the create path.
+        $stubBody = @'
+function Get-MgContext {
+    [CmdletBinding()] param()
+    [pscustomobject]@{
+        TenantId = '00000000-0000-0000-0000-000000000000'
+        Account  = 'stub-admin@contoso.example'
+        AppName  = 'Microsoft Graph Command Line Tools'
+        AuthType = 'Delegated'
+        Scopes   = @('User.ReadWrite.All', 'Group.ReadWrite.All', 'Directory.ReadWrite.All', 'Domain.Read.All', 'User.Invite.All')
+    }
+}
+function Connect-MgGraph    { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function Disconnect-MgGraph { [CmdletBinding()] param() }
+function Get-MgDomain {
+    [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest)
+    [pscustomobject]@{ Id = 'contoso.example'; IsDefault = $true; IsInitial = $true }
+}
+function Get-MgUser         { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function Get-MgGroup        { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function Get-MgGroupMember  { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function New-MgGroup        { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) [pscustomobject]@{ DisplayName = 'stub'; Id = 'g' } }
+function New-MgGroupMember  { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function New-MgInvitation   { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function New-MgUser {
+    [CmdletBinding()]
+    param(
+        $UserPrincipalName, $DisplayName, $PasswordProfile, $AccountEnabled, $MailNickname,
+        $UsageLocation, $Department, $JobTitle, $CompanyName, $OfficeLocation
+    )
+    $keys = @($PSBoundParameters.Keys | Where-Object { $_ -notin 'PasswordProfile', 'ErrorAction' } | Sort-Object)
+    Add-Content -LiteralPath $env:SKYCRAFT_STUB_LOG -Value "$UserPrincipalName|$($keys -join ',')|$CompanyName|$OfficeLocation"
+    [pscustomobject]@{ DisplayName = $DisplayName; Id = 'u' }
+}
+'@
+
+        $stub = Initialize-LabScriptStub -Name 'SkyCraftGraphProfileStub' -Command $stubCommands `
+            -Body $stubBody -RequiredModule $requiredModules
+        $script:ProfileStubDir = $stub.Directory
+
+        function Invoke-ProfileRun {
+            param([string[]]$ArgumentList, [string]$LogPath)
+            Invoke-LabScriptWithStub -Stub $stub -ScriptPath $script:ScriptPath -ArgumentList $ArgumentList -Environment @{
+                SKYCRAFT_STUB_LOG              = $LogPath
+                SKYCRAFT_GRAPH_TENANT_ID       = ''
+                SKYCRAFT_GRAPH_CLIENT_ID       = ''
+                SKYCRAFT_GRAPH_CLIENT_SECRET   = ''
+                SKYCRAFT_GRAPH_CERT_THUMBPRINT = ''
+                SKYCRAFT_UNATTENDED            = ''
+            }
+        }
+
+        $logPath = Join-Path $stub.Directory 'create.log'
+        $script:ProfileRun = Invoke-ProfileRun -ArgumentList @() -LogPath $logPath
+        $script:ProfileCalls = @{}
+        if (Test-Path -LiteralPath $logPath) {
+            foreach ($line in Get-Content -LiteralPath $logPath) {
+                $parts = $line -split '\|'
+                $script:ProfileCalls[($parts[0] -split '@')[0]] = [pscustomobject]@{ Keys = $parts[1]; Company = $parts[2]; Office = $parts[3] }
+            }
+        }
+
+        $demoLog = Join-Path $stub.Directory 'demo.log'
+        $script:DemoRun = Invoke-ProfileRun -ArgumentList '-DemoMode' -LogPath $demoLog
+        $script:DemoCalled = Test-Path -LiteralPath $demoLog
+    }
+
+    AfterAll {
+        if ($script:ProfileStubDir) { Remove-Item -LiteralPath $script:ProfileStubDir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'runs the real script against the stub and creates the three users' {
+        $script:ProfileRun.Refused | Should -BeFalse
+        # The stub finds no users or groups, so the membership step reports errors; only the user step matters here.
+        $script:ProfileRun.Output | Should -Match 'Created user: Malfurion Stormrage' -Because "output was:`n$($script:ProfileRun.Output)"
+        $script:ProfileCalls.Keys.Count | Should -Be 3
+    }
+
+    It 'passes Malfurion four profile properties: Department, JobTitle, CompanyName and OfficeLocation' {
+        $call = $script:ProfileCalls['malfurion.stormrage']
+        $call.Keys | Should -Match 'CompanyName'
+        $call.Keys | Should -Match 'Department'
+        $call.Keys | Should -Match 'JobTitle'
+        $call.Keys | Should -Match 'OfficeLocation'
+        $call.Company | Should -Be 'SkyCraft'
+        $call.Office | Should -Be 'Remote'
+    }
+
+    It 'passes Khadgar and Chromie Department and JobTitle only, with no CompanyName or OfficeLocation' {
+        foreach ($name in 'khadgar.archmage', 'chromie.timewalker') {
+            $call = $script:ProfileCalls[$name]
+            $call.Keys | Should -Match 'Department'
+            $call.Keys | Should -Match 'JobTitle'
+            $call.Keys | Should -Not -Match 'CompanyName'
+            $call.Keys | Should -Not -Match 'OfficeLocation'
+        }
+    }
+
+    It 'leaves a profile key out instead of passing it empty when the user entry has none' {
+        # Khadgar and Chromie hold neither key in the script's table; an empty bound value would show in Keys.
+        foreach ($name in 'khadgar.archmage', 'chromie.timewalker') {
+            $script:ProfileCalls[$name].Company | Should -BeNullOrEmpty
+            $script:ProfileCalls[$name].Office | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'does not call New-MgUser in -DemoMode' {
+        $script:DemoRun.Refused | Should -BeFalse
+        $script:DemoRun.ExitCode | Should -Be 0 -Because "output was:`n$($script:DemoRun.Output)"
+        $script:DemoCalled | Should -BeFalse
+    }
+}
+
+Describe 'New-LabUser.ps1 - memberships use the created ids and outlast the directory delay (#527)' {
+    BeforeAll {
+        Import-Module (Join-Path $PSScriptRoot '..' '..' '..' 'tests' 'Support' 'LabScriptStub.psm1') -Force
+
+        $requiredModules = @('Microsoft.Graph.Authentication', 'Microsoft.Graph.Users', 'Microsoft.Graph.Groups', 'Microsoft.Graph.Identity.DirectoryManagement', 'Microsoft.Graph.Identity.SignIns')
+        $stubCommands = @('Get-MgContext', 'Connect-MgGraph', 'Disconnect-MgGraph', 'Get-MgDomain', 'Get-MgUser', 'Get-MgGroup', 'Get-MgGroupMember', 'New-MgUser', 'New-MgGroup', 'New-MgGroupMember', 'New-MgInvitation')
+
+        # Lookups by filter find nothing (the delay after a create); creates return ids; New-MgGroupMember
+        # refuses as SKYCRAFT_STUB_MEMBER says: 'once' (first try of each pair), 'exists', or never.
+        $stubBody = @'
+function Get-MgContext {
+    [CmdletBinding()] param()
+    [pscustomobject]@{ TenantId = '00000000-0000-0000-0000-000000000000'; Account = 'stub-admin@contoso.example'; AppName = 'x'; AuthType = 'Delegated'
+        Scopes = @('User.ReadWrite.All', 'Group.ReadWrite.All', 'Directory.ReadWrite.All', 'Domain.Read.All', 'User.Invite.All') }
+}
+function Connect-MgGraph    { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function Disconnect-MgGraph { [CmdletBinding()] param() }
+function Get-MgDomain       { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) [pscustomobject]@{ Id = 'contoso.example'; IsDefault = $true; IsInitial = $true } }
+function Get-MgUser         { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function Get-MgGroup        { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function Get-MgGroupMember  { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function New-MgInvitation   { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]$Rest) }
+function New-MgUser         { [CmdletBinding()] param($UserPrincipalName, $DisplayName, [Parameter(ValueFromRemainingArguments)]$Rest) [pscustomobject]@{ DisplayName = $DisplayName; Id = "u-$($UserPrincipalName.Split('@')[0])" } }
+function New-MgGroup        { [CmdletBinding()] param($DisplayName, [Parameter(ValueFromRemainingArguments)]$Rest) [pscustomobject]@{ DisplayName = $DisplayName; Id = "g-$DisplayName" } }
+function New-MgGroupMember {
+    [CmdletBinding()] param($GroupId, $DirectoryObjectId)
+    $seen = "$env:SKYCRAFT_STUB_LOG.$GroupId"
+    if ($env:SKYCRAFT_STUB_MEMBER -eq 'exists') { throw 'One or more added object references already exist for the following modified properties: members.' }
+    if ($env:SKYCRAFT_STUB_MEMBER -eq 'once' -and -not (Test-Path -LiteralPath $seen)) { Set-Content -LiteralPath $seen -Value 1; throw "Resource '$DirectoryObjectId' does not exist or one of its queried reference-property objects are not present." }
+    Add-Content -LiteralPath $env:SKYCRAFT_STUB_LOG -Value "$GroupId|$DirectoryObjectId"
+}
+'@
+        $stub = Initialize-LabScriptStub -Name 'SkyCraftGraphMemberStub' -Command $stubCommands -Body $stubBody -RequiredModule $requiredModules
+        $script:MemberStubDir = $stub.Directory
+
+        function Invoke-MemberRun {
+            param([string]$Mode)
+            $log = Join-Path $stub.Directory ("member-$Mode-" + [guid]::NewGuid().ToString('N') + '.log')
+            $run = Invoke-LabScriptWithStub -Stub $stub -ScriptPath $script:ScriptPath -ArgumentList @() -Environment @{
+                SKYCRAFT_STUB_LOG = $log; SKYCRAFT_STUB_MEMBER = $Mode; SKYCRAFT_GRAPH_RETRY_SECONDS = '0'
+                SKYCRAFT_GRAPH_TENANT_ID = ''; SKYCRAFT_GRAPH_CLIENT_ID = ''; SKYCRAFT_GRAPH_CLIENT_SECRET = ''; SKYCRAFT_GRAPH_CERT_THUMBPRINT = ''; SKYCRAFT_UNATTENDED = ''
+            }
+            $adds = if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() }
+            [pscustomobject]@{ ExitCode = $run.ExitCode; Output = $run.Output; Refused = $run.Refused; Adds = $adds }
+        }
+
+        $script:Direct = Invoke-MemberRun -Mode 'never'
+        $script:Retried = Invoke-MemberRun -Mode 'once'
+        $script:Existing = Invoke-MemberRun -Mode 'exists'
+    }
+
+    AfterAll {
+        if ($script:MemberStubDir) { Remove-Item -LiteralPath $script:MemberStubDir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'adds the three members by the ids the creates returned, though a filter lookup finds nothing yet' {
+        $script:Direct.Refused | Should -BeFalse
+        @($script:Direct.Adds) | Should -Be @('g-SkyCraft-Admins|u-malfurion.stormrage', 'g-SkyCraft-Developers|u-khadgar.archmage', 'g-SkyCraft-Testers|u-chromie.timewalker')
+        $script:Direct.ExitCode | Should -Be 0 -Because $script:Direct.Output
+    }
+
+    It 'retries a membership the directory refuses while a new object replicates, and succeeds' {
+        $script:Retried.Output | Should -Match '\[WAIT\] attempt 1 refused'
+        @($script:Retried.Adds).Count | Should -Be 3
+        $script:Retried.ExitCode | Should -Be 0 -Because $script:Retried.Output
+    }
+
+    It 'reads "already exist" as a membership that is there, not a failure' {
+        $script:Existing.Output | Should -Match 'Already a member'
+        $script:Existing.ExitCode | Should -Be 0 -Because $script:Existing.Output
     }
 }

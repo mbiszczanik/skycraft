@@ -1,0 +1,200 @@
+name: Lab cycle (live)
+
+# The lab tests without anyone at the screen (#527): deploy each named lab with its scripts, run its
+# Test-Lab.ps1, tear it down, and report passed / failed / not executed. Started by hand only.
+#
+# Signs in with OIDC as the identity tools/New-LabCycleIdentity.ps1 creates: no credential exists.
+# The job runs in the GitHub environment 'lab-cycle', whose secrets AZURE_CLIENT_ID, AZURE_TENANT_ID
+# and AZURE_SUBSCRIPTION_ID that script prints. They are ids, not credentials, but only a secret is
+# masked from the first log line: a step prints its env before any ::add-mask:: runs (#527, the
+# first live runs published them that way). The federated credential trusts only that environment.
+#
+# The subscription is shared with the course and agent sessions, so the run takes the SkyCraftHold
+# tag first (tools/Set-LabTenantHold.ps1) and stops as not executed while someone else holds it.
+#
+# The repository is public and so are these logs: the ids are secrets, the tenant's domains are
+# masked before any lab script runs, and no transcript is uploaded.
+
+on:
+  workflow_dispatch:
+    inputs:
+      labs:
+        description: 'Phase ids from tools/lab-cycle-manifest.psd1, comma-separated (1.1 and 1.2r need the Graph permissions)'
+        required: true
+        default: '1.1,1.2,1.2r,1.3'
+      teardown:
+        description: 'Tear the labs down after the run'
+        type: boolean
+        default: true
+      ops_email:
+        description: 'Address for the alert labs (5.1); leave empty for Module 1'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+concurrency:
+  group: lab-cycle
+  cancel-in-progress: false
+
+jobs:
+  cycle:
+    name: Live lab cycle
+    runs-on: ubuntu-latest
+    environment: lab-cycle
+    timeout-minutes: 300
+    # Inputs and variables reach the scripts as environment variables, never pasted into script
+    # text, so a value cannot inject PowerShell into a step.
+    env:
+      SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      TENANT: ${{ secrets.AZURE_TENANT_ID }}
+      CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
+      HOLDER: lab-cycle-${{ github.run_id }}
+      LABS: ${{ inputs.labs }}
+      TEARDOWN: ${{ inputs.teardown }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Check the environment's secrets
+        shell: pwsh
+        run: |
+          foreach ($value in $env:SUB, $env:TENANT, $env:CLIENT) {
+              if ([string]::IsNullOrWhiteSpace($value)) {
+                  Write-Host '::error::The lab-cycle environment lacks the secret AZURE_SUBSCRIPTION_ID, AZURE_TENANT_ID or AZURE_CLIENT_ID (tools/New-LabCycleIdentity.ps1 prints them).'
+                  $Host.SetShouldExit(1)
+                  exit 1
+              }
+          }
+
+      - uses: actions/checkout@v7
+
+      - name: Sign in to Azure with OIDC
+        # Pinned to a commit: this step holds an OIDC token for an identity with Owner on the subscription.
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          enable-AzPSSession: true
+
+      - name: Install Bicep CLI and the Graph modules
+        shell: pwsh
+        run: |
+          curl -fsSLo bicep https://github.com/Azure/bicep/releases/latest/download/bicep-linux-x64
+          chmod +x ./bicep
+          sudo mv ./bicep /usr/local/bin/bicep
+          bicep --version
+          foreach ($name in 'Microsoft.Graph.Authentication', 'Microsoft.Graph.Users', 'Microsoft.Graph.Groups', 'Microsoft.Graph.Identity.DirectoryManagement', 'Microsoft.Graph.Identity.SignIns') {
+              ./tools/Install-GalleryModule.ps1 -Name $name
+          }
+
+      - name: Mask the tenant's domains
+        shell: pwsh
+        run: |
+          $token = (Get-AzAccessToken -ResourceTypeName MSGraph -AsSecureString -ErrorAction Stop).Token
+          Connect-MgGraph -AccessToken $token -NoWelcome -ErrorAction Stop
+          $domains = @(Invoke-MgGraphRequest -Method GET -Uri '/v1.0/domains' -OutputType PSObject).value
+          foreach ($domain in $domains) { Write-Host "::add-mask::$($domain.id)" }
+          Disconnect-MgGraph | Out-Null
+          Write-Host "Masked $($domains.Count) domain(s)."
+
+      - name: Take the hold on the shared subscription
+        id: hold
+        shell: pwsh
+        run: |
+          ./tools/Set-LabTenantHold.ps1 -SubscriptionId $env:SUB -Holder $env:HOLDER -Action Acquire -Hours 5
+          $code = $LASTEXITCODE
+          "code=$code" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          if ($code -notin 0, 3) {
+              $Host.SetShouldExit(1)
+              exit 1
+          }
+          # A held subscription (3) is the verdict's to report; without this the child's exit code fails the step.
+          $Host.SetShouldExit(0)
+          exit 0
+
+      - name: Run the lab cycle
+        id: cycle
+        if: steps.hold.outputs.code == '0'
+        shell: pwsh
+        env:
+          SKYCRAFT_GRAPH_FROM_AZ: '1'
+          SKYCRAFT_UNATTENDED: '1'
+        run: |
+          $labs = @($env:LABS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+          $cycle = @{ SubscriptionId = $env:SUB; Labs = $labs; Yes = $true }
+          if ($env:TEARDOWN -ne 'true') { $cycle['SkipCleanup'] = $true }
+          # Read from the event file, not env: a step prints its env before ::add-mask:: runs.
+          $opsEmail = (Get-Content -Raw -LiteralPath $env:GITHUB_EVENT_PATH | ConvertFrom-Json).inputs.ops_email
+          if ($opsEmail) {
+              Write-Host "::add-mask::$opsEmail"
+              $cycle['OpsEmail'] = $opsEmail
+          }
+          ./tools/Invoke-LabCycle.ps1 @cycle
+          "code=$LASTEXITCODE" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          # The verdict step decides the outcome; this step only records the exit code.
+          $Host.SetShouldExit(0)
+          exit 0
+
+      - name: Verdict
+        id: verdict
+        if: always()
+        shell: pwsh
+        env:
+          CYCLE_CODE: ${{ steps.cycle.outputs.code }}
+          HOLD_CODE: ${{ steps.hold.outputs.code }}
+        run: |
+          $labs = @($env:LABS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+          $verdictArgs = @{ ResultsPath = 'tools/lab-cycle-logs/lab-cycle-results.jsonl'; ExpectedLab = $labs; RunId = $env:RUN_ID }
+          # No code from a started cycle means it crashed: -1 counts as a failure.
+          $verdictArgs['CycleExitCode'] = if ($env:CYCLE_CODE -match '^-?\d+$') { [int]$env:CYCLE_CODE } else { -1 }
+          if ($env:HOLD_CODE -ne '0') { $verdictArgs['AuthFailed'] = $true }
+          if ($env:TEARDOWN -eq 'true') { $verdictArgs['RequireTeardown'] = $true }
+          $line = ./tools/Get-LabCycleVerdict.ps1 @verdictArgs
+          $code = $LASTEXITCODE
+          $line | Set-Content -LiteralPath verdict.json
+          $verdict = $line | ConvertFrom-Json
+          Write-Host "Verdict: $($verdict.verdict). $($verdict.reason)"
+          $summary = @("## Lab cycle: $($verdict.verdict)", '', "Labs: $($labs -join ', ')", "Reason: $($verdict.reason)")
+          if ($env:HOLD_CODE -eq '3') { $summary += 'The shared subscription was held by someone else (SkyCraftHold tag); nothing ran.' }
+          # Masking does not reach the job summary, so it holds fixed fields only, never report or
+          # transcript text (the report can name the subscription and the tenant's domain).
+          $resultsPath = 'tools/lab-cycle-logs/lab-cycle-results.jsonl'
+          if (Test-Path -LiteralPath $resultsPath) {
+              $summary += @('', '| Phase | Status | Exit code | Failed step | Minutes |', '| --- | --- | --- | --- | --- |')
+              foreach ($record in Get-Content -LiteralPath $resultsPath | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.Id }) {
+                  $minutes = if ($record.DurationMs) { [math]::Round($record.DurationMs / 60000, 1) } else { '' }
+                  $summary += "| $($record.Id -replace '[^A-Za-z0-9._-]') | $($record.Status -replace '[^A-Za-z(),]') | $($record.ExitCode -replace '[^0-9-]') | $($record.FailedStep -replace '[^A-Za-z()]') | $minutes |"
+              }
+          }
+          $summary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          "verdict=$($verdict.verdict)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          if ($code -ne 0) {
+              $Host.SetShouldExit(1)
+              exit 1
+          }
+
+      - name: Open or update the tracking issue
+        if: failure() && steps.verdict.outputs.verdict == 'failed'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $verdict = Get-Content -Raw verdict.json | ConvertFrom-Json
+          $verdict.issueBody | Set-Content -LiteralPath issue-body.md
+          $open = gh issue list --state open --search "in:title `"$($verdict.issueTitle)`"" --json number,title | ConvertFrom-Json |
+              Where-Object { $_.title -eq $verdict.issueTitle } | Select-Object -First 1
+          if ($open) { gh issue comment $open.number --body-file issue-body.md }
+          else { gh issue create --title $verdict.issueTitle --body-file issue-body.md }
+
+      - name: Release the hold
+        if: always() && steps.hold.outputs.code == '0'
+        shell: pwsh
+        run: |
+          ./tools/Set-LabTenantHold.ps1 -SubscriptionId $env:SUB -Holder $env:HOLDER -Action Release
+          if ($LASTEXITCODE -ne 0) {
+              $Host.SetShouldExit(1)
+              exit 1
+          }

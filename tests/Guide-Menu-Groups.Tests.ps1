@@ -66,6 +66,11 @@ BeforeAll {
         'Budgets'                    = @('Monitoring', 'Cost Management')
         'Cost analysis'              = @('Cost Management')
         'Assignments'                = @('Authoring')
+        'Configuration'              = @('Settings')
+        'Snapshots'                  = @('Operations')
+        'Disks'                      = @('Settings')
+        'Size'                       = @('Availability + scale')
+        # Not 'Networking': on a VM it is a group itself, on App Service and storage a blade.
     }
 
     # The steps of a guide's text that click a listed blade without naming one of its groups, as
@@ -94,6 +99,8 @@ Describe 'Menu groups in lab guides - the rule catches what it should (#346)' {
         @{ case = 'an arrow path'; text = '3. Navigate to **dev-skycraft-swc-vnet** → **Subnets** → **DatabaseSubnet**' }
         @{ case = 'a bulleted step'; text = '- Open the VM → **Extensions + applications**.' }
         @{ case = 'a group named only in another step'; text = "1. Under **Settings**, click **Backend pools**.`n2. Click **Backend pools** → **+ Add**." }
+        @{ case = 'Configuration with no group'; text = '1. Navigate to `prodskycraftswcsa` → **Configuration**.' }
+        @{ case = 'Snapshots under the wrong group'; text = '2. Under **Settings**, select **Snapshots**' }
     ) {
         @(Get-MenuGroupFinding -Text $text | Where-Object { -not $_.Named }).Count | Should -BeGreaterThan 0
     }
@@ -102,6 +109,7 @@ Describe 'Menu groups in lab guides - the rule catches what it should (#346)' {
         @{ case = 'a click that names the group'; text = '1. In the left menu, under **Settings** (expand it if it is collapsed), click **Peerings**.' }
         @{ case = 'a group path with an arrow'; text = '3. Navigate to **dev-skycraft-swc-vnet** → **Settings** (expand it if it is collapsed) → **Subnets**' }
         @{ case = 'a blade of another group name that the list accepts'; text = '3. In the left menu, under **Cost Management** (expand it if it is collapsed), click **Budgets**' }
+        @{ case = 'Snapshots under Operations'; text = '2. Under **Operations** (expand it if it is collapsed), select **Snapshots**' }
         @{ case = 'a blade that is not in the list'; text = '1. Click **Overview**.' }
         @{ case = 'a line that is not a list step'; text = 'The **Peerings** blade shows the state of each link.' }
         @{ case = 'a blade that is only named in bold without a click'; text = '1. The **Locks** blade lists the locks.' }

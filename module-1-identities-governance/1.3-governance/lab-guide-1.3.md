@@ -490,7 +490,7 @@ Prevent resource creation in unintended regions:
 - **Assignment name**: `Restrict-Azure-Regions`
 - **Description**: `Resources can only be created in Sweden Central and North Europe`
 
-**Note**: The search returns three definitions: Azure Cosmos DB allowed locations, Allowed locations, and Allowed locations for resource groups. Take the one named exactly Allowed locations. As in Step 1.3.5, replace the definition's name that the wizard fills into **Assignment name**.
+**Note**: The search returns several definitions with similar names, such as Azure Cosmos DB allowed locations and Allowed locations for resource groups. Take the one named exactly Allowed locations. As in Step 1.3.5, replace the definition's name that the wizard fills into **Assignment name**.
 
 4. Click the **Parameters** tab and set:
 

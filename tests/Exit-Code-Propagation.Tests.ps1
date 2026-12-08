@@ -684,6 +684,7 @@ Describe 'SkyCraft PowerShell - Exit-Lab tells the entry point of a pwsh -File p
             'Remove-LabResourceDiagnosticSetting'
             'Reset-LabCheckCount'
             'Skip-LabCheck'
+            'Test-LabBlobRestoreConflict'
             'Test-LabGlobalName'
             'Write-Host'
             'Write-LabDeploymentOutput'

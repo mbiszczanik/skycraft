@@ -204,3 +204,13 @@ the branch, deferral, approval or issue-closure rules above.
   but as the maintainer's approval on top of it.)
 - **Rely on the PR template checkbox.** That is what #132 had. A template
   is advice; it is skipped by `--body-file`, by the API, and by habit.
+
+## Changelog
+
+Revisions after acceptance, newest last (recorded on #552 from the git history).
+
+- 2026-09-27 (#175): lab-local test suites exempted from the gate.
+- 2026-10-14 (#339): a deferred live verification needs the maintainer's label to merge.
+- 2026-10-21 (#405): a deferred lab fix names why the live check cannot run in the test environment.
+- 2026-10-22 (#417): a lab fix is done when it ran live on its branch, and a verified PR closes its issue.
+- 2026-11-02 (#488): complete lab acceptance records required.
