@@ -5503,7 +5503,9 @@ class StartBladeTests(RunnerTestCase):
         for first in ({"kind": "search", "labels": ["Microsoft Entra ID"], "line": 2, "scope": "global"},
                       {"kind": "search", "labels": ["Microsoft Entra ID"], "line": 2},
                       {"kind": "navigation", "labels": ["dev-skycraft-swc-lb", "Backend pools"], "line": 2,
-                       "resources": [0]}):
+                       "resources": [0]},
+                      {"kind": "navigation", "labels": ["Private DNS zones", "skycraft.internal"], "line": 2,
+                       "fromAnywhere": True}):      # #689
             for recorded in (None, GROUPS):
                 with self.subTest(first=first, recorded=recorded):
                     self.recording["steps"]["9.9.2"] = {} if recorded is None else {"startBlade": recorded}

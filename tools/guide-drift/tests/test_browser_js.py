@@ -525,6 +525,18 @@ class SearchResultTests(BrowserTestCase):
         self.dropdown(named=False)                  # the text 'Virtual networkResource type: ...' is no exact name
         self.assertNotEqual(self.find(), "service")
 
+    def test_a_result_outside_services_counts_only_when_services_are_not_required(self) -> None:
+        # #689: a menu label ('Containers') looked up from anywhere never opens a same-named resource.
+        self.show('<div role=listbox id=drop><h2>Resources</h2>'
+                  '<a role=option id=resource href="#">Containers</a></div>')
+        drop = self.page.locator("#drop")
+        for services_only, expected in ((False, "resource"), (True, None)):
+            with self.subTest(services_only=services_only):
+                found = run.find_in_roles(self.page, "Containers", run.RESULT_ROLES, root=drop,
+                                          choose=run.search_result("Containers", drop.element_handle(),
+                                                                   services_only=services_only))
+                self.assertEqual(found and found.get_attribute("id"), expected)
+
 
 class TagGridTests(BrowserTestCase):
     """fill_tag on the Portal's Tags grid (1.3.1, run 20261017-123546): the tags a group has as rows
