@@ -1683,10 +1683,11 @@ def starts_anywhere(item: dict) -> bool:
     """Whether a step whose first item is `item` may start on any blade (#207): a search in the
     Portal's global search (a 'search' item without scope 'blade'), or a chain that opens with a
     resource name, which is looked up there when it is not on screen (#199). A resource that
-    opens a picker's chain (#250) is looked for in the picker only, so that step does not."""
+    opens a picker's chain (#250) is looked for in the picker only, so that step does not. A
+    'Navigate to **X**' chain (parse.py's "fromAnywhere", #689) opens X by the search too."""
     if item["kind"] == "search":
         return item.get("scope") != "blade"
-    return 0 in item.get("resources", ()) and not item.get("field")
+    return (0 in item.get("resources", ()) or item.get("fromAnywhere", False)) and not item.get("field")
 
 
 def find_decorated(page: Page, label: str, field: bool = False) -> Locator | None:
@@ -1925,7 +1926,8 @@ def search_dropdown(page: Page, frame: Frame, box: Locator) -> Locator | None:
         return None
 
 
-def search_result(label: str, root: object, category: bool = False, resource: bool = False) -> Choose:
+def search_result(label: str, root: object, category: bool = False, resource: bool = False,
+                  services_only: bool = False) -> Choose:
     """find_in_roles' choice among exact results in the search dropdown `root` (an element
     handle). The Portal lists a service under 'Services' and again under 'Marketplace' (an offer
     to buy) and in 'Documentation' links; the section is the result's group name, or the nearest
@@ -1941,7 +1943,9 @@ def search_result(label: str, root: object, category: bool = False, resource: bo
     (decide.Decoration.search): only a result under Services counts, whatever else has no section
     or another, and never plain text.
     `resource` (open_resource): text under Resources also counts when its result reads the
-    name and then the resource's type ('dev-skycraft-swc-vnetVirtual network', #650)."""
+    name and then the resource's type ('dev-skycraft-swc-vnetVirtual network', #650).
+    `services_only` (#689): only a result under Services counts, so a menu label never opens a
+    same-named resource or document."""
     reads: dict[int, tuple[str, str]] = {}      # id(element) -> (section, whole)
     seen: list[Locator] = []                    # keeps the ids valid
     sectioned = False
@@ -1982,7 +1986,7 @@ def search_result(label: str, root: object, category: bool = False, resource: bo
             return services[0]
         if len(others) > 1:
             raise Ambiguous(f"{len(others)} visible results match, none of them under Services")
-        return others[0] if others else None
+        return others[0] if others and not services_only else None
     choose.survey = survey      # type: ignore[attr-defined]
     return choose
 
@@ -1999,7 +2003,7 @@ def tree_of(dropdown: Locator | None, frame: Frame) -> str:
 
 
 def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None = None,
-                  resource: bool = False) -> Locator | None:
+                  resource: bool = False, services_only: bool = False) -> Locator | None:
     """Type `label` into the Portal's global search and return its result in the dropdown
     (search_dropdown, search_results): the result named exactly `label` (search_result: an
     option, link, button or menu item, then plain text), or, when there is none, the Services
@@ -2014,7 +2018,7 @@ def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None
     list was identified); then None is returned (the person picks from the list still open on
     screen) or the last Ambiguous raised. Raises LookupError when the search box is not on
     screen, PageClosed when the window is gone. `resource`: a resource's result may read its
-    name and then its type (search_result, #650)."""
+    name and then its type (search_result, #650). `services_only`: only a Services result counts (#689)."""
     found = in_time(page, lambda: search_box(page))
     if found is None:
         if page.is_closed():
@@ -2026,7 +2030,7 @@ def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None
     except PlaywrightError:         # then only a popup right under the box counts
         pass
     try:
-        return search_results(page, frame, box, label, diagnose, resource)
+        return search_results(page, frame, box, label, diagnose, resource, services_only)
     finally:
         try:
             frame.evaluate(UNMARK_POPUPS_JS)
@@ -2035,7 +2039,8 @@ def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None
 
 
 def search_results(page: Page, frame: Frame, box: Locator, label: str,
-                   diagnose: Callable[[str], None] | None, resource: bool = False) -> Locator | None:
+                   diagnose: Callable[[str], None] | None, resource: bool = False,
+                   services_only: bool = False) -> Locator | None:
     """search_portal once the popups on the page are recorded: type, then look for the result.
     The result is the one named exactly `label` (search_result); when there is none, the one a
     search decoration makes of it (decide.Decoration.search, #342: 'Resource groups Resource
@@ -2065,7 +2070,7 @@ def search_results(page: Page, frame: Frame, box: Locator, label: str,
                     root = dropdown.element_handle(timeout=1000)
                     try:
                         result = find_in_roles(page, label, RESULT_ROLES, root=dropdown,
-                                               choose=search_result(label, root, resource=resource))
+                                               choose=search_result(label, root, resource=resource, services_only=services_only))
                         for decoration in (d for d in DECORATIONS if d.search):
                             if result is None:
                                 named = decoration.of(label)
@@ -3750,8 +3755,10 @@ class Runner:
 
     def act_on_label(self, step: dict, item: dict, label: str, value: str | None = None,
                      form_start: bool = False, open_field: bool = False, state: bool | None = None,
-                     state_only: bool = False, looked_again: bool = False) -> dict:
+                     state_only: bool = False, looked_again: bool = False, from_anywhere: bool = False) -> dict:
         """Find the element the guide calls `label`, act on it, return the result record.
+        `from_anywhere`: the label opens a 'Navigate to **X**' chain (parse.py's "fromAnywhere",
+        #689); when it is not on screen it is looked up in the Portal's search before anyone is asked.
         `form_start`: the label is the first field of a form, which must be open (find_form)
         unless the recording holds a decision for the label (replay finds the field).
 
@@ -3789,6 +3796,7 @@ class Runner:
         kind, line = item["kind"], item["line"]
         self.failure_on_screen = False
         record = self.new_record(step, kind, label)
+        searched = kind == "search"     # a result of the Portal's search: highlighted, never selected
         if kind == "search" and item.get("scope") == "blade":
             return self.search_in_blade(label, record)
         try:
@@ -3812,6 +3820,9 @@ class Runner:
                         element = in_time(self.page, look)
                         if element is None:
                             element = self.wait_for_blade(step, item, label, look, renew)
+                    if element is None and from_anywhere:
+                        element = self.search_from_anywhere(step, label)
+                        searched = element is not None
                     if element is None:
                         element = self.wait_for_late_view(step, item, label, renew())
         except Ambiguous as error:
@@ -3906,7 +3917,7 @@ class Runner:
                               observed=f"the guide sets '{acted_on}' to {'checked' if state else 'unchecked'}, "
                                        "but it is no switch, check box or radio")
                 return record
-            elif kind != "field" and not toggle and option_selected(element):
+            elif kind != "field" and not toggle and not searched and option_selected(element):
                 note = "already set"      # an option of a choice group that is already selected (#209)
             elif stays_disabled(self.page, element):     # never click() into a 30 s Playwright wait
                 if self.nothing_to_save(step, acted_on):
@@ -3944,10 +3955,10 @@ class Runner:
                 # went away (run 20261017-123546, 1.3.6: a search result's is_disabled() and the
                 # list's Refresh's scroll_into_view_if_needed() timed out): look for it once more.
                 print(f"'{acted_on}' went away before it was acted on: looking for it once more.")
-                if kind == "search":
+                if searched:
                     close_search(self.page)
                 return self.act_on_label(step, item, label, value, form_start, open_field, state, state_only,
-                                         looked_again=True)
+                                         looked_again=True, from_anywhere=from_anywhere)
             record.update(outcome="unknown", observed=error_text(error))
             return record
         # Replay must never inherit a choice the runner could not act on.
@@ -3968,6 +3979,26 @@ class Runner:
         else:
             record.update(outcome="match", observed=note or decision.name)
         return record
+
+    def search_from_anywhere(self, step: dict, label: str) -> Locator | None:
+        """The result named `label` in the Portal's global search (search_portal), or None with the
+        search closed again (close_search) when there is none or no search box (#689). A plural
+        label with no result is searched once more in the singular, as the Portal names most
+        services ('Load balancers' is the service 'Load balancer', 2.3.20)."""
+        print(f"'{label}' is not on screen: looking it up in the Portal's search.")
+        for name in (label, label[:-1]) if label.endswith("s") else (label,):
+            try:
+                element = search_portal(self.page, name, services_only=True,
+                                        diagnose=lambda tree: self.save_search_tree(step, tree))
+            except Ambiguous:
+                close_search(self.page)
+                raise
+            except LookupError:
+                return None
+            if element is not None:
+                return element
+            close_search(self.page)
+        return None
 
     def open_resource(self, step: dict, item: dict, name: str, at_start: bool = False) -> dict:
         """Open the resource `name` that a navigation chain names in a code span (#199): fill the
@@ -4258,7 +4289,8 @@ class Runner:
                         records.append(self.open_resource(step, item, label, at_start=(index == 0 and not picker))
                                        if index in resources
                                        else self.act_on_label(step, item, label, state=states.get(index),
-                                                              state_only=index in state_only))
+                                                              state_only=index in state_only,
+                                                              from_anywhere=index == 0 and item.get("fromAnywhere", False)))
                     if records[-1]["outcome"] == "unknown" or records[-1].get("severity") == "blocking":
                         break
                     if label == REFRESH:

@@ -3143,6 +3143,53 @@ class FindOnScreenTests(RunnerTestCase):
         record, _ = self.act(Screen(), self.SEARCH, self.ENTRA)
         self.assertIn("search box is not on screen", record["observed"])     # search_portal's own reason
 
+    def test_a_chain_from_anywhere_searches_for_its_first_label_when_it_is_not_on_screen(self) -> None:
+        # 2.3.19 (#689): 'Navigate to **Private DNS zones** -> ...' run from the Entra ID overview.
+        item = {"kind": "navigation", "labels": ["Private DNS zones", "skycraft.internal"], "fromAnywhere": True,
+                "line": 1073}
+        step = {"id": "9.9.1", "title": "One", "items": [item], "images": []}
+        singular = FakeElement()
+        # (search results in turn, outcome, the names searched for, searches closed); 2.3.20's
+        # 'Load balancers' is the service 'Load balancer'.
+        for label, results, outcome, names, closed in (
+                ("Private DNS zones", [FakeElement()], "match", ["Private DNS zones"], 0),
+                ("Load balancers", [None, singular], "match", ["Load balancers", "Load balancer"], 1),
+                ("Load balancers", [None, None], "unknown", ["Load balancers", "Load balancer"], 2),
+                ("Overview", [None], "unknown", ["Overview"], 1)):
+            with self.subTest(label=label, outcome=outcome):
+                r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers("u not there"))
+                with mock.patch.object(run, "all_frames", lambda page: [Screen()]), \
+                        mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                        mock.patch.object(run, "candidates_on_screen", return_value=[]), \
+                        mock.patch.object(run, "search_portal", side_effect=results) as search, \
+                        mock.patch.object(run, "close_search") as close:
+                    record = self.quietly(lambda: r.act_on_label(step, item, label, from_anywhere=True))
+                self.assertEqual((record["outcome"], [c.args[1] for c in search.call_args_list], close.call_count),
+                                 (outcome, names, closed))
+                if outcome == "match":
+                    self.assertEqual(results[-1].clicked, 1)
+
+    def test_a_search_result_the_dropdown_highlights_is_clicked_not_taken_as_set(self) -> None:
+        # The block review of #640: a highlighted result reads aria-selected, and 'already set' would leave the dropdown open.
+        item = {"kind": "navigation", "labels": ["Private DNS zones", "skycraft.internal"], "fromAnywhere": True,
+                "line": 1073}
+        step = {"id": "9.9.1", "title": "One", "items": [item], "images": []}
+        found = FakeElement()
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        with mock.patch.object(run, "all_frames", lambda page: [Screen()]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "candidates_on_screen", return_value=[]), \
+                mock.patch.object(run, "search_portal", return_value=found), \
+                mock.patch.object(run, "option_selected", return_value=True):
+            record = self.quietly(lambda: r.act_on_label(step, item, "Private DNS zones", from_anywhere=True))
+        self.assertEqual((record["outcome"], found.clicked), ("match", 1))
+
+    def test_a_label_not_opening_a_chain_from_anywhere_is_never_searched_for(self) -> None:
+        item = {"kind": "navigation", "labels": ["Settings", "Locks"], "line": 9}
+        with mock.patch.object(run, "search_portal") as search:
+            record, _ = self.act(Screen(), item, "Settings", answers=("u not there",))
+        self.assertEqual((record["outcome"], search.call_count), ("unknown", 0))
+
     UPN = {"kind": "field", "label": "User principal name", "value": "x", "line": 4}
     UPN_VALUE = "malfurion.stormrage@contoso.onmicrosoft.com"
 
@@ -4878,7 +4925,7 @@ class ResourceTests(RunnerTestCase):
 
         def acting(how: str, **fields):
             def act(step, item, label, **where):
-                done.append((how, label, *(v for k, v in where.items() if k not in ("state", "state_only"))))  # #296
+                done.append((how, label, *(v for k, v in where.items() if k not in ("state", "state_only", "from_anywhere"))))  # #296
                 record = r.new_record(step, item["kind"], label)
                 record.update(outcome="match", **fields)
                 return record
@@ -4903,6 +4950,24 @@ class ResourceTests(RunnerTestCase):
         screenshot = [x for x in r.records if x["kind"] == "screenshot"][-1]
         self.assertEqual((screenshot["outcome"], screenshot["category"]), ("match", None))   # the images are not stale
 
+    def test_run_step_lets_only_the_first_label_of_an_item_from_anywhere_search(self) -> None:
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        seen: list[tuple] = []
+
+        def act(step, item, label, **where):
+            seen.append((label, where.get("from_anywhere")))
+            record = r.new_record(step, item["kind"], label)
+            record.update(outcome="match")
+            return record
+        items = [{"kind": "action", "labels": ["Virtual networks"], "fromAnywhere": True, "line": 3},
+                 {"kind": "navigation", "labels": ["Private DNS zones", "skycraft.internal"], "fromAnywhere": True,
+                  "line": 4},
+                 {"kind": "action", "labels": ["Overview"], "line": 5}]
+        with mock.patch.object(r, "act_on_label", side_effect=act):
+            self.assertTrue(self.quietly(lambda: r.run_step(dict(self.STEP, items=items))))
+        self.assertEqual(seen, [("Virtual networks", True), ("Private DNS zones", True),
+                                ("skycraft.internal", False), ("Overview", False)])
+
     def test_run_step_opens_the_picker_of_a_field_before_its_chain(self) -> None:
         # 'Destination: **Send to Log Analytics workspace** -> `law`' (#250): the field's
         # picker first, then the chain; a resource at the chain's start is inside the picker, so
@@ -4912,7 +4977,7 @@ class ResourceTests(RunnerTestCase):
 
         def acting(how: str, outcome: str = "match"):
             def act(step, item, label, **where):
-                done.append((how, label, *(v for k, v in where.items() if k not in ("state", "state_only"))))  # #296
+                done.append((how, label, *(v for k, v in where.items() if k not in ("state", "state_only", "from_anywhere"))))  # #296
                 record = r.new_record(step, item["kind"], label)
                 record.update(outcome=outcome)
                 return record
@@ -5471,7 +5536,9 @@ class StartBladeTests(RunnerTestCase):
         for first in ({"kind": "search", "labels": ["Microsoft Entra ID"], "line": 2, "scope": "global"},
                       {"kind": "search", "labels": ["Microsoft Entra ID"], "line": 2},
                       {"kind": "navigation", "labels": ["dev-skycraft-swc-lb", "Backend pools"], "line": 2,
-                       "resources": [0]}):
+                       "resources": [0]},
+                      {"kind": "navigation", "labels": ["Private DNS zones", "skycraft.internal"], "line": 2,
+                       "fromAnywhere": True}):      # #689
             for recorded in (None, GROUPS):
                 with self.subTest(first=first, recorded=recorded):
                     self.recording["steps"]["9.9.2"] = {} if recorded is None else {"startBlade": recorded}
@@ -6016,7 +6083,7 @@ class FormOpenTests(RunnerTestCase):
         r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
         calls: list[tuple[str, bool]] = []
 
-        def act(step, item, label, value=None, form_start=False, state=None, state_only=False):
+        def act(step, item, label, value=None, form_start=False, state=None, state_only=False, from_anywhere=False):
             calls.append((label, form_start))
             record = r.new_record(step, item["kind"], label)
             record.update(outcome="match")
@@ -6450,7 +6517,7 @@ class StatedStateTests(RunnerTestCase):
         calls = []
 
         def act_on_label(runner, step, item, label, value=None, form_start=False, open_field=False, state=None,
-                         state_only=False):
+                         state_only=False, from_anywhere=False):
             calls.append((label, state) + (("only",) if state_only else ()))
             record = runner.new_record(step, item["kind"], label)
             record.update(outcome="match", observed=None)
