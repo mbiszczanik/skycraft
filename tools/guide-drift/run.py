@@ -462,6 +462,8 @@ READ_ONLY_JS = ("e => e.readOnly === true || e.hasAttribute('readonly') "
 # Sections of the global search's dropdown: the service itself, an offer to buy, articles.
 SEARCH_PREFERRED = re.compile(r"^Services\b", re.IGNORECASE)
 SEARCH_EXCLUDED = re.compile(r"^(?:Marketplace|Documentation)\b", re.IGNORECASE)
+# The section where the search lists resources, each as its name and its type (#650).
+SEARCH_RESOURCES = re.compile(r"^Resources\b", re.IGNORECASE)
 SEARCH_SECTION = re.compile(r"^(?:Services|Marketplace|Documentation)\b", re.IGNORECASE)
 # For one search result inside the dropdown `root`: [its group's name, the nearest heading before
 # it, the text of the whole result it is or sits in], each with whitespace normalised. A group or
@@ -1357,7 +1359,7 @@ def search_dropdown(page: Page, frame: Frame, box: Locator) -> Locator | None:
         return None
 
 
-def search_result(label: str, root: object) -> Choose:
+def search_result(label: str, root: object, resource: bool = False) -> Choose:
     """find_in_roles' choice among exact results in the search dropdown `root` (an element
     handle). The Portal lists a service under 'Services' and again under 'Marketplace' (an offer
     to buy) and in 'Documentation' links; the section is the result's group name, or the nearest
@@ -1369,7 +1371,8 @@ def search_result(label: str, root: object) -> Choose:
     not when it is the highlighted part of a longer result ('Microsoft Entra ID Protection'). A
     result that changes while it is read raises Ambiguous, so the caller looks again. "Another
     result" means any match of any role pass or of the text (survey), not only of the pass at
-    hand."""
+    hand. `resource` (open_resource): text under Resources also counts when its result reads the
+    name and then the resource's type ('dev-skycraft-swc-vnetVirtual network', #650)."""
     reads: dict[int, tuple[str, str]] = {}      # id(element) -> (section, whole)
     seen: list[Locator] = []                    # keeps the ids valid
     sectioned = False
@@ -1394,7 +1397,11 @@ def search_result(label: str, root: object) -> Choose:
         services: list[Locator] = []
         others: list[Locator] = []
         for element, section, whole in read:
-            if (SEARCH_EXCLUDED.match(section) or (by_text and whole != label)
+            # The type follows the name with no space in the text ('...-vnetVirtual network'); a
+            # longer name ('...-vnet-pip') continues in lower case, a digit or punctuation.
+            named = whole == label or (resource and SEARCH_RESOURCES.match(section) is not None
+                                       and re.match(re.escape(label) + r"(?:\s|[A-Z])", whole) is not None)
+            if (SEARCH_EXCLUDED.match(section) or (by_text and not named)
                     or (sectioned and not section)):
                 continue
             (services if SEARCH_PREFERRED.match(section) else others).append(element)
@@ -1420,7 +1427,8 @@ def tree_of(dropdown: Locator | None, frame: Frame) -> str:
         return f"# {what}: no snapshot ({error_text(error)})"
 
 
-def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None = None) -> Locator | None:
+def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None = None,
+                  resource: bool = False) -> Locator | None:
     """Type `label` into the Portal's global search and return the result named exactly `label`
     in its dropdown (search_dropdown, search_result): an option, link, button or menu item, then
     plain text. Nothing outside the dropdown counts, so a same-named link already on the page (a
@@ -1441,7 +1449,7 @@ def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None
     except PlaywrightError:         # then only a popup right under the box counts
         pass
     try:
-        return search_results(page, frame, box, label, diagnose)
+        return search_results(page, frame, box, label, diagnose, resource)
     finally:
         try:
             frame.evaluate(UNMARK_POPUPS_JS)
@@ -1450,7 +1458,7 @@ def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None
 
 
 def search_results(page: Page, frame: Frame, box: Locator, label: str,
-                   diagnose: Callable[[str], None] | None) -> Locator | None:
+                   diagnose: Callable[[str], None] | None, resource: bool = False) -> Locator | None:
     """search_portal once the popups on the page are recorded: type, then look for the result."""
     try:
         box.fill(label, timeout=FIND_TIMEOUT_MS)
@@ -1469,7 +1477,7 @@ def search_results(page: Page, frame: Frame, box: Locator, label: str,
                 root = dropdown.element_handle(timeout=1000)
                 try:
                     result = find_in_roles(page, label, RESULT_ROLES, root=dropdown,
-                                           choose=search_result(label, root))
+                                           choose=search_result(label, root, resource))
                 finally:
                     root.dispose()
             except Ambiguous as error:
@@ -2844,7 +2852,7 @@ class Runner:
             if searched:
                 print(f"'{name}' is not on screen: looking it up in the Portal's search.")
                 try:
-                    element = search_portal(self.page, wanted,
+                    element = search_portal(self.page, wanted, resource=True,
                                             diagnose=lambda tree: self.save_search_tree(step, tree))
                 except Ambiguous:
                     close_search(self.page)
