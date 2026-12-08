@@ -5044,7 +5044,7 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(f"The recording cannot be used: {error}.")
         return NOT_STARTED
-    problems = late_label_problems(recording)
+    problems = late_label_problems(recording, steps)
     if problems:
         print(f"The recording cannot be used: {problems[0]}.")
         return NOT_STARTED

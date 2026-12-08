@@ -29,7 +29,7 @@ tests (tools/guide-drift/tests/test_redact.py) run on the CI runner, which has n
   skip_reason          why the recording skips a step ('"skip": "<reason>"', #200), or None
   late_minutes         how long the recording lets a view that lists a label only later be refreshed
                        for ('"lateLabels": {"<label>": <minutes>}', #342), or None
-  late_label_problems  every 'lateLabels' entry that is not whole minutes from 1 to 60 (run.py
+  late_label_problems  every 'lateLabels' entry that is not whole minutes from 1 to 60, or no label of its step (run.py
                        refuses to start on one, as for a skip without a reason)
   subscription_steps   the steps a run performs whose labels hold '[yoursubscription]' (run.py
                        refuses to start on one without the subscription's name, #342)
@@ -68,7 +68,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
-from decide import Candidate
+from decide import Candidate, decided_labels
 from parse import BRACKET_TOKEN, value_is_literal
 
 # '${NAME}', or '${NAME|upn}' for the guest user principal name form of an address (the
@@ -243,16 +243,14 @@ class Redactor:
         self._pairs.append((re.compile(re.escape(self.tenant_id), re.IGNORECASE), self.TENANT, self.tenant_id))
         # The display name and the prefix are bounded by anything but a letter, digit, '_' or '-':
         # 'contoso Ltd' is redacted, 'contoso-admins' and 'contosoville' are not. The display name
-        # goes first, as it often contains the prefix ('Contoso Ltd' in contoso.onmicrosoft.com).
-        name = tenant_name.strip()
-        if len(name) >= self.PREFIX_MIN:
-            self._pairs.append((re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.IGNORECASE),
-                                self.NAME, name))
-        # The subscription's name under the same rule, before the prefix it may contain.
-        subscription = subscription_name.strip()
-        if len(subscription) >= self.PREFIX_MIN:
-            self._pairs.append((re.compile(rf"(?<![\w-]){re.escape(subscription)}(?![\w-])", re.IGNORECASE),
-                                self.SUBSCRIPTION, subscription))
+        # and the subscription's name go before the prefix they often contain ('Contoso Ltd' in
+        # contoso.onmicrosoft.com), the longer of the two first, so one that holds the other
+        # ('Contoso Ltd Production' and 'Contoso Ltd') is redacted whole (block review of #640).
+        names = [(tenant_name.strip(), self.NAME), (subscription_name.strip(), self.SUBSCRIPTION)]
+        for text, token in sorted(names, key=lambda pair: -len(pair[0])):
+            if len(text) >= self.PREFIX_MIN:
+                self._pairs.append((re.compile(rf"(?<![\w-]){re.escape(text)}(?![\w-])", re.IGNORECASE),
+                                    token, text))
         # Last, so the full domain is already a token.
         prefix = self.domain.split(".", 1)[0]
         if len(prefix) >= self.PREFIX_MIN:
@@ -495,13 +493,15 @@ def is_late_minutes(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= LATE_MINUTES_MAX
 
 
-def late_label_problems(recording: dict) -> list[str]:
+def late_label_problems(recording: dict, steps: dict | None = None) -> list[str]:
     """Why a step entry's 'lateLabels' cannot be used, one text per fault: it is not an object of
     label to minutes, or a label's minutes are not a whole number from 1 to 60 (0, text such as
     "30", a fraction and a boolean are not). run.py refuses to start on any, as on a 'skip'
     without a reason (skip_reason), so a typo cannot read as 'wait for nothing' or 'wait for
-    ever'; tests/Guide-Drift-Recording.Tests.ps1 also requires each label to be one of its
-    step's labels. Empty when every entry is well-formed."""
+    ever'. With the parsed `steps`, a label that is none of its step's labels (decided_labels) is
+    one too, as in tests/Guide-Drift-Recording.Tests.ps1: the run would never wait for it (block
+    review of #640). Empty when every entry is well-formed."""
+    parsed = {step["id"]: step for step in (steps or {}).get("steps", ())}
     problems: list[str] = []
     for step_id, entry in recording.get("steps", {}).items():
         if "lateLabels" not in entry:
@@ -511,10 +511,14 @@ def late_label_problems(recording: dict) -> list[str]:
             problems.append(f"step {step_id}: 'lateLabels' must be an object of label to minutes, "
                             f"not {json.dumps(late)}")
             continue
+        known = ({label for item in parsed[step_id]["items"] for label in decided_labels(item)}
+                 if step_id in parsed else None)
         for label, minutes in late.items():
             if not is_late_minutes(minutes):
                 problems.append(f"step {step_id}: 'lateLabels' '{label}' must be whole minutes from 1 to "
                                 f"{LATE_MINUTES_MAX}, not {json.dumps(minutes)}")
+            if known is not None and label not in known:
+                problems.append(f"step {step_id}: 'lateLabels' '{label}' is not a label of the step")
     return problems
 
 

@@ -113,6 +113,18 @@ class RedactorTests(unittest.TestCase):
         self.assertIsNotNone(redactor.matcher("[yoursubscription]").search("EXAMPLE SUBSCRIPTION"))
         self.assertEqual(redactor.redact(redacted), redacted)
 
+    def test_a_subscription_name_that_holds_the_tenant_name_is_redacted_whole(self) -> None:
+        # The block review of #640: with the tenant's name first, 'Production' was left behind.
+        for tenant, subscription, text, expected in (
+                ("Contoso Ltd", "Contoso Ltd Production", "Contoso Ltd Production | Overview",
+                 "[yoursubscription] | Overview"),
+                ("Contoso Ltd Production", "Contoso Ltd", "Contoso Ltd Production and Contoso Ltd",
+                 "[tenantname] and [yoursubscription]")):
+            with self.subTest(tenant=tenant):
+                redactor = Redactor(DOMAIN, TENANT, tenant_name=tenant, subscription_name=subscription)
+                self.assertEqual(redactor.redact(text), expected)
+                self.assertEqual(redactor.restore(expected), text)
+
     def test_a_short_subscription_name_is_left_alone(self) -> None:
         for name in ("", "  ", "Dev"):
             with self.subTest(name=name):
@@ -606,6 +618,15 @@ class LateLabelTests(unittest.TestCase):
             with self.subTest(late=late):
                 self.assertEqual(len(late_label_problems(self.recording(late))), 1)
         self.assertEqual(late_label_problems(self.recording({})), [])
+
+    def test_a_late_label_that_is_no_label_of_its_step_is_refused_with_the_steps(self) -> None:
+        # The block review of #640: a typo in the key read as 'wait for nothing'.
+        steps = {"steps": [{"id": "9.9.1", "items": [
+            {"kind": "navigation", "labels": ["Compliance", "Require-Environment-Tag-RG"], "line": 3}]}]}
+        self.assertEqual(late_label_problems(self.recording({"Require-Environment-Tag-RG": 30}), steps), [])
+        self.assertEqual(late_label_problems(self.recording({"Require-Enviroment-Tag-RG": 30}), steps),
+                         ["step 9.9.1: 'lateLabels' 'Require-Enviroment-Tag-RG' is not a label of the step"])
+        self.assertEqual(late_label_problems(self.recording({"Require-Enviroment-Tag-RG": 30})), [])   # no steps
 
 
 class ViewBladeTests(unittest.TestCase):
