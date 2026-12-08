@@ -7028,6 +7028,15 @@ class ListOptionTests(RunnerTestCase):
         self.assertEqual((options["(Europe) Sweden Central"].clicked,
                           options["Recommended: (Europe) Sweden Central"].clicked), (1, 0))
 
+    def test_a_group_heading_without_a_colon_before_a_region_counts_too(self) -> None:
+        # list-1.3.7-333 (run 20261208-124832): tree items 'Recommended (Europe) Sweden Central'.
+        names = ["Recommended (US) East US", "Recommended (Europe) Sweden Central", "Other (Europe) North Europe"]
+        screen, page, box, options = self.opened("treeitem", names)
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIsNone(self.pick(page, box, "Sweden Central"))
+        self.assertEqual([options[n].clicked for n in names], [0, 1, 0])
+        self.assertIsNone(run.GROUP_PREFIX.match("North Sweden Central"))     # no region after it
+
     def test_a_field_showing_the_region_on_its_first_line_shows_the_value(self) -> None:
         # Run 20261017-123546, 1.3.6: after the click the Region field read '(Europe) Sweden
         # Central' and more text on the next line.

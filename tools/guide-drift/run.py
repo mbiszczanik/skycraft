@@ -745,8 +745,10 @@ PICK_ROLES = ("option", "treeitem")
 # The Portal's location lists put the geography before a region's name: '(Europe) Sweden Central'.
 REGION_PREFIX = re.compile(r"^\([^()]+\)\s+")
 # A list that groups its options names each after its group's heading: Create a resource group's
-# Region list puts 'Recommended: (Europe) Sweden Central' under 'Recommended' (run 20261017-123546).
-GROUP_PREFIX = re.compile(r"^[^:()]+:\s+")
+# Region list puts 'Recommended: (Europe) Sweden Central' under 'Recommended' (run 20261017-123546);
+# the action group form's tree drops the colon when a region follows: 'Recommended (Europe) Sweden
+# Central' (run 20261208-124832, 1.3.7).
+GROUP_PREFIX = re.compile(r"^(?:[^:()]+:\s+|[A-Z][A-Za-z]*\s+(?=\())")
 # A list that scrolls (virtualised: only the entries in view exist) is scrolled a page at a time,
 # this many pages at most, while the option is missing. LIST_SCROLL_JS scrolls the nearest
 # scrollable ancestor of the element (or, failing that, its first scrollable descendant) by its
