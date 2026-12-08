@@ -612,20 +612,21 @@ BLADE_ROOT_JS = r"""e => {
   const view = e.ownerDocument.defaultView;
   return view && view !== view.top ? e.ownerDocument.body : null;
 }"""
-# The validation errors that blade shows: the text of every visible role=alert and every visible
-# text line saying 'is required', 'not valid' or 'Validation failed' (a bare 'Required' marks a
-# field, not an error); null when the blade is gone or
-# hidden (it closed, or the Portal moved on). Given the blade itself, it reads the same blade.
+# The validation errors that blade shows: the text of every visible role=alert that reads as an
+# error ('Validation passed' is an alert too) and every visible text line saying 'is required',
+# 'not valid' or 'Validation failed' (a bare 'Required' marks a field, not an error); null when the
+# blade is gone or hidden (it closed, or the Portal moved on). Given the blade itself, it reads the same blade.
 BLADE_ERRORS_JS = r"""e => {
   const root = (""" + BLADE_ROOT_JS + r""")(e);
   if (!root || !root.isConnected || !root.getClientRects().length) return null;
   const shown = n => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+  const pattern = /\b(?:is|are) required\b|not valid|validation failed/i;
+  const alarming = /\b(?:is|are) required\b|not valid|failed|error|must\b|cannot\b/i;
   const texts = [];
   for (const a of root.querySelectorAll('[role=alert]')) {
     const t = (a.innerText || '').trim();
-    if (t && shown(a)) texts.push(t);
+    if (t && shown(a) && alarming.test(t) && !/\b(?:passed|succeeded)\b/i.test(t)) texts.push(t);
   }
-  const pattern = /\b(?:is|are) required\b|not valid|validation failed/i;
   const walker = e.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const t = n.textContent.trim(), p = n.parentElement;

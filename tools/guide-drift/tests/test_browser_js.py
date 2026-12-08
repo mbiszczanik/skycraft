@@ -473,6 +473,12 @@ class SubmitErrorTests(BrowserTestCase):
         self.form("void 0", hint="<span>At least one Alert threshold percentage is required.</span>")
         self.assertEqual(self.after_click(), "At least one Alert threshold percentage is required.")
 
+    def test_an_alert_that_reports_success_is_no_error(self) -> None:
+        # Review + create shows 'Validation passed' in an alert; the Copilot review of #680 asked for this.
+        self.form("const d = document.createElement('div'); d.setAttribute('role', 'alert');"
+                  " d.textContent = 'Validation passed'; this.parentElement.append(d)")
+        self.assertIsNone(self.after_click())
+
     def test_a_bare_required_mark_is_no_error(self) -> None:
         self.form("void 0", hint="<span>Required</span>")
         self.assertIsNone(self.after_click())
