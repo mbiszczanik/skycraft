@@ -462,6 +462,29 @@ class TagGridTests(BrowserTestCase):
                                   "[...r.querySelectorAll('input')].map(i => i.value))")
         self.assertEqual(rows, [["Environment", "Test"], ["", ""]])
 
+    def test_each_value_goes_into_its_row_when_typing_turns_the_row_before_into_cells(self) -> None:
+        # Create action group's Tags tab keeps a row editable until another row takes the focus,
+        # then shows it as plain cells (run 20261208-124832, 1.3.7: Project and Owner lost values).
+        empty = ('<div role=row><div role=gridcell><input role=combobox aria-label=Name class=name></div>'
+                 '<div role=gridcell>:</div><div role=gridcell><input role=combobox aria-label=Value></div></div>')
+        self.show(f'<div role=grid id=grid>{empty}</div>'
+                  "<script>const grid = document.getElementById('grid');"
+                  "grid.addEventListener('focusin', e => { const mine = e.target.closest('[role=row]');"
+                  " grid.querySelectorAll('[role=row]').forEach(r => { const n = r.querySelector('.name');"
+                  "  if (r === mine || !n || !n.value) return;"
+                  "  r.innerHTML = [n.value, ':', r.querySelectorAll('input')[1].value]"
+                  "   .map(t => '<div role=gridcell>' + t + '</div>').join(''); }); });"
+                  "grid.addEventListener('input', e => { const row = e.target.closest('[role=row]');"
+                  f" if (e.target.classList.contains('name') && !row.nextElementSibling) row.insertAdjacentHTML('afterend', '{empty}'); }});"
+                  "</script>")
+        for name, value in [("Environment", "Production"), ("Project", "SkyCraft"), ("CostCenter", "MSDN")]:
+            self.assertIsNone(run.fill_tag(self.page, name, value))
+        rows = self.page.evaluate("[...document.querySelectorAll('[role=row]')].map(r => "
+                                  "[...r.querySelectorAll('[role=gridcell]')].map(c => "
+                                  "c.querySelector('input') ? c.querySelector('input').value : c.textContent))")
+        self.assertEqual(rows, [["Environment", ":", "Production"], ["Project", ":", "SkyCraft"],
+                                ["CostCenter", ":", "MSDN"], ["", ":", ""]])
+
     def test_a_new_tag_goes_into_the_empty_row(self) -> None:
         self.grid([("Environment", "Development")])
         self.assertIsNone(run.fill_tag(self.page, "Project", "SkyCraft"))

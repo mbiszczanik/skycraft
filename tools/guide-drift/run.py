@@ -2691,14 +2691,13 @@ def fill_tag(page: Page, name: str, value: str) -> str | None:
     the Portal edits a listed value. Lab 1.2's Bicep path creates the resource groups with Lab
     1.3's tags, so a replay finds them, and a second row of the same name would only keep 'Apply'
     greyed out. Otherwise the last row's combo boxes (or inputs labelled so) are filled."""
+    def boxes(frame: Frame, label: str):
+        found = frame.get_by_role("combobox", name=label, exact=True)
+        return found if found.count() else frame.get_by_label(label, exact=True)
+
     for frame in all_frames(page):
         try:
-            names = frame.get_by_role("combobox", name="Name", exact=True)
-            if names.count() == 0:
-                names = frame.get_by_label("Name", exact=True)
-            values = frame.get_by_role("combobox", name="Value", exact=True)
-            if values.count() == 0:
-                values = frame.get_by_label("Value", exact=True)
+            names, values = boxes(frame, "Name"), boxes(frame, "Value")
             grid = names.count() > 0 and values.count() > 0
             listed = listed_tags(frame) if grid else {}
         except PlaywrightError:     # the frame went away: look in the others
@@ -2715,6 +2714,11 @@ def fill_tag(page: Page, name: str, value: str) -> str | None:
             row = min(names.count(), values.count()) - 1
             names.nth(row).fill(name, timeout=FIND_TIMEOUT_MS)
             page.wait_for_timeout(SETTLE_MS // 2)
+            # Typing also turns the row edited before into plain cells (Create action group, run
+            # 20261208-124832, 1.3.7), so the row is found again by the name it now holds.
+            names, values = boxes(frame, "Name"), boxes(frame, "Value")
+            row = next((i for i in reversed(range(min(names.count(), values.count())))
+                        if names.nth(i).input_value(timeout=FIND_TIMEOUT_MS) == name), row)
             values.nth(row).fill(value, timeout=FIND_TIMEOUT_MS)
             page.wait_for_timeout(SETTLE_MS // 2)
             return None
