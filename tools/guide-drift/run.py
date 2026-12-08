@@ -1960,8 +1960,10 @@ def fill_field(page: Page, element: Locator, value: str) -> str | None:
 
 def fill_tag(page: Page, name: str, value: str) -> None:
     """The Portal's Tags grid ends with an empty row whose inputs are named 'Name' and 'Value';
-    typing into it adds the next empty row. Fill the last of each. The exact roles are confirmed
-    in the first supervised run (Task 12); until then a miss is reported as unknown, not guessed."""
+    typing a name into it adds the next empty row at once. Fill the last row's name, then the
+    value of that same row, by the index read before typing (#659). The exact roles are
+    confirmed in the first supervised run (Task 12); until then a miss is reported as unknown,
+    not guessed."""
     for frame in all_frames(page):
         try:
             names = frame.get_by_role("combobox", name="Name", exact=True)
@@ -1974,9 +1976,10 @@ def fill_tag(page: Page, name: str, value: str) -> None:
         except PlaywrightError:     # the frame went away: look in the others
             continue
         if grid:
-            names.last.fill(name, timeout=FIND_TIMEOUT_MS)
+            row = names.count() - 1
+            names.nth(row).fill(name, timeout=FIND_TIMEOUT_MS)
             page.wait_for_timeout(SETTLE_MS // 2)
-            values.last.fill(value, timeout=FIND_TIMEOUT_MS)
+            values.nth(row).fill(value, timeout=FIND_TIMEOUT_MS)
             page.wait_for_timeout(SETTLE_MS // 2)
             return
     raise LookupError("Tags grid not found (no inputs named 'Name' and 'Value')")
