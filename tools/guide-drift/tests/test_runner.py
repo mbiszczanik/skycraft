@@ -503,7 +503,8 @@ class DecisionRecordingTests(RunnerTestCase):
         super().setUp()
         (self.tmp / "guide.md").write_text("# Lab\n\n2. Click **+ New group**\n", encoding="utf-8")
 
-    def act(self, answers, element, label="+ New group", exact=None, extra=()):
+    def act(self, answers, element, label="+ New group", exact=None, extra=(), step=None):
+        step = step or self.STEP
         r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers(*answers))
         candidates = [run.Candidate("button", "New group"), run.Candidate("link", "Groups"),
                       run.Candidate("button", "Delete group"), run.Candidate("link", "Contoso Ltd"),
@@ -513,7 +514,7 @@ class DecisionRecordingTests(RunnerTestCase):
                 mock.patch.object(run, "candidates_on_screen", return_value=candidates), \
                 mock.patch.object(run.time, "monotonic", lambda: next(clock)), \
                 mock.patch.object(run, "find_by_name", return_value=element) as self.find_by_name:
-            record = self.quietly(lambda: r.act_on_label(self.STEP, self.STEP["items"][0], label))
+            record = self.quietly(lambda: r.act_on_label(step, step["items"][-1], label))
         saved = json.loads((self.tmp / "rec.json").read_text(encoding="utf-8"))
         return record, saved["steps"].get("9.9.1", {}).get("labels", {})
 
@@ -589,6 +590,17 @@ class DecisionRecordingTests(RunnerTestCase):
         self.assertEqual((record["outcome"], record["severity"], record["observed"]), ("drift", "misleading", "New group"))
         self.assertEqual(record["proposedEdit"]["new"], "2. Click **New group**")
         self.assertEqual(labels["+ New group"]["name"], "New group")
+
+    def test_a_label_the_step_names_again_is_recorded_under_its_occurrence(self) -> None:
+        # #634: the second item's answer must not overwrite the first item's decision.
+        first = {"decision": "ignore"}
+        self.recording["steps"]["9.9.1"] = {"labels": {"+ New group": first}}
+        twice = dict(self.STEP, items=[{"kind": "action", "labels": ["+ New group"], "line": 3},
+                                       {"kind": "action", "labels": ["+ New group"], "line": 5}])
+        record, labels = self.act(["1"], FakeElement(), step=twice)
+        self.assertEqual(record["outcome"], "drift")      # asked, not replayed from the first item
+        self.assertEqual(labels["+ New group"], first)
+        self.assertEqual(labels["+ New group #2"]["name"], "New group")
 
     def test_a_chosen_element_whose_click_failed_is_not_recorded(self) -> None:
         record, labels = self.act(["1"], FakeElement(fail=run.PlaywrightError("timed out")))
@@ -1090,6 +1102,22 @@ class RunLogRedactionTests(RunnerTestCase):
             with self.subTest(name=name):
                 self.assertIsNone(r.proposed_edit(3, "+ New group", name))
 
+    def test_the_blade_outline_ends_with_what_each_child_frame_gave(self) -> None:
+        r = self.runner()
+        frame = BladeStillLoadingTests.Frame
+        main = frame('- heading "Policy | Assignments"\n')
+        unread = frame(None, {"x": 265, "y": 0, "width": 1269, "height": 891})
+        parked = frame("", {"x": -2000, "y": 0, "width": 800, "height": 891})
+        main.url, unread.url, parked.url = ("https://portal.azure.com/", "https://reactblade.portal.azure.net/x?t=1",
+                                            "https://portal.azure.com/frame")
+        r.page.viewport_size = {"width": 1440, "height": 900}
+        with mock.patch.object(run, "all_frames", lambda _page: [main, unread, parked]):
+            self.quietly(lambda: r.save_blade_outline({"id": "9.9.1"}, {"line": 7}, "Missing", [("heading", "X")]))
+        self.assertEqual((r.run_dir / "blade-9.9.1-7.aria.txt").read_text(encoding="utf-8"),
+                         'heading "X"\n'
+                         "# child frame 1: reactblade.portal.azure.net, in the window, snapshot unreadable\n"
+                         "# child frame 2: portal.azure.com, outside the window, snapshot empty\n")
+
     def test_the_aria_files_mask_ids_and_secret_values_and_keep_every_line(self) -> None:
         r = self.runner()
         # As aria_snapshot() writes a text field: its value after the colon, an auto-generated
@@ -1276,6 +1304,20 @@ class ResumeViewTests(RunnerTestCase):
                       "leaves out):\n  https://portal.azure.com/#view/Group/groupId/<id>\n", out)
         self.assertEqual(r.ask.prompts[-1], "> ")
         self.assertEqual(r.ran, ["9.9.4", "9.9.5"])
+
+    # Batch 6 (#614): runs 3 to 5 of step 1.3.9 met the Entra ID overview, the view of step 1.3.8
+    # naming the subscription by id; the blade 1.3.9 starts on names none.
+    def test_a_view_the_run_cannot_open_gives_way_to_the_blade_the_step_starts_on(self) -> None:
+        blade = "Microsoft_Azure_Policy/PolicyMenuBlade.MenuView/~/Assignments"
+        self.recording["steps"]["9.9.2"] = {"viewUrl": "https://portal.azure.com/#view/Group/groupId/<id>"}
+        self.recording["steps"]["9.9.4"] = {"startBlade": blade}
+        r, out, code = self.resume(["y", ""])
+        self.assertEqual(code, 0)
+        self.assertEqual(r.page.visited[0], f"https://portal.azure.com/#@{TENANT_ID}/view/{blade}")
+        self.assertIn(f"Opened the blade step 9.9.4 starts on, as the view step 9.9.2 ended on cannot be "
+                      f"opened (it names an object by id, which the recording leaves out):\n"
+                      f"  https://portal.azure.com/#view/{blade}\nCheck the Portal shows it, then press Enter.", out)
+        self.assertEqual(r.ask.prompts[-1], "> ")
 
     def test_a_step_without_a_view_is_named_and_waited_for(self) -> None:
         r, out, code = self.resume(["y", ""])          # 9.9.2 has no entry in the recording
@@ -2032,6 +2074,17 @@ class BladeStillLoadingTests(unittest.TestCase):
                                    ("button", "Close content 'Add members'")])
         self.assertEqual(run.blade_still_loading(outline), run.BLADE_EMPTY)
 
+    # Run 20261123-185036 (#614): the blade menu's search box came before the blade's frame, still
+    # a bare iframe, and passed for the blade's content.
+    def test_a_bare_iframe_after_a_blade_menu_is_still_loading(self) -> None:
+        blade = [("heading", "Policy | Assignments"), ("button", "Close content 'Policy | Assignments'"),
+                 ("searchbox", "Search box"), ("link", "Assignments")]
+        self.assertEqual(run.blade_still_loading(self.TOP_BAR + blade + [("iframe", ""), ("text", "")]),
+                         run.BLADE_EMPTY)
+        self.assertIsNone(run.blade_still_loading(       # the frame was read: its rows follow it
+            self.TOP_BAR + blade + [("iframe", ""), ("button", "Assign policy"), ("table", "")]))
+        self.assertIsNone(run.blade_still_loading(self.TOP_BAR + blade))      # a menu blade, no frame
+
     def test_without_a_titled_blade_frame_nothing_is_loading(self) -> None:
         self.assertIsNone(run.blade_still_loading([]))
         self.assertIsNone(run.blade_still_loading(self.TOP_BAR))
@@ -2324,8 +2377,12 @@ class Screen:
             return name is None or (n == name if isinstance(name, str) else bool(name.search(n)))
         return ScreenLocator([node for r, n, node in self.everything() if r == role and hit(n)])
 
-    def get_by_role(self, role, name=None, exact=None) -> ScreenLocator:
-        return self._find(role, name)
+    def get_by_role(self, role, name=None, exact=None, expanded=None) -> ScreenLocator:
+        found = self._find(role, name)
+        if expanded is None:
+            return found
+        want = "true" if expanded else "false"
+        return ScreenLocator([node for node in found.nodes if node.attrs.get("aria-expanded") == want])
 
     def get_by_text(self, text, exact=None) -> ScreenLocator:
         return self._find("text", text)
@@ -3271,6 +3328,190 @@ class FindOnScreenTests(RunnerTestCase):
         self.assertEqual(sorted(path.name for path in (self.tmp / "logs" / "test").glob("blade-*")),
                          ["blade-9.9.1-3.aria.txt", "blade-9.9.1-4.aria.txt"])
 
+    # Run 20261207-173041 (#633): the definition picker's rows each hold a radio 'Select'.
+    def picker(self, *names: str) -> tuple[Screen, dict[str, ScreenNode]]:
+        radios = {name: ScreenNode() for name in names}
+        screen = Screen(*[("row", f"Select {name} 1.1.0 General BuiltIn",
+                           ScreenNode(children=Screen(("radio", "Select", radios[name]),
+                                                      ("gridcell", name, ScreenNode(interactive=False)))))
+                          for name in names])
+        return screen, radios
+
+    PICK = {"kind": "action", "labels": ["Allowed locations"], "line": 489}
+
+    def test_the_chosen_control_is_taken_from_the_row_whose_cell_is_the_label(self) -> None:
+        screen, radios = self.picker("Allowed locations for resource groups", "Allowed locations", "Azure Cosmos DB allowed locations")
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.PICK, "Allowed locations", answers=["c 1"],
+                                 candidates=[run.Candidate("radio", "Select", count=3, in_entry=True)])
+        self.assertEqual(record["outcome"], "drift")
+        self.assertEqual([radios[n].clicked for n in radios], [0, 1, 0])
+
+    def test_rows_that_do_not_single_out_one_control_stay_ambiguous(self) -> None:
+        screen, radios = self.picker("Allowed locations", "Allowed locations", "Other")
+        with mock.patch("builtins.print"):
+            record, _ = self.act(screen, self.PICK, "Allowed locations", answers=["c 1"],
+                                 candidates=[run.Candidate("radio", "Select", count=3, in_entry=True)])
+        self.assertEqual(record["outcome"], "unknown")
+        self.assertTrue(record["observed"].startswith("ambiguous: 3 visible elements match"))
+        self.assertEqual(sum(node.clicked for node in radios.values()), 0)
+
+    # Run 20261207-180328: the region list renders only some options until its Filter box is used.
+    def region_list(self, filters: int = 1, open_list: bool = True) -> tuple[Screen, ScreenNode, list[ScreenNode]]:
+        screen = Screen(("option", "East US", ScreenNode()),
+                        ("combobox", "Location", ScreenNode(attrs={"aria-expanded": "true" if open_list else "false"})))
+        sweden = ScreenNode()
+        boxes = []
+        for _ in range(filters):
+            box = ScreenNode(on_fill=lambda: screen.add(("option", "Sweden Central", sweden))
+                             if not any(n == "Sweden Central" for _, n, _ in screen.entries) else None)
+            screen.add(("searchbox", "Filter", box))
+            boxes.append(box)
+        return screen, sweden, boxes
+
+    TICK = {"kind": "action", "labels": ["Sweden Central"], "line": 497}
+
+    def test_an_option_the_list_has_not_rendered_is_found_through_its_filter_box(self) -> None:
+        screen, sweden, (box,) = self.region_list()
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.TICK, "Sweden Central")
+        self.assertEqual((record["outcome"], sweden.clicked, box.filled, r.ask.prompts),
+                         ("match", 1, ["Sweden Central"], []))
+
+    def test_no_filter_box_is_guessed_between_two(self) -> None:
+        screen, sweden, boxes = self.region_list(filters=2)
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.TICK, "Sweden Central", answers=["u not on screen"])
+        self.assertEqual((record["outcome"], sweden.clicked, [b.filled for b in boxes]), ("unknown", 0, [[], []]))
+
+    def test_a_filter_box_without_an_open_list_is_left_alone(self) -> None:
+        screen, sweden, (box,) = self.region_list(open_list=False)     # a grid's filter, no drop-down open
+        with mock.patch("builtins.print"):
+            record, _ = self.act(screen, self.TICK, "Sweden Central", answers=["u not on screen"])
+        self.assertEqual((record["outcome"], box.filled, sweden.clicked), ("unknown", [], 0))
+
+    def test_a_filter_box_that_renders_late_is_still_used(self) -> None:
+        screen = Screen(("combobox", "Location", ScreenNode(attrs={"aria-expanded": "true"})))
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        box = ScreenNode()
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), mock.patch("builtins.print"):
+            r.filter_open_list("Sweden Central")             # the list has no filter box yet
+            screen.add(("searchbox", "Filter", box))
+            r.filter_open_list("Sweden Central")
+            r.filter_open_list("Sweden Central")             # typed once: not again
+        self.assertEqual(box.filled, ["Sweden Central"])
+
+    def test_no_reload_once_the_step_has_set_a_value(self) -> None:
+        screen, _, page = self.frame_out_of_reach(reload_brings_it=True)
+        r = run.Runner(page, STEPS, self.recording, self.args(), ask=Answers("g"))
+        r.step_changed = True                                # an earlier item of the step filled a field
+        with mock.patch("builtins.print"):
+            self.act(screen, self.BASICS, "Basics", runner=r)
+        self.assertEqual((page.reloads, len(r.ask.prompts)), (0, 1))
+
+    # Run 20261123-172651 (#614): the blade's frame held the Portal's error screen, not its list.
+    ASSIGNMENTS = ('- heading "Policy | Assignments" [level=2]\n'
+                   "- button \"Close content 'Policy | Assignments'\"\n"
+                   '- searchbox "Search box"\n'
+                   '- link "Assignments"\n')
+    ERROR_SCREEN = ('- button "Refresh"\n'
+                    '- button "Get support"\n'
+                    '- button "Perform self-diagnostics"\n'
+                    '- heading "Summary" [level=2]\n'
+                    '- button "Copy to clipboard the value for Copy error summary to clipboard"\n'
+                    '- text: The blade failed to load.\n')
+    ASSIGN = {"kind": "action", "labels": ["Assign policy"], "line": 483}
+
+    def error_screen(self, clears: bool) -> tuple[Screen, ScreenNode, ScreenNode]:
+        """The Assignments blade showing the Portal's error screen; its Refresh brings the list
+        and 'Assign policy' back when `clears`."""
+        screen = Screen(tree=self.TOP_BAR + self.ASSIGNMENTS + self.ERROR_SCREEN)
+        assign = ScreenNode()
+
+        def refreshed() -> None:
+            if clears:
+                screen.tree = self.TOP_BAR + self.ASSIGNMENTS + '- button "Assign policy"\n- table\n'
+                screen.add(("button", "Assign policy", assign))
+
+        refresh = ScreenNode(on_click=refreshed)
+        screen.add(("button", "Refresh", refresh))
+        return screen, refresh, assign
+
+    def test_the_portals_error_screen_is_refreshed_once_and_the_label_found_after_it(self) -> None:
+        screen, refresh, assign = self.error_screen(clears=True)
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.ASSIGN, "Assign policy")
+        self.assertEqual((record["outcome"], refresh.clicked, assign.clicked, r.ask.prompts),
+                         ("match", 1, 1, []))
+        self.assertEqual(list((self.tmp / "logs" / "test").glob("blade-*")), [])
+
+    def test_an_error_screen_a_refresh_does_not_clear_ends_the_item_without_asking(self) -> None:
+        screen, refresh, _ = self.error_screen(clears=False)
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.ASSIGN, "Assign policy")
+        self.assertEqual((record["outcome"], refresh.clicked, r.ask.prompts), ("unknown", 1, []))
+        self.assertEqual(record["observed"], "the Portal showed its error screen in the blade, still after "
+                                             "one Refresh: The blade failed to load.")
+        self.assertIn('button "Perform self-diagnostics"', self.blade_outline(483))
+        error = (self.tmp / "logs" / "test" / "blade-9.9.1-483.error.txt").read_text(encoding="utf-8")
+        self.assertIn("The blade failed to load.", error)
+
+    def test_an_error_screen_without_a_single_refresh_ends_the_item_without_a_click(self) -> None:
+        screen, refresh, _ = self.error_screen(clears=False)
+        other = ScreenNode()
+        screen.add(("button", "Refresh", other))             # two blades' Refresh: none is guessed
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.ASSIGN, "Assign policy")
+        self.assertEqual((record["outcome"], refresh.clicked, other.clicked, r.ask.prompts),
+                         ("unknown", 0, 0, []))
+        self.assertTrue(record["observed"].startswith(
+            "the Portal showed its error screen in the blade, with no single Refresh to retry"))
+
+    # Run 20261207-121258 (#614): the Portal showed the Assign policy form, while the frame list held
+    # no child frame in the window, so the blade read as an empty one with a bare iframe.
+    ASSIGN_FORM = ('- heading "Assign policy" [level=2]\n'
+                   "- button \"Close content 'Assign policy'\"\n"
+                   '- iframe\n')
+    BASICS = {"kind": "action", "labels": ["Basics"], "line": 484}
+
+    def frame_out_of_reach(self, reload_brings_it: bool) -> tuple[Screen, ScreenNode, FakePage]:
+        screen = Screen(tree=self.TOP_BAR + self.ASSIGN_FORM)
+        basics = ScreenNode()
+        page = FakePage()
+
+        def reloaded() -> None:
+            if reload_brings_it:
+                screen.tree = self.TOP_BAR + self.ASSIGN_FORM + '- tab "Basics"\n'
+                screen.add(("tab", "Basics", basics))
+
+        page.on_reload = reloaded
+        return screen, basics, page
+
+    def test_a_blade_whose_frame_is_out_of_reach_is_reloaded_once_and_the_label_found_after_it(self) -> None:
+        screen, basics, page = self.frame_out_of_reach(reload_brings_it=True)
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.BASICS, "Basics", page=page)
+        self.assertEqual((record["outcome"], page.reloads, basics.clicked, r.ask.prompts), ("match", 1, 1, []))
+        self.assertEqual(list((self.tmp / "logs" / "test").glob("blade-*")), [])
+
+    def test_a_reload_that_does_not_bring_the_frame_back_asks_the_person_as_before(self) -> None:
+        screen, _, page = self.frame_out_of_reach(reload_brings_it=False)
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.BASICS, "Basics", page=page, answers=["g"])
+        self.assertEqual((page.reloads, len(r.ask.prompts)), (1, 1))
+        self.assertIn("iframe", self.blade_outline(484))
+
+    def test_an_empty_blade_with_a_child_frame_in_the_window_is_not_reloaded(self) -> None:
+        screen, _, page = self.frame_out_of_reach(reload_brings_it=True)
+        r = run.Runner(page, STEPS, self.recording, self.args(), ask=Answers("g"))
+        step = {"id": "9.9.1", "title": "One", "items": [self.BASICS], "images": []}
+        with mock.patch.object(run, "all_frames", lambda page: [screen, Screen()]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "candidates_on_screen", return_value=[]), \
+                mock.patch("builtins.print"):
+            self.quietly(lambda: r.act_on_label(step, self.BASICS, "Basics", None))
+        self.assertEqual((page.reloads, len(r.ask.prompts)), (0, 1))     # viewport None: the frame counts
+
     def test_a_blade_that_never_gets_its_title_is_asked_about_after_the_longer_limit(self) -> None:
         screen = Screen(tree=self.TOP_BAR + "- button \"Close content 'undefined'\"\n")
         with mock.patch("builtins.print") as said:
@@ -3389,6 +3630,8 @@ class DeploymentStateTests(unittest.TestCase):
                     "--tenant-domain", "d", "--state", "s", "--auth-state", "a"]
         self.assertEqual(run.parse_args(required).deployment_timeout_minutes, 30)
         self.assertEqual(run.parse_args(required + ["--deployment-timeout-minutes", "90"]).deployment_timeout_minutes, 90)
+        self.assertIsNone(run.parse_args(required).console_dir)                                # #631
+        self.assertEqual(run.parse_args(required + ["--console-dir", "c"]).console_dir, Path("c"))
         for wrong in ("0", "-5", "ten"):
             with self.subTest(wrong=wrong), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 run.parse_args(required + ["--deployment-timeout-minutes", wrong])
@@ -5830,3 +6073,47 @@ class DisplayNameTests(RunnerTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConsoleDirectoryTests(unittest.TestCase):
+    """--console-dir (#631): answers come from lines appended to answers.txt, the console is copied."""
+
+    def test_each_answer_is_the_next_complete_line_appended_to_the_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "answers.txt"
+            path.write_text("", encoding="utf-8")
+            ask = run.file_answers(path, poll_s=0)
+            writes = iter(["", "fir", "first\r\nsec", "first\r\nsecond\n"])
+            sleeps = []
+
+            def sleep(_: float) -> None:    # the person appends while the run waits
+                sleeps.append(1)
+                path.write_bytes(next(writes).encode())     # bytes as appended, no newline translation
+            with mock.patch.object(run.time, "sleep", sleep), redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(ask("> "), "first")
+                self.assertEqual(ask("> "), "second")
+            self.assertEqual(len(sleeps), 4)                 # nothing was answered from a partial line
+            self.assertEqual(out.getvalue(), "> \nfirst\n> \nsecond\n")
+
+    def test_a_bare_cr_or_a_half_written_character_is_waited_for(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "answers.txt"
+            path.write_bytes(b"first\r")
+            ask = run.file_answers(path, poll_s=0)
+            writes = iter([b"first\r\n\xc5", b"first\r\n\xc5\xbc\n"])    # 'ż' split over two appends
+            sleeps = []
+
+            def sleep(_: float) -> None:
+                sleeps.append(1)
+                path.write_bytes(next(writes))
+            with mock.patch.object(run.time, "sleep", sleep), redirect_stdout(io.StringIO()):
+                self.assertEqual(ask("> "), "first")
+                self.assertEqual(ask("> "), "ż")
+            self.assertEqual(len(sleeps), 2)
+
+    def test_the_tee_copies_what_is_written_to_the_log(self) -> None:
+        console, log = io.StringIO(), io.StringIO()
+        tee = run.Tee(console, log)
+        print("Check the Portal shows it, then press Enter.", file=tee)
+        self.assertEqual(console.getvalue(), log.getvalue())
+        self.assertEqual(log.getvalue(), "Check the Portal shows it, then press Enter.\n")

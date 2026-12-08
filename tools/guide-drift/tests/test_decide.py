@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from decide import (DECORATIONS, READ_ONLY_THRESHOLD, Candidate, ConfidenceGate, Decision,  # noqa: E402
-                    HumanDecider, ReplayDecider, decide, decoration_of)
+                    HumanDecider, ReplayDecider, decide, decoration_of, label_key)
 
 STEP = {"id": "1.1.6", "title": "Create First Group"}
 ITEM = {"kind": "action", "line": 155, "labels": ["+ New group"]}
@@ -171,6 +171,47 @@ class Replay(unittest.TestCase):
 
     def test_empty_recording_asks(self):
         self.assertIsNone(ReplayDecider({})(STEP, ITEM, LABEL, CANDIDATES))
+
+
+class RepeatedLabel(unittest.TestCase):
+    """A label a step names in two items keeps one decision per occurrence (#634)."""
+    ROW = {"kind": "action", "line": 489, "labels": ["Allowed locations", "Select"]}
+    LIST = {"kind": "action", "line": 497, "labels": ["Allowed locations"]}
+    STEP = {"id": "1.3.9", "items": [ROW, {"kind": "check", "text": "x"}, LIST]}
+    RADIO = {"decision": "use", "role": "radio", "name": "Select", "severity": "misleading"}
+    COMBO = {"decision": "use", "role": "combobox", "name": "Location", "severity": "misleading"}
+    SCREEN = [Candidate("radio", "Select"), Candidate("combobox", "Location")]
+
+    def test_keys_count_earlier_items(self):
+        self.assertEqual(label_key(self.STEP, self.ROW, "Allowed locations"), "Allowed locations")
+        self.assertEqual(label_key(self.STEP, self.LIST, "Allowed locations"), "Allowed locations #2")
+        self.assertEqual(label_key(self.STEP, self.LIST, "Other"), "Other")
+        self.assertEqual(label_key({"id": "x"}, self.LIST, "Allowed locations"), "Allowed locations")
+
+    def test_resource_names_and_fields_count_as_run_py_asks(self):
+        chain = {"kind": "navigation", "field": "Scope", "labels": ["Scope", "rg-x"], "resources": [1]}
+        field = {"kind": "field", "label": "rg-x"}
+        step = {"id": "x", "items": [chain, field]}
+        self.assertEqual(label_key(step, field, "rg-x"), "rg-x")
+
+    def test_an_item_naming_the_label_twice_counts_once(self):
+        picker = {"kind": "navigation", "field": "Region", "labels": ["Region", "x"]}
+        twice = {"kind": "action", "labels": ["Save", "Save"]}
+        later = {"kind": "action", "labels": ["Region", "Save"]}
+        step = {"id": "x", "items": [picker, twice, later]}
+        self.assertEqual(label_key(step, later, "Region"), "Region #2")
+        self.assertEqual(label_key(step, later, "Save"), "Save #2")
+
+    def test_each_occurrence_replays_its_own_decision(self):
+        recording = {"steps": {"1.3.9": {"labels": {"Allowed locations": self.RADIO,
+                                                    "Allowed locations #2": self.COMBO}}}}
+        replay = ReplayDecider(recording)
+        self.assertEqual(replay(self.STEP, self.ROW, "Allowed locations", self.SCREEN).role, "radio")
+        self.assertEqual(replay(self.STEP, self.LIST, "Allowed locations", self.SCREEN).role, "combobox")
+
+    def test_second_occurrence_never_replays_the_first(self):
+        recording = {"steps": {"1.3.9": {"labels": {"Allowed locations": self.RADIO}}}}
+        self.assertIsNone(ReplayDecider(recording)(self.STEP, self.LIST, "Allowed locations", self.SCREEN))
 
 
 class Asking(unittest.TestCase):

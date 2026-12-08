@@ -179,6 +179,12 @@ if ($existingAccounts.Count -gt 0 -and $InfraEncryption.IsPresent) {
     $enableInfraEncryption = $false
 }
 
+# Blob soft delete days: the one value the guard compares and the template receives (#364).
+$blobSoftDeleteDays = 7
+if (($All -or $Environment -eq 'prod') -and (Test-LabBlobRestoreConflict -ResourceGroupName 'prod-skycraft-swc-rg' -StorageAccountName $ProdSaName -SoftDeleteDays $blobSoftDeleteDays -AccountExists ($ProdSaName -in $existingAccounts) -WhatIfMode:$WhatIf)) {
+    Exit-Lab -FailureCount 1
+}
+
 # 4. Set Deployment Parameters
 Write-Host ""
 Write-Host "--- Deployment Configuration ---" -ForegroundColor Yellow
@@ -191,7 +197,7 @@ $deploymentParams = @{
     parDeployAllEnvironments          = $All.IsPresent
     parEnvironment                    = $Environment
     parEnableBlobSoftDelete           = $true
-    parBlobSoftDeleteDays             = 7
+    parBlobSoftDeleteDays             = $blobSoftDeleteDays
     parEnableContainerSoftDelete      = $true
     parEnableFileSoftDelete           = $true
     parEnableInfrastructureEncryption = $enableInfraEncryption
@@ -204,7 +210,7 @@ Write-Host "  Template: $templateFile"
 Write-Host "  Location: $Location"
 Write-Host "  Environment(s): $(if ($All) { 'ALL (platform, dev, prod)' } else { $Environment })"
 Write-Host "  Infrastructure Encryption: $(if ($enableInfraEncryption) { 'Enabled' } else { 'Disabled' })"
-Write-Host "  Soft Delete: Enabled (7 days)"
+Write-Host "  Soft Delete: Enabled ($blobSoftDeleteDays days)"
 
 # 4. Deploy
 Write-Host ""
