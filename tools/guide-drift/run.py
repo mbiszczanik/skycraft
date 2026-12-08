@@ -604,6 +604,36 @@ BLADE_OF_JS = r"""e => {
   const name = texts.length ? texts.join(' ') : (r.getAttribute('aria-label') || '');
   return [name, r.getBoundingClientRect().left];
 }"""
+# The blade a submit button sits in (#680): its region, or the body of the child frame that is a
+# React blade; null in the main frame outside any region, where no one blade can be told.
+BLADE_ROOT_JS = r"""e => {
+  const r = e.closest('[role=region], section[aria-labelledby], section[aria-label]');
+  if (r) return r;
+  const view = e.ownerDocument.defaultView;
+  return view && view !== view.top ? e.ownerDocument.body : null;
+}"""
+# The validation errors that blade shows: the text of every visible role=alert that reads as an
+# error ('Validation passed' is an alert too) and every visible text line saying 'is required',
+# 'not valid' or 'Validation failed' (a bare 'Required' marks a field, not an error); null when the
+# blade is gone or hidden (it closed, or the Portal moved on). Given the blade itself, it reads the same blade.
+BLADE_ERRORS_JS = r"""e => {
+  const root = (""" + BLADE_ROOT_JS + r""")(e);
+  if (!root || !root.isConnected || !root.getClientRects().length) return null;
+  const shown = n => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+  const pattern = /\b(?:is|are) required\b|not valid|validation failed/i;
+  const alarming = /\b(?:is|are) required\b|not valid|failed|error|must\b|cannot\b/i;
+  const texts = [];
+  for (const a of root.querySelectorAll('[role=alert]')) {
+    const t = (a.innerText || '').trim();
+    if (t && shown(a) && alarming.test(t) && !/\b(?:passed|succeeded)\b/i.test(t)) texts.push(t);
+  }
+  const walker = e.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const t = n.textContent.trim(), p = n.parentElement;
+    if (t && t.length <= 300 && pattern.test(t) && p && shown(p) && !p.closest('[role=alert]')) texts.push(t);
+  }
+  return texts;
+}"""
 # Whether a click at the element's centre reaches it (receives_click): the element at that point is
 # the element or inside it; true when the centre is outside the window, which a scroll fixes, and for
 # an element without a width or height, which click_target clicks at its ancestor.
@@ -2194,6 +2224,49 @@ def stays_disabled(page: Page, element: Locator) -> bool:
 # Buttons that commit a form or a blade; one that stays disabled after every value of its step was
 # already in place has nothing to save (#209).
 COMMIT_BUTTON = re.compile(r"^(save|create|apply|update|submit|ok|done|confirm|add|select)\b", re.IGNORECASE)
+# Buttons that submit a form, after which the same blade may show a validation error (#680).
+SUBMIT_LABEL = re.compile(r"^(?:create|review \+ create|save|ok|apply|add|remediate)$", re.IGNORECASE)
+
+
+def blade_errors(element: Locator) -> tuple[ElementHandle, list[str]] | None:
+    """The blade `element` sits in (BLADE_ROOT_JS) and the errors it shows before a click
+    (BLADE_ERRORS_JS); None when no one blade can be told or read."""
+    try:
+        before = element.evaluate(BLADE_ERRORS_JS, timeout=1000)
+        if not isinstance(before, list):
+            return None
+        return element.evaluate_handle(BLADE_ROOT_JS, timeout=1000), before
+    except PlaywrightError:
+        return None
+
+
+def submit_error(page: Page, blade: tuple[ElementHandle, list[str]], ms: int = CHECK_TIMEOUT_MS) -> str | None:
+    """The error the blade of blade_errors shows after a submit, read every 250 ms for up to `ms`:
+    the first one it did not show before, at once; else, when the blade is still open at the end,
+    one it showed before and still shows (the budget form names a missing alert row as soon as a
+    recipient is typed, before Create is clicked, 1.3.16). None when there is none, or the blade
+    closed or the page moved on."""
+    root, before = blade
+    deadline = time.monotonic() + ms / 1000
+    try:
+        while True:
+            try:
+                texts = root.evaluate(BLADE_ERRORS_JS)
+            except PlaywrightError:      # the page navigated: the handle's context is gone
+                return None
+            if texts is None:
+                return None
+            new = [text for text in texts if text not in before]
+            if new:
+                return new[0]
+            if time.monotonic() >= deadline:
+                return texts[0] if texts else None
+            page.wait_for_timeout(250)
+    finally:
+        try:
+            root.dispose()
+        except PlaywrightError:
+            pass
 
 
 def option_selected(element: Locator) -> bool:
@@ -3812,6 +3885,7 @@ class Runner:
             record.update(outcome="unknown", observed=f"refused: destructive element '{acted_on}'")
             return record
         note = None
+        submitted = None    # the blade of a submit button and the errors it showed before the click
         acted = False       # whether the element was clicked, filled or set: then it is never looked for again
         try:
             # Found anywhere in the window's columns, maybe below the fold: bring it into view first.
@@ -3853,6 +3927,8 @@ class Runner:
                 # Read before the click: a click may close a form or open a blade, and the control
                 # may be gone or re-rendered after it.
                 opens = kind in ("navigation", "action") and opens_a_list(element)
+                if SUBMIT_LABEL.match(acted_on.strip()):
+                    submitted = blade_errors(element)
                 acted = True
                 click_target(element).click(timeout=FIND_TIMEOUT_MS)
                 self.page.wait_for_timeout(SETTLE_MS)
@@ -3880,7 +3956,11 @@ class Runner:
         # stated items and decisions for such roles; enough for the reload guard (#614 review).
         if kind == "field" or state is not None or decision.role in VALUE_CHOICE_ROLES:
             self.step_changed = True
-        if decision.kind == "drift":      # misleading or cosmetic: acted on, under a different name
+        error = submit_error(self.page, submitted) if submitted else None
+        if error:      # the form did not go through: the same blade shows why (#680)
+            record.update(outcome="unknown", observed=f"after '{acted_on}' the blade shows: {error}")
+            return record
+        if decision.kind == "drift":     # misleading or cosmetic: acted on, under a different name
             why = self.not_proposed(step, decision, label)     # #211: the edit, or why there is none
             record.update(outcome="drift", severity=decision.severity, observed=decision.name, notProposed=why,
                           proposedEdit=None if why else self.proposed_edit(line, label, decision.name),
@@ -4141,6 +4221,11 @@ class Runner:
                         record.update(outcome="unknown", observed=error_text(error))
                 else:
                     record = self.not_typed(step, item, "tag", item["name"], action, value)
+                records = [record]
+            elif item["kind"] == "unread":
+                # Rows the parser cannot read (parse.py, #680): the step is not gone through.
+                record = self.new_record(step, "unread", item["header"])
+                record.update(outcome="unknown", observed=f"the guide's table {item['header']} is not read")
                 records = [record]
             elif item["kind"] == "field":
                 action, value = field_action(self.recording, step, item)

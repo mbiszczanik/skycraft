@@ -440,6 +440,63 @@ class ClippedToolbarTests(BrowserTestCase):
         self.assertEqual(self.id_of(run.find_exact(self.page, "Delete resource group")), "menu-delete")
 
 
+class SubmitErrorTests(BrowserTestCase):
+    """blade_errors and submit_error (#680): after a click on Create, a validation error the same
+    blade shows is found, also one it showed before and still shows; a blade that closed is none."""
+
+    def form(self, on_click: str, hint: str = "") -> None:
+        self.show("<div role=region class=blade aria-label=Create style='left:0'>"
+                  f"<label>Name <input id=name></label>{hint}"
+                  f"<button id=create onclick=\"{on_click}\">Create</button></div>"
+                  "<div role=region class=blade aria-label=Other style='left:620px'>"
+                  "<div role=alert>Other blade: Subscription is required</div></div>")
+
+    def after_click(self) -> str | None:
+        button = self.page.locator("#create")
+        blade = run.blade_errors(button)
+        self.assertIsNotNone(blade)
+        button.click()
+        return run.submit_error(self.page, blade)
+
+    def test_an_alert_the_click_adds_is_the_error(self) -> None:
+        self.form("const d = document.createElement('div'); d.setAttribute('role', 'alert');"
+                  " d.textContent = 'The value must not be empty.'; this.parentElement.append(d)")
+        self.assertEqual(self.after_click(), "The value must not be empty.")
+
+    def test_a_line_saying_required_is_the_error(self) -> None:
+        self.form("const d = document.createElement('span'); d.textContent = 'Name is required.';"
+                  " this.parentElement.append(d)")
+        self.assertEqual(self.after_click(), "Name is required.")
+
+    def test_an_error_still_shown_after_the_click_is_the_error(self) -> None:
+        # The budget form's Set alerts tab (1.3.16): the error is there once a recipient is typed.
+        self.form("void 0", hint="<span>At least one Alert threshold percentage is required.</span>")
+        self.assertEqual(self.after_click(), "At least one Alert threshold percentage is required.")
+
+    def test_an_alert_that_reports_success_is_no_error(self) -> None:
+        # Review + create shows 'Validation passed' in an alert; the Copilot review of #680 asked for this.
+        self.form("const d = document.createElement('div'); d.setAttribute('role', 'alert');"
+                  " d.textContent = 'Validation passed'; this.parentElement.append(d)")
+        self.assertIsNone(self.after_click())
+
+    def test_a_bare_required_mark_is_no_error(self) -> None:
+        self.form("void 0", hint="<span>Required</span>")
+        self.assertIsNone(self.after_click())
+
+    def test_only_visible_errors_of_the_buttons_own_blade_are_read(self) -> None:
+        self.form("void 0", hint="<span>Name is required.</span><span style='display:none'>Name is not valid.</span>"
+                                 "<span style='visibility:hidden'>Validation failed</span>")
+        self.assertEqual(run.blade_errors(self.page.locator("#create"))[1], ["Name is required."])
+
+    def test_a_blade_that_closed_is_no_error(self) -> None:
+        self.form("this.parentElement.remove()")
+        self.assertIsNone(self.after_click())
+
+    def test_a_button_in_no_blade_of_the_main_frame_is_not_looked_at(self) -> None:
+        self.show("<button id=create>Create</button><div role=alert>Name is required</div>")
+        self.assertIsNone(run.blade_errors(self.page.locator("#create")))
+
+
 class SearchResultTests(BrowserTestCase):
     """search_result on the global search's dropdown (#684): a Services result prints its resource
     type and category after its name, in the shape a probe of the 'Virtual networks' search saw."""

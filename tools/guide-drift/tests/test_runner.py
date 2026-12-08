@@ -2558,6 +2558,8 @@ class ScreenNode(FakeElement):
             return None
         if script == run.HIT_TEST_JS:                  # a click reaches it (test_browser_js has the rest)
             return True
+        if script == run.BLADE_ERRORS_JS:              # no blade to read (test_browser_js has the rest)
+            return None
         if script == run.LIST_SCROLL_JS:
             return bool(self.on_scroll()) if self.on_scroll else False
         if script == run.FIELD_KIND_JS:
@@ -5063,6 +5065,75 @@ class CheckItemRunTests(RunnerTestCase):
         self.assertIsNone(entry["result"])
         self.assertEqual(looked_for, ["Subnets: A", "Subnets: A"])
         self.assertEqual([x["kind"] for x in r.records], ["check", "check"])
+
+
+class UnreadTableRunTests(RunnerTestCase):
+    """A table the parser cannot read is an unknown item, so its step does not pass (#680)."""
+
+    STEP = {"id": "9.9.1", "title": "One", "expected": "Done", "images": [], "items": [
+        {"kind": "unread", "header": "Type | % of budget", "line": 5},
+        {"kind": "action", "labels": ["Create"], "line": 10}]}
+
+    def test_the_step_fails_with_an_unknown_record_and_goes_no_further(self) -> None:
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        with mock.patch.object(run.Runner, "act_on_label") as act, \
+                mock.patch.object(run.Runner, "check_result") as check, \
+                mock.patch.object(run.Runner, "check_start", return_value=None):
+            done = self.quietly(lambda: r.run_step(self.STEP))
+        self.assertFalse(done)
+        act.assert_not_called()
+        check.assert_not_called()
+        record = r.records[0]
+        self.assertEqual((record["kind"], record["label"], record["outcome"], record["severity"], record["observed"]),
+                         ("unread", "Type | % of budget", "unknown", None,
+                          "the guide's table Type | % of budget is not read"))
+
+
+class SubmitErrorElement(FakeElement):
+    """A submit button whose blade (BLADE_ERRORS_JS) shows `after` once it was clicked: a list of
+    error texts, or None for a blade that closed."""
+
+    def __init__(self, after, before=()) -> None:
+        super().__init__()
+        self.before, self.after = list(before), after
+
+    def evaluate(self, script, arg=None, timeout=None):
+        if script == run.BLADE_ERRORS_JS:
+            return self.after if self.clicked else self.before
+        return super().evaluate(script, arg, timeout)
+
+    def evaluate_handle(self, script, arg=None, timeout=None):
+        return self
+
+    def dispose(self) -> None:
+        pass
+
+
+class SubmitErrorTests(RunnerTestCase):
+    """A submit after which the same blade shows a validation error is not gone through (#680)."""
+
+    STEP = NothingToSaveTests.STEP
+    act = NothingToSaveTests.act
+
+    def test_a_new_error_on_the_blade_after_save_is_unknown(self) -> None:
+        element = SubmitErrorElement(["Name is required."])
+        record = self.act("Save", element, index=1)
+        self.assertEqual((record["outcome"], record["observed"], element.clicked),
+                         ("unknown", "after 'Save' the blade shows: Name is required.", 1))
+
+    def test_an_error_that_was_there_before_the_click_and_stays_is_unknown_too(self) -> None:
+        element = SubmitErrorElement(["Name is required."], before=["Name is required."])
+        self.assertEqual(self.act("Save", element, index=1)["outcome"], "unknown")
+
+    def test_a_blade_that_shows_no_error_after_the_click_is_a_match(self) -> None:
+        element = SubmitErrorElement([], before=["Name is required."])
+        self.assertEqual(self.act("Save", element, index=1)["outcome"], "match")
+
+    def test_a_blade_that_closed_is_no_error(self) -> None:
+        self.assertEqual(self.act("Save", SubmitErrorElement(None), index=1)["outcome"], "match")
+
+    def test_a_label_that_submits_nothing_is_not_looked_at(self) -> None:
+        self.assertEqual(self.act("Next", SubmitErrorElement(["Name is required."]), index=1)["outcome"], "match")
 
 
 class ScreenshotReviewTests(RunnerTestCase):
