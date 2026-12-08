@@ -3975,18 +3975,22 @@ class Runner:
 
     def search_from_anywhere(self, step: dict, label: str) -> Locator | None:
         """The result named `label` in the Portal's global search (search_portal), or None with the
-        search closed again (close_search) when there is none or no search box (#689)."""
+        search closed again (close_search) when there is none or no search box (#689). A plural
+        label with no result is searched once more in the singular, as the Portal names most
+        services ('Load balancers' is the service 'Load balancer', 2.3.20)."""
         print(f"'{label}' is not on screen: looking it up in the Portal's search.")
-        try:
-            element = search_portal(self.page, label, diagnose=lambda tree: self.save_search_tree(step, tree))
-        except Ambiguous:
+        for name in (label, label[:-1]) if label.endswith("s") else (label,):
+            try:
+                element = search_portal(self.page, name, diagnose=lambda tree: self.save_search_tree(step, tree))
+            except Ambiguous:
+                close_search(self.page)
+                raise
+            except LookupError:
+                return None
+            if element is not None:
+                return element
             close_search(self.page)
-            raise
-        except LookupError:
-            return None
-        if element is None:
-            close_search(self.page)
-        return element
+        return None
 
     def open_resource(self, step: dict, item: dict, name: str, at_start: bool = False) -> dict:
         """Open the resource `name` that a navigation chain names in a code span (#199): fill the

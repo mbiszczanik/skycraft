@@ -3148,19 +3148,26 @@ class FindOnScreenTests(RunnerTestCase):
         item = {"kind": "navigation", "labels": ["Private DNS zones", "skycraft.internal"], "fromAnywhere": True,
                 "line": 1073}
         step = {"id": "9.9.1", "title": "One", "items": [item], "images": []}
-        for found, outcome in ((FakeElement(), "match"), (None, "unknown")):
-            with self.subTest(outcome=outcome):
+        singular = FakeElement()
+        # (search results in turn, outcome, the names searched for, searches closed); 2.3.20's
+        # 'Load balancers' is the service 'Load balancer'.
+        for label, results, outcome, names, closed in (
+                ("Private DNS zones", [FakeElement()], "match", ["Private DNS zones"], 0),
+                ("Load balancers", [None, singular], "match", ["Load balancers", "Load balancer"], 1),
+                ("Load balancers", [None, None], "unknown", ["Load balancers", "Load balancer"], 2),
+                ("Overview", [None], "unknown", ["Overview"], 1)):
+            with self.subTest(label=label, outcome=outcome):
                 r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers("u not there"))
                 with mock.patch.object(run, "all_frames", lambda page: [Screen()]), \
                         mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
                         mock.patch.object(run, "candidates_on_screen", return_value=[]), \
-                        mock.patch.object(run, "search_portal", return_value=found) as search, \
+                        mock.patch.object(run, "search_portal", side_effect=results) as search, \
                         mock.patch.object(run, "close_search") as close:
-                    record = self.quietly(lambda: r.act_on_label(step, item, "Private DNS zones", from_anywhere=True))
-                self.assertEqual((record["outcome"], search.call_count, close.call_count),
-                                 (outcome, 1, 0 if found else 1))
-                if found:
-                    self.assertEqual(found.clicked, 1)
+                    record = self.quietly(lambda: r.act_on_label(step, item, label, from_anywhere=True))
+                self.assertEqual((record["outcome"], [c.args[1] for c in search.call_args_list], close.call_count),
+                                 (outcome, names, closed))
+                if outcome == "match":
+                    self.assertEqual(results[-1].clicked, 1)
 
     def test_a_label_not_opening_a_chain_from_anywhere_is_never_searched_for(self) -> None:
         item = {"kind": "navigation", "labels": ["Settings", "Locks"], "line": 9}
