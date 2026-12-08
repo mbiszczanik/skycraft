@@ -477,6 +477,9 @@ SURE_AFTER = re.compile(WORDED_KIND + r"\s+is\s+(?P<state>" + _STATE_WORD + r")\
 # storage**', 4.2.2), not a control: clicking a Portal menu group collapses it. It is no label.
 UNDER = re.compile(r"\bunder\s+(?:the\s+)?$", re.IGNORECASE)
 UNDER_TAB = re.compile(r"\s+tabs?\b", re.IGNORECASE)   # 'Under the **Advanced** tab': a tab to click
+# '→ **Settings** (expand it if it is collapsed) →' names a blade menu's group, a place like UNDER;
+# looked up as a label it matched the top bar's 'Settings' button (#651).
+EXPAND_GROUP = re.compile(r"\s*\(expand it if it is collapsed\)", re.IGNORECASE)
 # What may stand between two labels of one list after a stating verb: 'Check **A** and **B**',
 # 'Uncheck **A**, **B** and **C**'. The later labels take the earlier one's state.
 STATE_LIST = re.compile(r"\s*(?:,\s*(?:and\s+|or\s+)?|(?:and|or)\s+)", re.IGNORECASE)
@@ -1066,7 +1069,8 @@ def stated_states(text: str, spans: list[tuple[int, int, str]]
     comma or 'and' (STATE_LIST) takes the same state: 'Uncheck **A**, **B** and **C**'. No label
     is the value of a switch ('**Enabled**' in 'Toggle **X** to **Enabled**') and a place right
     after 'under' (UNDER: 'Under **Settings**, select ...'), unless 'tab' follows the place ('Under
-    the **Advanced** tab, ...'): a tab is clicked."""
+    the **Advanced** tab, ...'): a tab is clicked. Nor is a menu group the guide says to expand
+    ('→ **Settings** (expand it if it is collapsed) →', EXPAND_GROUP)."""
     masked = mask_spans(text)
     states: dict[int, tuple[bool, bool]] = {}
     dropped: set[int] = set()
@@ -1077,7 +1081,8 @@ def stated_states(text: str, spans: list[tuple[int, int, str]]
         # What stands before the label is looked for from the end of the span before it on, so
         # an item of n spans is read in linear time, not in time n squared.
         since = spans[index - 1][1] if index else 0
-        if UNDER.search(masked, since, start) and not UNDER_TAB.match(masked, end):
+        if (UNDER.search(masked, since, start) and not UNDER_TAB.match(masked, end)) \
+                or EXPAND_GROUP.match(masked, end):
             dropped.add(start)
             previous = None
             continue
