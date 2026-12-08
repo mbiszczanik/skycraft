@@ -533,29 +533,30 @@ The list is a multi-select with a filter box; with both regions ticked, the fiel
 
 **Note**: A role takes about five minutes to take effect after it is granted. Do not start the remediation task sooner than five minutes after Step 1.3.8 (in the Portal, or with the PowerShell or CLI commands there). If the task fails with an authorization error, wait a few minutes and create it again.
 
-5. In the left menu, click **Compliance**
-6. Click **Inherit-Project-Tag**
+5. In Azure Portal, search for **Policy**
+6. In the left menu, click **Compliance**
+7. Click **Inherit-Project-Tag**
 
 **Note**: **Compliance** lists an assignment by its display name, `Inherit-Project-Tag` on every path. An assignment made with the Bicep path or `scripts/Invoke-LabGovernance.ps1` before they used the guide's names shows as `Inherit Project Tag from Resource Group`: click that one instead.
 
-7. Click **Create remediation task**
-8. Click **Remediate**
+8. Click **Create remediation task**
+9. Click **Remediate**
 
 The **New remediation task** page opens with that assignment already selected, so **Remediate** is the only thing to click there.
 
 A task can finish as succeeded without remediating anything, so check its result a few minutes later:
 
-9. In the left menu, click **Remediation**
-10. Click the **Remediation tasks** tab
-11. Click your task, the newest in the list. In the list, its Remediated Resources column reads `1 out of 1`; its details page shows the status Complete and lists the resource it remediated, `advisor-cost-recommendations`. A task that reads `0 out of 0` remediated nothing, even when its status says Complete
-12. In Azure Portal, search for **Resource groups**
-13. Click on **prod-skycraft-swc-rg**
-14. Click on **Advisor-Cost-Recommendations**
-15. In the left menu, click **Tags**
+10. In the left menu, click **Remediation**
+11. Click the **Remediation tasks** tab
+12. Click your task, the newest in the list. In the list, its Remediated Resources column reads `1 out of 1`; its details page shows the status Complete and lists the resource it remediated, `advisor-cost-recommendations`. A task that reads `0 out of 0` remediated nothing, even when its status says Complete
+13. In Azure Portal, search for **Resource groups**
+14. Click on **prod-skycraft-swc-rg**
+15. Click on **Advisor-Cost-Recommendations**
+16. In the left menu, click **Tags**
 
 **Expected Result**: The Portal confirms with **Remediation task creation succeeded**. Once the task has finished (a few minutes), it lists one remediated resource, the **Tags** page of `Advisor-Cost-Recommendations` shows `Project` = `SkyCraft`, and after the next compliance evaluation `Inherit-Project-Tag` shows the alert as compliant.
 
-**Note**: If the task remediated 0 resources and the alert has no `Project` tag, wait until about ten minutes have passed since **Compliance** first listed the alert as non-compliant under `Inherit-Project-Tag`, then create a new task in the Portal (items 5-15 again). As an alternative, start the new task with the Az PowerShell command below (in Cloud Shell, for example) and check it with items 9-15. If you have run the command before, give the new task another `-Name` (for example `remediate-project-tag-2`) instead of reusing the earlier task's name. On new subscriptions, a task created about four minutes after the first non-compliant listing remediated nothing (2026-10-20), and one created about eleven minutes after it tagged the alert (2026-10-21).
+**Note**: If the task remediated 0 resources and the alert has no `Project` tag, wait until about ten minutes have passed since **Compliance** first listed the alert as non-compliant under `Inherit-Project-Tag`, then create a new task in the Portal (items 5-16 again). As an alternative, start the new task with the Az PowerShell command below (in Cloud Shell, for example) and check it with items 10-16. If you have run the command before, give the new task another `-Name` (for example `remediate-project-tag-2`) instead of reusing the earlier task's name. On new subscriptions, a task created about four minutes after the first non-compliant listing remediated nothing (2026-10-20), and one created about eleven minutes after it tagged the alert (2026-10-21).
 
 The same with Az PowerShell (the `Start-AzPolicyRemediation` cmdlet ships in the Az.PolicyInsights module):
 
