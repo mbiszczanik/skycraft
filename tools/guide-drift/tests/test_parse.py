@@ -91,6 +91,16 @@ class PlainLabelFieldTests(unittest.TestCase):
         self.assertEqual(self.item("Name: **`dev-skycraft-swc-rg`**"), self.field("Name", "dev-skycraft-swc-rg"))
         self.assertEqual(self.item("**Name**: **`dev-skycraft-swc-rg`**"), self.field("Name", "dev-skycraft-swc-rg"))
 
+    def test_a_menu_group_the_guide_says_to_expand_is_no_step(self) -> None:
+        # #651, 2.2.21: as a step it matched the top bar's 'Settings' button.
+        chain = ("Navigate to `dev-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) "
+                 "→ **Subnets** → **DatabaseSubnet**")
+        self.assertEqual(parse.list_item(chain, 1)["labels"], ["dev-skycraft-swc-vnet", "Subnets", "DatabaseSubnet"])
+        self.assertEqual(parse.list_item("Click **Monitoring** (expand it if it is collapsed), click **Metrics**",
+                                         1)["labels"], ["Metrics"])
+        self.assertEqual(parse.list_item("Click **Monitoring**, then click **Metrics**", 1)["labels"],
+                         ["Monitoring", "Metrics"])
+
     def test_a_label_with_an_underscore_is_not_a_plain_label(self) -> None:
         # An underscore marks italics ('_Note_:') or an identifier, never a Portal label.
         for text in ("_Note_: `this` is a caption", "resource_group: `dev-skycraft-swc-rg`"):
