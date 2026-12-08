@@ -2035,6 +2035,29 @@ class SnapshotKeyTests(unittest.TestCase):
                          {("link", "Deepest"): True, ("link", "Top"): False})
 
 
+class FillTagTests(unittest.TestCase):
+    """fill_tag (#659): the Tags grid adds an empty row as soon as a name is typed."""
+
+    def test_the_value_goes_into_the_row_of_the_name(self) -> None:
+        screen = Screen()
+        rows: list[tuple[ScreenNode, ScreenNode]] = []
+
+        def add_row() -> None:
+            name, value = ScreenNode(tag="input"), ScreenNode(tag="input")
+            name.on_fill = lambda: add_row() if rows[-1][0] is name else None
+            rows.append((name, value))
+            screen.add(("combobox", "Name", name), ("combobox", "Value", value))
+
+        add_row()
+        page = FakePage()
+        page.main_frame = screen
+        page.frames = [screen]
+        run.fill_tag(page, "Project", "SkyCraft")
+        run.fill_tag(page, "Environment", "Platform")
+        self.assertEqual([(n.filled, v.filled) for n, v in rows],
+                         [(["Project"], ["SkyCraft"]), (["Environment"], ["Platform"]), ([], [])])
+
+
 class DismissCalloutTests(unittest.TestCase):
     """dismiss_callout (#656): a dialog's one 'dismiss' button is clicked, nothing else is."""
 
