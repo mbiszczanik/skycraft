@@ -1626,13 +1626,23 @@ def search_outcome(label: str, before: bool, after: bool) -> tuple[str, str]:
     return "match", label
 
 
+# What a Review + create tab shows while the Portal validates the template; its Create stays greyed
+# out meanwhile (#660), at most this long.
+VALIDATING_TEXT = re.compile(r"^\s*(?:validating template|running final validation)", re.IGNORECASE)
+VALIDATION_TIMEOUT_MS = 120000
+
+
 def stays_disabled(page: Page, element: Locator) -> bool:
     """Whether the element is still disabled after FIND_TIMEOUT_MS. The Portal greys controls out
     for a moment while a blade loads ('Create new user' under '+ New user'), so one look is not
-    enough; is_disabled() itself returns at once, so it is asked again every 250 ms."""
-    deadline = time.monotonic() + FIND_TIMEOUT_MS / 1000
+    enough; is_disabled() itself returns at once, so it is asked again every 250 ms. While the
+    page shows VALIDATING_TEXT the wait goes on, up to VALIDATION_TIMEOUT_MS (#660)."""
+    start = time.monotonic()
     while element.is_disabled(timeout=FIND_TIMEOUT_MS):
-        if time.monotonic() >= deadline:
+        waited = time.monotonic() - start
+        if waited >= FIND_TIMEOUT_MS / 1000 and (
+                waited >= VALIDATION_TIMEOUT_MS / 1000
+                or not visible_across_frames(page, lambda f: f.get_by_text(VALIDATING_TEXT), anywhere=True)):
             return True
         page.wait_for_timeout(250)
     return False

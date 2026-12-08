@@ -2035,6 +2035,37 @@ class SnapshotKeyTests(unittest.TestCase):
                          {("link", "Deepest"): True, ("link", "Top"): False})
 
 
+class StaysDisabledTests(unittest.TestCase):
+    """stays_disabled (#660): the Portal's template validation extends the wait, up to a limit."""
+
+    @staticmethod
+    def wait(element: FakeElement, screen: "Screen") -> tuple[bool, float]:
+        page = FakePage()
+        page.main_frame = screen
+        page.frames = [screen]
+        with mock.patch.object(run.time, "monotonic", lambda: page.now):
+            return run.stays_disabled(page, element), page.now
+
+    @staticmethod
+    def validating() -> "Screen":
+        return Screen(("text", "Validating template...", ScreenNode(interactive=False)))
+
+    def test_validation_keeps_the_wait_going_until_the_element_is_enabled(self) -> None:
+        stays, waited = self.wait(FakeElement(disabled_for=200), self.validating())     # 50 s
+        self.assertFalse(stays)
+        self.assertGreater(waited, run.FIND_TIMEOUT_MS / 1000)
+
+    def test_without_validation_the_wait_ends_after_the_normal_time(self) -> None:
+        stays, waited = self.wait(FakeElement(disabled_for=200), Screen())
+        self.assertTrue(stays)
+        self.assertLess(waited, run.FIND_TIMEOUT_MS / 1000 + 1)
+
+    def test_validation_has_a_limit(self) -> None:
+        stays, waited = self.wait(FakeElement(disabled=True), self.validating())
+        self.assertTrue(stays)
+        self.assertGreaterEqual(waited, run.VALIDATION_TIMEOUT_MS / 1000)
+
+
 class FillTagTests(unittest.TestCase):
     """fill_tag (#659): the Tags grid adds an empty row as soon as a name is typed."""
 
