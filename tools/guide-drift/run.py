@@ -1021,10 +1021,23 @@ def visible_across_frames(page: Page, make_locator: Callable[[Frame], Locator],
     return found
 
 
+# Where an element sits in a React view: its command bar ('header') or its content ('body'). An
+# empty list shows '+ Create' in both (#647).
+VIEW_PLACE_JS = "e => e.closest('.reactviewheader') ? 'header' : (e.closest('.reactviewbody') ? 'body' : '')"
+
+
 def only_one(found: list[Locator], by_text: bool = False) -> Locator | None:
     """The one element of `found`, or None when it is empty; raises Ambiguous when there are
-    several. The default choice of find_in_roles, whose signature `by_text` belongs to."""
+    several, unless exactly one sits in a React view's command bar and every other in its content
+    (VIEW_PLACE_JS, #647): that one is the command. The default choice of find_in_roles, whose
+    signature `by_text` belongs to."""
     if len(found) > 1:
+        try:
+            places = [element.evaluate(VIEW_PLACE_JS, timeout=1000) for element in found]
+        except PlaywrightError:
+            places = []
+        if places.count("header") == 1 and places.count("body") == len(found) - 1:
+            return found[places.index("header")]
         raise Ambiguous(f"{len(found)} visible elements match")
     return found[0] if found else None
 
