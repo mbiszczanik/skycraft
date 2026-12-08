@@ -277,7 +277,7 @@ Now create one with the tag:
 6. In Azure Portal, search for **Resource groups**
 7. Click **+ Create**
 
-**Note**: Searching opens the list again whether the form or the error details are still open, so there is nothing to close first.
+**Note**: Searching opens the list on top of whatever is still open (the first form or the error details), so there is nothing to close first. After **Create** the Portal may show the first form again; item 11 opens the list the same way.
 
 8. On the **Basics** tab, fill in:
 
@@ -302,14 +302,15 @@ Now create one with the tag:
 
 Finally, delete the test resource group `rg-test-with-tag` (the policy denied `rg-test-no-tag`, so it does not exist):
 
-11. Click **Refresh**, then click **rg-test-with-tag**
-12. Click **Delete resource group**
-13. Fill in the confirmation field:
+11. In Azure Portal, search for **Resource groups**
+12. Click **rg-test-with-tag**
+13. Click **Delete resource group**
+14. Fill in the confirmation field:
 
 - **Enter resource group name to confirm deletion**: `rg-test-with-tag`
 
-14. Click outside the field, then click **Delete**
-15. In the **Delete confirmation** dialog, click **Delete**
+15. Click outside the field, then click **Delete**
+16. In the **Delete confirmation** dialog, click **Delete**
 
 **Note**: The **Delete** button stays greyed out until the name is typed and the field loses focus. That is why you click outside the field first.
 
