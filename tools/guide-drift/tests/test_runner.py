@@ -3143,6 +3143,31 @@ class FindOnScreenTests(RunnerTestCase):
         record, _ = self.act(Screen(), self.SEARCH, self.ENTRA)
         self.assertIn("search box is not on screen", record["observed"])     # search_portal's own reason
 
+    def test_a_chain_from_anywhere_searches_for_its_first_label_when_it_is_not_on_screen(self) -> None:
+        # 2.3.19 (#689): 'Navigate to **Private DNS zones** -> ...' run from the Entra ID overview.
+        item = {"kind": "navigation", "labels": ["Private DNS zones", "skycraft.internal"], "fromAnywhere": True,
+                "line": 1073}
+        step = {"id": "9.9.1", "title": "One", "items": [item], "images": []}
+        for found, outcome in ((FakeElement(), "match"), (None, "unknown")):
+            with self.subTest(outcome=outcome):
+                r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers("u not there"))
+                with mock.patch.object(run, "all_frames", lambda page: [Screen()]), \
+                        mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                        mock.patch.object(run, "candidates_on_screen", return_value=[]), \
+                        mock.patch.object(run, "search_portal", return_value=found) as search, \
+                        mock.patch.object(run, "close_search") as close:
+                    record = self.quietly(lambda: r.act_on_label(step, item, "Private DNS zones", from_anywhere=True))
+                self.assertEqual((record["outcome"], search.call_count, close.call_count),
+                                 (outcome, 1, 0 if found else 1))
+                if found:
+                    self.assertEqual(found.clicked, 1)
+
+    def test_a_label_not_opening_a_chain_from_anywhere_is_never_searched_for(self) -> None:
+        item = {"kind": "navigation", "labels": ["Settings", "Locks"], "line": 9}
+        with mock.patch.object(run, "search_portal") as search:
+            record, _ = self.act(Screen(), item, "Settings", answers=("u not there",))
+        self.assertEqual((record["outcome"], search.call_count), ("unknown", 0))
+
     UPN = {"kind": "field", "label": "User principal name", "value": "x", "line": 4}
     UPN_VALUE = "malfurion.stormrage@contoso.onmicrosoft.com"
 
@@ -4878,7 +4903,7 @@ class ResourceTests(RunnerTestCase):
 
         def acting(how: str, **fields):
             def act(step, item, label, **where):
-                done.append((how, label, *(v for k, v in where.items() if k not in ("state", "state_only"))))  # #296
+                done.append((how, label, *(v for k, v in where.items() if k not in ("state", "state_only", "from_anywhere"))))  # #296
                 record = r.new_record(step, item["kind"], label)
                 record.update(outcome="match", **fields)
                 return record
@@ -4912,7 +4937,7 @@ class ResourceTests(RunnerTestCase):
 
         def acting(how: str, outcome: str = "match"):
             def act(step, item, label, **where):
-                done.append((how, label, *(v for k, v in where.items() if k not in ("state", "state_only"))))  # #296
+                done.append((how, label, *(v for k, v in where.items() if k not in ("state", "state_only", "from_anywhere"))))  # #296
                 record = r.new_record(step, item["kind"], label)
                 record.update(outcome=outcome)
                 return record
@@ -6016,7 +6041,7 @@ class FormOpenTests(RunnerTestCase):
         r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
         calls: list[tuple[str, bool]] = []
 
-        def act(step, item, label, value=None, form_start=False, state=None, state_only=False):
+        def act(step, item, label, value=None, form_start=False, state=None, state_only=False, from_anywhere=False):
             calls.append((label, form_start))
             record = r.new_record(step, item["kind"], label)
             record.update(outcome="match")
@@ -6450,7 +6475,7 @@ class StatedStateTests(RunnerTestCase):
         calls = []
 
         def act_on_label(runner, step, item, label, value=None, form_start=False, open_field=False, state=None,
-                         state_only=False):
+                         state_only=False, from_anywhere=False):
             calls.append((label, state) + (("only",) if state_only else ()))
             record = runner.new_record(step, item["kind"], label)
             record.update(outcome="match", observed=None)

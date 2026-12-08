@@ -80,7 +80,9 @@ without a browser. Rules (issue #189):
     'pick the `platform-skycraft-swc-bv` Backup Vault'. Those words are dropped, and the
     name must hold more than spaces. The name, backticks stripped, is a label in its place among
     the bold ones, and the item's '"resources"' lists the indices of such labels; only an item
-    with a resource name carries the key. After 'Browse to', a path is one resource name per
+    with a resource name carries the key. A chain that starts 'Navigate to **X**' or 'Go to **X**'
+    carries '"fromAnywhere": true' (#689): a learner opens X from any page by the Portal's search.
+    After 'Browse to', a path is one resource name per
     segment, opened in turn: 'Browse to `common/config.txt`' (4.3.6) is 'common', then
     'config.txt'. Elsewhere a slash is part of the name ('10.0.0.0/16',
     'Microsoft.Storage/storageAccounts'), and a name with a colon or a space ('https://...',
@@ -355,6 +357,8 @@ LIST_ITEM = re.compile(r"^\s*(?:\d+\.|[-*])\s+(?P<text>.+)$")
 BOLD = re.compile(r"\*\*(?P<text>(?:\\\*|[^*])+?)\*\*")   # '\*' inside bold is a literal '*'
 # An item that holds only under a condition the guide states first (#342): 'If prompted, ...'.
 CONDITIONAL = re.compile(r"^\s*If\b")
+# A chain a learner starts from anywhere through the Portal's search (#689): 'Navigate to **Private DNS zones** -> ...'.
+FROM_ANYWHERE = re.compile(r"^\s*(?:Navigate|Go)\s+to\s+\*\*", re.I)
 LIST_FIELD = re.compile(r"^\*\*(?P<label>(?:\\\*|[^*])+?)\*\*\s*:\s*(?P<value>.+)$")
 # 'Label: **value**' or 'Label: `value`' with a plain label (#198). The label starts with a
 # letter and holds letters of any script, digits, spaces and '()/&-', never '_' ([^\W_] is a
@@ -1240,6 +1244,8 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
         item = {"kind": "navigation"}
         if CONDITIONAL.match(text):
             item["conditional"] = True
+        if not picker and not steps[0][2] and FROM_ANYWHERE.match(text):
+            item["fromAnywhere"] = True        # the first label may be opened by the search (#689)
         if picker:
             item["field"] = picker[0]          # open the field's picker, then the chain (#250)
         item["labels"] = [label for _, label, _ in steps]

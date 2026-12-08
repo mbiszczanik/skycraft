@@ -162,31 +162,41 @@ class ChainResourceTests(unittest.TestCase):
     def item(self, text: str) -> dict | None:
         return parse.list_item(text, 7)
 
-    def navigation(self, labels: list[str], resources: list[int]) -> dict:
-        return {"kind": "navigation", "labels": labels, "resources": resources, "line": 7}
+    def navigation(self, labels: list[str], resources: list[int], anywhere: bool = False) -> dict:
+        return {"kind": "navigation", **({"fromAnywhere": True} if anywhere else {}), "labels": labels,
+                "resources": resources, "line": 7}
 
     def test_a_code_span_step_is_a_resource_in_its_place_in_the_chain(self) -> None:
-        for text, labels, resources in (
+        for text, labels, resources, anywhere in (
                 ("Navigate to **Load balancers** → `dev-skycraft-swc-lb` → **Backend pools**",            # 3.2.13
-                 ["Load balancers", "dev-skycraft-swc-lb", "Backend pools"], [1]),
+                 ["Load balancers", "dev-skycraft-swc-lb", "Backend pools"], [1], True),
                 ("Navigate to `prodskycraftswcsa` → **Security + networking** → **Encryption**",          # 4.1.8
-                 ["prodskycraftswcsa", "Security + networking", "Encryption"], [0]),
+                 ["prodskycraftswcsa", "Security + networking", "Encryption"], [0], False),
                 ("Navigate to `prodskycraftswcsa` → **Containers** → `game-assets`",                      # 4.2.11
-                 ["prodskycraftswcsa", "Containers", "game-assets"], [0, 2]),
+                 ["prodskycraftswcsa", "Containers", "game-assets"], [0, 2], False),
                 ("Navigate to **Virtual Networks** > `prod-skycraft-swc-vnet` > **Subnets**.",            # 4.4.1
-                 ["Virtual Networks", "prod-skycraft-swc-vnet", "Subnets"], [1]),
+                 ["Virtual Networks", "prod-skycraft-swc-vnet", "Subnets"], [1], True),
                 ("Go to **Data storage** > **Containers** > `scripts` (or any container).",              # 4.4.3
-                 ["Data storage", "Containers", "scripts"], [2]),
+                 ["Data storage", "Containers", "scripts"], [2], True),
                 ("Open `platform-skycraft-swc-rsv` → **Monitoring** → **Diagnostic settings**",           # 5.2.8
-                 ["platform-skycraft-swc-rsv", "Monitoring", "Diagnostic settings"], [0]),
+                 ["platform-skycraft-swc-rsv", "Monitoring", "Diagnostic settings"], [0], False),
                 ("**+ Add sources** → **Azure endpoints** → select `prod-skycraft-swc-auth-vm` → **Add endpoints**.",  # 5.3.6
-                 ["+ Add sources", "Azure endpoints", "prod-skycraft-swc-auth-vm", "Add endpoints"], [2])):
+                 ["+ Add sources", "Azure endpoints", "prod-skycraft-swc-auth-vm", "Add endpoints"], [2], False)):
             with self.subTest(text=text):
-                self.assertEqual(self.item(text), self.navigation(labels, resources))
+                self.assertEqual(self.item(text), self.navigation(labels, resources, anywhere))
+
+    def test_only_a_chain_that_starts_navigate_to_or_go_to_a_bold_label_is_from_anywhere(self) -> None:
+        # #689: 2.3.19's first label is opened by the Portal's search when it is not on screen.
+        self.assertTrue(self.item("Navigate to **Private DNS zones** → **skycraft.internal**").get("fromAnywhere"))
+        for text in ("In the left menu, click **Settings** → **Locks**",
+                     "Navigate to `prodskycraftswcsa` → **Containers**",          # a resource: open_resource searches
+                     "Click **Overview** → **+ Backup**"):
+            with self.subTest(text=text):
+                self.assertNotIn("fromAnywhere", self.item(text))
 
     def test_one_bold_label_and_a_resource_make_a_navigation(self) -> None:
         self.assertEqual(self.item("Navigate to **Virtual machines** → `dev-skycraft-swc-world-vm`"),     # 3.2.14
-                         self.navigation(["Virtual machines", "dev-skycraft-swc-world-vm"], [1]))
+                         self.navigation(["Virtual machines", "dev-skycraft-swc-world-vm"], [1], anywhere=True))
         self.assertEqual(self.item("Open `skycraft-config` → `common` → select `config.txt`"),           # 4.3.6
                          self.navigation(["skycraft-config", "common", "config.txt"], [0, 1, 2]))
 
@@ -816,8 +826,10 @@ class VerifyIntroductionTests(unittest.TestCase):
             "   - Microsoft.Storage\n"
             "\n"
             "3. Navigate to **Subnets** → **WorldSubnet**\n")
-        self.assertEqual(items, [{"kind": "navigation", "labels": ["Subnets", "DatabaseSubnet"], "line": 3},
-                                 {"kind": "navigation", "labels": ["Subnets", "WorldSubnet"], "line": 9}])
+        self.assertEqual(items, [{"kind": "navigation", "fromAnywhere": True, "labels": ["Subnets", "DatabaseSubnet"],
+                                  "line": 3},
+                                 {"kind": "navigation", "fromAnywhere": True, "labels": ["Subnets", "WorldSubnet"],
+                                  "line": 9}])
         self.assertEqual(expected, "Microsoft.Sql; Microsoft.Storage")
 
     def test_confirm_x_shows_with_nothing_to_check_is_read_as_before(self) -> None:

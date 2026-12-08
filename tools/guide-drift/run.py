@@ -3750,8 +3750,10 @@ class Runner:
 
     def act_on_label(self, step: dict, item: dict, label: str, value: str | None = None,
                      form_start: bool = False, open_field: bool = False, state: bool | None = None,
-                     state_only: bool = False, looked_again: bool = False) -> dict:
+                     state_only: bool = False, looked_again: bool = False, from_anywhere: bool = False) -> dict:
         """Find the element the guide calls `label`, act on it, return the result record.
+        `from_anywhere`: the label opens a 'Navigate to **X**' chain (parse.py's "fromAnywhere",
+        #689); when it is not on screen it is looked up in the Portal's search before anyone is asked.
         `form_start`: the label is the first field of a form, which must be open (find_form)
         unless the recording holds a decision for the label (replay finds the field).
 
@@ -3812,6 +3814,8 @@ class Runner:
                         element = in_time(self.page, look)
                         if element is None:
                             element = self.wait_for_blade(step, item, label, look, renew)
+                    if element is None and from_anywhere:
+                        element = self.search_from_anywhere(step, label)
                     if element is None:
                         element = self.wait_for_late_view(step, item, label, renew())
         except Ambiguous as error:
@@ -3968,6 +3972,21 @@ class Runner:
         else:
             record.update(outcome="match", observed=note or decision.name)
         return record
+
+    def search_from_anywhere(self, step: dict, label: str) -> Locator | None:
+        """The result named `label` in the Portal's global search (search_portal), or None with the
+        search closed again (close_search) when there is none or no search box (#689)."""
+        print(f"'{label}' is not on screen: looking it up in the Portal's search.")
+        try:
+            element = search_portal(self.page, label, diagnose=lambda tree: self.save_search_tree(step, tree))
+        except Ambiguous:
+            close_search(self.page)
+            raise
+        except LookupError:
+            return None
+        if element is None:
+            close_search(self.page)
+        return element
 
     def open_resource(self, step: dict, item: dict, name: str, at_start: bool = False) -> dict:
         """Open the resource `name` that a navigation chain names in a code span (#199): fill the
@@ -4258,7 +4277,8 @@ class Runner:
                         records.append(self.open_resource(step, item, label, at_start=(index == 0 and not picker))
                                        if index in resources
                                        else self.act_on_label(step, item, label, state=states.get(index),
-                                                              state_only=index in state_only))
+                                                              state_only=index in state_only,
+                                                              from_anywhere=index == 0 and item.get("fromAnywhere", False)))
                     if records[-1]["outcome"] == "unknown" or records[-1].get("severity") == "blocking":
                         break
                     if label == REFRESH:
