@@ -1521,5 +1521,107 @@ class NoClickListTests(unittest.TestCase):
         self.assertEqual([(i["kind"], i["label"]) for i in items], [("field", "Name")])
 
 
+def step_items(markdown: str) -> list[dict]:
+    body = parse.split_steps(parse.strip_hidden(markdown.splitlines()))[0]["body"]
+    return parse.read_step(body)[0]
+
+
+class BoxTableTests(unittest.TestCase):
+    """A '| Box | Value |' table states check boxes as 'Leave **X** checked' and 'Check **X**'
+    do (#680). The fixture copies the shape of Lab 2.1 Step 2.1.9."""
+
+    PEERING = (
+        "### Step 9.9.1: Peer\n"
+        "\n"
+        "1. Click **+ Add**.\n"
+        "\n"
+        "**Remote virtual network peering settings**:\n"
+        "\n"
+        "| Box | Value |\n"
+        "| --- | ----- |\n"
+        "| **Allow 'dev' to access 'hub'** | Ticked (default) |\n"
+        "| **Allow 'dev' to receive forwarded traffic from 'hub'** | **Tick it** (not ticked by default) |\n"
+        "| The gateway and route server boxes | Leave clear |\n"
+        "| **Use remote gateway** | Unticked |\n"
+        "| **Use route server** | Clear |\n"
+        "\n"
+        "2. Click **Add**.\n")
+
+    def test_each_bold_row_is_a_stated_check_box(self) -> None:
+        items = step_items(self.PEERING)
+        self.assertEqual(items[1:5], [
+            {"kind": "action", "labels": ["Allow 'dev' to access 'hub'"], "checked": [0], "stateOnly": [0], "line": 9},
+            {"kind": "action", "labels": ["Allow 'dev' to receive forwarded traffic from 'hub'"], "checked": [0],
+             "line": 10},
+            {"kind": "action", "labels": ["Use remote gateway"], "unchecked": [0], "stateOnly": [0], "line": 12},
+            {"kind": "action", "labels": ["Use route server"], "unchecked": [0], "line": 13}])
+
+    def test_a_row_without_a_bold_label_is_no_item(self) -> None:
+        labels = [i["labels"] for i in step_items(self.PEERING)]
+        self.assertNotIn(["The gateway and route server boxes"], labels)
+        self.assertEqual(len(labels), 6)
+
+    def test_the_rows_match_the_list_items_that_state_the_same(self) -> None:
+        self.assertEqual(parse.table_row_item(["**X**", "Ticked"], "box", 7), parse.list_item("Leave **X** checked", 7))
+        self.assertEqual(parse.table_row_item(["**X**", "Tick it"], "box", 7), parse.list_item("Check **X**", 7))
+        self.assertEqual(parse.table_row_item(["**X**", "Leave clear"], "box", 7),
+                         parse.list_item("Leave **X** unchecked", 7))
+        self.assertEqual(parse.table_row_item(["**X**", "Clear"], "box", 7), parse.list_item("Uncheck **X**", 7))
+
+    def test_the_header_is_read_in_any_case(self) -> None:
+        self.assertEqual(parse.table_form(["BOX", "value"]), "box")
+
+
+class UnreadTableTests(unittest.TestCase):
+    """A table that a numbered item asks to fill in, which the parser cannot read, is one 'unread'
+    item (#680); an informational table stays unread silently. The fixture copies the shape of
+    Lab 1.3 Step 1.3.16."""
+
+    BUDGET = (
+        "### Step 9.9.1: Alerts\n"
+        "\n"
+        "1. Fill in three rows under **Alert conditions** (leave the Action group column at None):\n"
+        "\n"
+        "| Type        | % of budget |\n"
+        "| ----------- | ----------- |\n"
+        "| Actual cost | 50          |\n"
+        "| Actual cost | 80          |\n"
+        "\n"
+        "2. Click **Create**\n")
+
+    def test_a_table_a_numbered_item_introduces_is_one_unread_item(self) -> None:
+        items = step_items(self.BUDGET)
+        # 'under **Alert conditions**' names a place, no label (UNDER)
+        self.assertEqual([i["kind"] for i in items], ["unread", "action"])
+        self.assertEqual(items[0], {"kind": "unread", "header": "Type | % of budget", "line": 5})
+
+    def test_other_introductions_are_read_the_same_way(self) -> None:
+        for intro in ("5. Add four subnets with **+ Add a subnet**:",
+                      "Fill in the same four sections as in Step 2.1.9, with these values:",
+                      "6. Click **+ Add a rule** and add the scale-out rule; then add the scale-in rule the same way:"):
+            with self.subTest(intro=intro):
+                items = step_items(f"### Step 9.9.1: X\n\n1. Click **A**\n{intro}\n\n| Name | Size | Zone |\n|---|---|---|\n"
+                                   "| a | 1 | 2 |\n")
+                self.assertEqual([i["kind"] for i in items][-1], "unread")
+
+    def test_an_informational_table_stays_unread_silently(self) -> None:
+        for intro in ("**Remote virtual network summary**:", "The script creates these resources:",
+                      "1. Verify peering exists:", "1. Click **Peerings**."):
+            with self.subTest(intro=intro):
+                items = step_items(f"### Step 9.9.1: X\n\n1. Click **A**\n{intro}\n\n| Peering Name | Status |\n"
+                                   "|---|---|\n| hub-to-dev | Connected |\n")
+                self.assertNotIn("unread", [i["kind"] for i in items])
+
+    def test_a_table_before_the_first_numbered_item_stays_unread_silently(self) -> None:
+        # Lab 4.2 Step 4.2.3: the numbered items after the table enter each row themselves.
+        items = step_items("### Step 9.9.1: X\n\nCreate the remaining containers with **Private** access:\n\n"
+                           "| Container Name | Purpose |\n|---|---|\n| `a` | b |\n\n1. Click **+ Add container**.\n")
+        self.assertEqual([i["kind"] for i in items], ["action"])
+
+    def test_a_form_table_after_such_an_item_is_read_as_before(self) -> None:
+        items = step_items("### Step 9.9.1: X\n\n1. Fill in:\n\n| Field | Value |\n|---|---|\n| Name | `a` |\n")
+        self.assertEqual([i["kind"] for i in items], ["field"])
+
+
 if __name__ == "__main__":
     unittest.main()

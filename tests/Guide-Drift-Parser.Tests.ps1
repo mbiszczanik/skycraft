@@ -1496,6 +1496,13 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
             '1.3.8/Remediation | Create a remediation task/unchecked=1'
             '1.3.8/Remediation | Create a remediation task/stateOnly=1'
             '1.3.9/Allowed locations | Sweden Central | North Europe/checked=1,2'
+            # 2.1.9's Box tables (#680): access stays ticked, forwarded traffic is ticked.
+            "2.1.9/Allow 'dev-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'/checked=0"
+            "2.1.9/Allow 'dev-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'/stateOnly=0"
+            "2.1.9/Allow 'dev-skycraft-swc-vnet' to receive forwarded traffic from 'platform-skycraft-swc-vnet'/checked=0"
+            "2.1.9/Allow 'platform-skycraft-swc-vnet' to access 'dev-skycraft-swc-vnet'/checked=0"
+            "2.1.9/Allow 'platform-skycraft-swc-vnet' to access 'dev-skycraft-swc-vnet'/stateOnly=0"
+            "2.1.9/Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'dev-skycraft-swc-vnet'/checked=0"
             '2.3.11/Enable TCP Reset/checked=0'
             '2.3.12/Enable TCP Reset/checked=0'
             # One per production load balancing rule (world, auth).

@@ -225,7 +225,20 @@ without a browser. Rules (issue #189):
     Property or Setting, each row becomes a 'field' item (label, value). When it is Name or Tag,
     each row becomes a 'tag' item (name, value), typed into the Portal's Tags grid by row rather
     than looked up as a labelled control. Backticks and bold are stripped from both cells.
-    Every other table is informational and is not read.
+    When it is Box (#680), each row whose label is bold is a stated check box, the 'action' item
+    'Leave **X** checked' or 'Check **X**' gives (BOX_STATES, a remark in parentheses dropped):
+    'Ticked (default)' and 'Ticked' keep it checked ('"stateOnly"'), 'Tick it' checks it,
+    'Unticked' and 'Leave clear' keep it clear ('"stateOnly"'), 'Clear' clears it (2.1.9). A row
+    whose label is not bold ('The gateway and route server boxes') or whose value is no such
+    state is no item. Unlike other labels, its quotes are kept: "Allow 'a' to access 'b'".
+  * A table that is no form, has two columns or more and follows a line that asks for its rows
+    to be entered (TABLE_INTRO: 'fill in', 'add', 'create', 'enter' or 'with these values', the
+    text ending with a colon, and no check list's introduction), once the step's first numbered
+    item has come, is one 'unread' item {kind, header, line} at the header's line: the header's
+    cells, markup stripped, joined with ' | ' (#680, 1.3.16's 'Type | % of budget'). The runner
+    cannot enter such rows, so it records the item as unknown and the step does not pass.
+    Every other table is informational and is not read, also one before the first numbered
+    item, whose numbered items enter the rows themselves (4.2.3).
   * A step whose read body holds no numbered list item (1.3.14 and 2.2.16 explain a concept in
     bullet lists) gives no action, navigation or search item from its lists; its fields and
     tags (form tables, 3.2.10, 3.2.11, and 'Label: **value**' list items) stay (#342).
@@ -317,6 +330,9 @@ Known gaps. Spec #189 records only lab 1.1; fix these before another lab is reco
     Value table turn its fields into checks. No guide has either shape today.
   * A fenced code block between an introduction and a form table is blanked out like any
     other, so the table after it is still read as checks. No guide has this shape today.
+  * A table of rows to enter before the step's first numbered item gives no 'unread' item
+    (#680): 2.2.12's 'Create three NSGs ...:' table, which its numbered items repeat 'for each
+    of the three rows', is not read, and the runner goes through those items once.
 
 Usage: python parse.py <path/to/lab-guide-X.Y.md> [--out steps.json] [--repo-root <dir>]
 """
@@ -506,6 +522,14 @@ STATE_LIST = re.compile(r"\s*(?:,\s*(?:and\s+|or\s+)?|(?:and|or)\s+)", re.IGNORE
 # 'Parameter | Value' lists CLI flags and is not a form.
 FIELD_FIRST_HEADERS = {"field", "property", "setting"}   # rows become 'field' items
 TAG_FIRST_HEADERS = {"name", "tag"}                        # rows become 'tag' items
+BOX_FIRST_HEADER = "box"                                   # rows become stated check boxes (#680)
+# A Box table's value, remark in parentheses dropped: (checked, stateOnly) as 'Leave **X** checked'
+# (a state to keep, no click) or 'Check **X**' (a state to set) gives it.
+BOX_STATES = {"ticked": (True, True), "tick it": (True, False),
+              "unticked": (False, True), "leave clear": (False, True), "clear": (False, False)}
+# A line that asks for a table's rows to be entered: 'Fill in three rows ...:', 'Add four subnets
+# ...:', '... with these values:' (#680). Its text, markup stripped, ends with a colon.
+TABLE_INTRO = re.compile(r"\b(?:fill in|add|create|enter|with these values)\b", re.IGNORECASE)
 
 NON_UI_BOLD = {
     "Expected Result", "Note", "Tip", "Important", "Warning", "Why", "SkyCraft Choice",
@@ -940,13 +964,43 @@ def table_form(header: list[str]) -> str | None:
         return "field"
     if first in TAG_FIRST_HEADERS:
         return "tag"
+    if first == BOX_FIRST_HEADER:
+        return "box"
     return None
 
 
+def introduces_table(text: str) -> bool:
+    """Whether a line's text asks for the rows of the table after it to be entered (TABLE_INTRO,
+    #680); a line that introduces checks (introduces_checks) does not."""
+    li = LIST_ITEM.match(text)
+    plain = strip_value_markup(li.group("text") if li else text)
+    return plain.endswith(":") and bool(TABLE_INTRO.search(plain)) and not introduces_checks(plain)
+
+
+def box_item(cells: list[str], number: int) -> dict | None:
+    """The stated check box of one '| **Label** | Ticked |' row of a Box table (#680), as
+    list_item reads 'Leave **Label** checked' or 'Check **Label**'; None for a row whose label is
+    not bold or whose value is no state of BOX_STATES."""
+    bold = re.fullmatch(BOLD.pattern, cells[0])
+    value = re.sub(r"\s*\([^)]*\)", "", strip_value_markup(cells[1])).strip().rstrip(".").lower()
+    if not bold or value not in BOX_STATES:
+        return None
+    checked, only = BOX_STATES[value]
+    # Not clean_label: it strips the closing quote of "Allow 'a' to access 'b'".
+    item = {"kind": "action", "labels": [unescape(bold.group("text")).strip().lstrip("*").strip()],
+            "checked" if checked else "unchecked": [0]}
+    if only:
+        item["stateOnly"] = [0]
+    item["line"] = number
+    return item
+
+
 def table_row_item(cells: list[str], form: str | None, number: int) -> dict | None:
-    """The field or tag item for one data row of a form table; None for any other row."""
+    """The field, tag or check box item for one data row of a form table; None for any other row."""
     if not form or len(cells) < 2 or not cells[0]:
         return None
+    if form == "box":
+        return box_item(cells, number)
     key, value = clean_label(strip_value_markup(cells[0])), strip_value_markup(cells[1])
     if form == "field":
         return field_item(key, value, number)
@@ -1212,7 +1266,9 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
     items: list[dict] = []
     images: list[str] = []
     in_table = False
-    form: str | None = None               # "field", "tag" or None (informational) for this table
+    form: str | None = None               # "field", "tag", "box" or None (informational) for this table
+    before = ""                           # the last line with text before a table
+    numbered = False                      # a numbered item came before: the step's lists have begun
     for number, line in lines:
         if line == HIDDEN:
             continue                      # a commented-out line neither ends nor extends a table
@@ -1225,10 +1281,17 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
                 continue
             if not in_table:
                 in_table, form = True, table_form(cells)   # the header row
+                if form is None and len(filled) >= 2 and numbered and introduces_table(before):
+                    # Rows to enter that no rule reads: the runner must not pass the step (#680).
+                    items.append({"kind": "unread", "header": " | ".join(strip_value_markup(c) for c in cells),
+                                  "line": number})
                 continue
             item = table_row_item(cells, form, number)
         else:
             in_table = False
+            if line.strip():
+                before = line
+                numbered = numbered or bool(ORDERED_ITEM.match(line))
             li = LIST_ITEM.match(line)
             item = list_item(li.group("text"), number, captions) if li else None
         if item:
