@@ -3049,6 +3049,21 @@ class FindOnScreenTests(RunnerTestCase):
         record, _ = self.act(screen, self.PERFORMANCE, "Performance", value="Standard")
         self.assertEqual((record["outcome"], record["observed"]), ("match", "already set"))
 
+    def test_a_value_names_a_radio_followed_by_its_description(self) -> None:
+        # Step 4.1.2 on the React form (#657): no colon, and the group is reached by its role.
+        options = (self.radio(self.STANDARD.replace(":", "")), self.radio(self.PREMIUM.replace(":", "")))
+        group = ScreenNode(attrs={"role": "radiogroup"}, children=Screen(*options))
+        standard, premium = (node for _, _, node in options)
+        record, _ = self.act(Screen(("radiogroup", "Performance", group)), self.PERFORMANCE, "Performance",
+                             value="Premium")
+        self.assertEqual((record["outcome"], standard.checked, premium.checked), ("match", False, True))
+
+    def test_a_description_match_needs_a_capital_and_comes_last(self) -> None:
+        names = ["Standard Recommended for most", "Premium Recommended", "Standardized storage"]
+        self.assertEqual(run.radio_matches(names, "standard"), [0])
+        self.assertEqual(run.radio_matches(["Standard lowercase"], "Standard"), [])
+        self.assertEqual(run.radio_matches(["Standard Recommended", "Standard"], "Standard"), [1])
+
     def test_an_exact_name_wins_over_a_part_before_a_colon(self) -> None:
         screen, (exact, prefixed) = self.radio_group(self.radio("Standard"), self.radio("Standard: legacy"))
         record, _ = self.act(screen, self.PERFORMANCE, "Performance", value="Standard")
