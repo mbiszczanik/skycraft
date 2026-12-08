@@ -150,9 +150,10 @@ The Advisor alert `Advisor-Cost-Recommendations` and its action group `skycraft-
 
 ### Step 1.3.2: Tag Production Resource Group
 
-1. Navigate to **prod-skycraft-swc-rg**
-2. Click **Tags**
-3. Add these tags:
+1. In Azure Portal, search for **Resource groups**
+2. Click **prod-skycraft-swc-rg**
+3. Click **Tags**
+4. Add these tags:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -161,15 +162,16 @@ The Advisor alert `Advisor-Cost-Recommendations` and its action group `skycraft-
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-4. Click **Apply**
+5. Click **Apply**
 
 **Note**: If the tags are already there with these values, **Apply** stays greyed out and there is nothing to do (as in Step 1.3.1).
 
 ### Step 1.3.3: Tag Platform Services Resource Group
 
-1. Navigate to **platform-skycraft-swc-rg**
-2. Click **Tags**
-3. Add tags:
+1. In Azure Portal, search for **Resource groups**
+2. Click **platform-skycraft-swc-rg**
+3. Click **Tags**
+4. Add tags:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -178,7 +180,7 @@ The Advisor alert `Advisor-Cost-Recommendations` and its action group `skycraft-
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-4. Click **Apply**
+5. Click **Apply**
 
 **Note**: If the tags are already there with these values, **Apply** stays greyed out and there is nothing to do (as in Step 1.3.1).
 
@@ -639,16 +641,17 @@ Locks applied at parent scope (subscription/resource group) are inherited by chi
 
 ### Step 1.3.13: Apply CanNotDelete Lock to Platform Resource Group
 
-1. Navigate to **platform-skycraft-swc-rg**
-2. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks** → **+ Add**
-3. Create lock:
+1. In Azure Portal, search for **Resource groups**
+2. Click **platform-skycraft-swc-rg**
+3. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks** → **+ Add**
+4. Create lock:
    - Lock name: `lock-no-delete-platform`
    - Lock type: **Delete**
    - Notes: `Cannot delete resource or child resources.`
 
 **Note**: As in Step 1.3.11, **Lock type** starts at **Read-only**: change it to **Delete**.
 
-4. Click **OK**
+5. Click **OK**
 
 ### Step 1.3.14: Understand Lock Hierarchy and Remove the Two Locks
 
