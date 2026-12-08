@@ -1103,7 +1103,7 @@ nslookup game.skycraft.example.com
 
 **Prod Load Balancer**:
 
-4. Navigate to `prod-skycraft-swc-lb`
+4. Navigate to **prod-skycraft-swc-lb**
 5. Verify same configuration
 
 **Expected Result**: Both load balancers fully configured and ready to distribute traffic (VMs will be added in Module 3).
