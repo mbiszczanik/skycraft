@@ -2123,6 +2123,24 @@ class DismissCalloutTests(unittest.TestCase):
         self.assertEqual((first.clicked, second.clicked), (0, 0))
 
 
+class CommandBarTests(unittest.TestCase):
+    """only_one (#647): an empty list's two '+ Create' buttons, the view header's is the command."""
+
+    @staticmethod
+    def button(place: str) -> "ScreenNode":
+        return ScreenNode(attrs={"view-place": place})
+
+    def test_the_command_bars_button_wins_over_the_empty_states(self) -> None:
+        header, body = self.button("header"), self.button("body")
+        self.assertIs(run.only_one([body, header]), header)
+
+    def test_two_in_the_content_or_two_in_the_command_bar_stay_ambiguous(self) -> None:
+        for places in (("body", "body"), ("header", "header"), ("header", ""), ("header", "body", "")):
+            with self.subTest(places=places):
+                with self.assertRaises(run.Ambiguous):
+                    run.only_one([self.button(place) for place in places])
+
+
 class BladeStillLoadingTests(unittest.TestCase):
     """blade_still_loading: whether a blade's frame is open while its content is not rendered
     yet (issue #233), from the accessibility outline (role, name) in tree order; aria_outline:
@@ -2337,6 +2355,8 @@ class ScreenNode(FakeElement):
                 raise run.PlaywrightError("element was detached")
             return [self.tag, self.attrs.get("role", ""), self.attrs.get("type", "").lower(),
                     self.attrs.get("aria-haspopup", "").lower(), self.editable]
+        if script == run.VIEW_PLACE_JS:
+            return self.attrs.get("view-place", "")
         if "tagName" in script:                     # fill_field: [tag, type]
             return [self.tag, self.attrs.get("type", "")]
         raise NotImplementedError(script)
