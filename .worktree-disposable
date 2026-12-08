@@ -1,0 +1,7 @@
+# Ignored outputs of live runs that the next run writes again; the worktree clean-up may delete them.
+# Hidden files (tools/.lab-cycle-state.json, tools/.guide-drift-state.json) cannot be listed here,
+# and tools/.guide-drift-auth.json, the saved Portal sign-in, must never be.
+testResults.xml
+tools/lab-cycle-logs/
+tools/lab-cycle-report.md
+tools/guide-drift-logs/
