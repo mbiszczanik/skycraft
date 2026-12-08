@@ -6125,6 +6125,23 @@ class DisplayNameTests(RunnerTestCase):
         self.assertEqual(entry["result"], {"text": "Group created"})
         self.assertNotIn("Khadgar", (self.tmp / "rec.json").read_text(encoding="utf-8"))
 
+    def test_a_check_text_from_the_guide_is_kept_though_it_holds_a_seen_name(self) -> None:
+        # #654: 'Microsoft.Sql' at step 2.2.21, with a seen name 'Microsoft'.
+        r = self.runner_seeing("Microsoft")
+        r.ask = Answers("Microsoft.Sql")
+        entry = r.step_entry({"id": "9.9.1"})
+        with mock.patch.object(run, "text_on_screen", lambda page, text: True), redirect_stdout(io.StringIO()):
+            r.check_result({"id": "9.9.1", "expected": "Microsoft.Sql; Microsoft.Storage"}, entry)
+        self.assertEqual((len(r.ask.prompts), entry["result"]), (1, {"text": "Microsoft.Sql"}))
+
+    def test_a_refused_text_names_its_own_words_that_match(self) -> None:
+        r = self.runner_seeing(self.ENTRY)
+        r.ask = Answers(f"{self.ENTRY} created", "")
+        out = io.StringIO()
+        with mock.patch.object(run, "text_on_screen", lambda page, text: True), redirect_stdout(out):
+            r.check_result({"id": "9.9.1", "expected": "x"}, r.step_entry({"id": "9.9.1"}))
+        self.assertIn(f"its words '{self.ENTRY.casefold()}'", out.getvalue())
+
     def test_a_view_with_a_name_is_recorded_as_none_and_says_why(self) -> None:
         r = self.runner_seeing(self.ENTRY)
         r.page.url = address("Microsoft_AAD_UsersAndTenants/UserProfileMenuBlade/~/overview/name/Khadgar%20Archmage")

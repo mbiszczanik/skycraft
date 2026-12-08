@@ -382,6 +382,11 @@ class EntryNames:
             node[ENTRY_END] = {}
 
     def held_by(self, name: str) -> bool:
+        return self.held_words(name) is not None
+
+    def held_words(self, name: str) -> tuple[str, ...] | None:
+        """The words of `name`, case-folded, that make up the first entry it holds (held_by); None
+        when it holds none. They are the name's own words, so saying them reveals no entry."""
         words = entry_words(name)
         for start in range(len(words)):
             node = self.trie
@@ -389,14 +394,14 @@ class EntryNames:
             # registered) guard the same bound: with the cap alone, a walk would stop by itself
             # one lookup later, where the trie has no deeper word; the window keeps the bound at
             # exactly ENTRY_WORDS_MAX whatever the trie holds.
-            for word in words[start:start + ENTRY_WORDS_MAX]:
+            for end, word in enumerate(words[start:start + ENTRY_WORDS_MAX], start + 1):
                 self.steps += 1
                 node = node.get(word)
                 if node is None:
                     break
                 if ENTRY_END in node:
-                    return True
-        return False
+                    return words[start:end]
+        return None
 
 
 def is_portal_label(candidate: Candidate) -> bool:
