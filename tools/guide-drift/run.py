@@ -2314,10 +2314,14 @@ class Runner:
         """Whether `text` holds, as whole words, a display name this run has seen (#320): a
         directory object's, or the signed-in account's. Looks at the screen first, so a name
         shown right now counts before the run has moved on."""
+        return self.held_words(text) is not None
+
+    def held_words(self, text: str | None) -> tuple[str, ...] | None:
+        """The words of `text` that make up the seen display name it holds (holds_name), or None."""
         if not text:
-            return False
+            return None
         self.learn_names()
-        return self.named.held_by(text)
+        return self.named.held_words(text)
 
     def remember(self, step: dict, item: dict, label: str, entry: dict | None) -> None:
         if entry is not None:
@@ -3282,9 +3286,11 @@ class Runner:
                 if not self.recordable(answer):
                     print("That text holds an id, an address or a secret, which the recording cannot keep; "
                           "type a shorter text, or press Enter if it is not observable.")
-                elif self.holds_name(answer):
-                    print("That text holds a display name seen in this run, which the recording cannot "
-                          "keep; type a shorter text, or press Enter if it is not observable.")
+                # Text the guide's own check list or Expected Result holds is public already (#654).
+                elif (words := self.held_words(answer)) and answer.strip().casefold() not in shown.casefold():
+                    print(f"That text holds a display name seen in this run (its words '{' '.join(words)}'), "
+                          "which the recording cannot keep; type a shorter text, or press Enter if it is "
+                          "not observable.")
                 else:
                     break
             held = {"text": self.redactor.redact(answer)} if answer else None
