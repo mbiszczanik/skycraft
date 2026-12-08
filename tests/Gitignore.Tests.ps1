@@ -127,3 +127,32 @@ Describe '.gitignore - required ignore patterns' {
         } finally { Pop-Location }
     }
 }
+
+# .worktree-disposable lists what the worktree clean-up may delete (#639): only ignored run outputs.
+Describe '.worktree-disposable - only ignored run outputs' {
+    BeforeAll {
+        $script:Disposable = @(Get-Content -LiteralPath (Join-Path $script:RepoRoot '.worktree-disposable') |
+                ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+    }
+
+    It 'lists at least one path' {
+        $script:Disposable.Count | Should -BeGreaterThan 0
+    }
+
+    It 'lists only paths .gitignore ignores' {
+        Push-Location $script:RepoRoot
+        try {
+            foreach ($line in $script:Disposable) {
+                $probe = if ($line.EndsWith('/')) { "${line}example.txt" } else { $line }
+                git check-ignore -q --no-index $probe
+                $LASTEXITCODE | Should -Be 0 -Because "'$line' in .worktree-disposable must be ignored, or the clean-up could delete tracked work"
+            }
+        } finally { Pop-Location }
+    }
+
+    It 'never lists the saved Portal sign-in or the guide-drift recordings' {
+        foreach ($line in $script:Disposable) {
+            $line | Should -Not -Match 'auth|recordings' -Because 'they cannot be rebuilt by a later run'
+        }
+    }
+}
