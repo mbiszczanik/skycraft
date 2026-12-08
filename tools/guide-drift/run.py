@@ -1197,14 +1197,41 @@ class ReadOnly(LookupError):
     rather than after fill() has waited out its timeout."""
 
 
+# The element's left and the left and right of its nearest ancestor that scrolls sideways and is
+# narrower than its content (overflow-x auto or scroll), in the element's frame; null without one.
+# A grid's row commands past its right edge (the Locks list's Delete, 1.3.14, #674) are in one.
+SCROLL_PARENT_JS = r"""e => {
+  for (let n = e.parentElement; n; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowX;
+    if ((o === 'auto' || o === 'scroll') && n.scrollWidth > n.clientWidth) {
+      const a = n.getBoundingClientRect();
+      return [e.getBoundingClientRect().left, a.left, a.right];
+    }
+  }
+  return null;
+}"""
+
+
 def in_window_columns(element: Locator, viewport: dict | None) -> bool:
     """Whether the element overlaps the window horizontally. The Portal parks earlier blades off
     to the side (far left), where the DOM still calls them visible; acting on one is a guess.
     Vertical position does not count: long forms and lists scroll, and the runner scrolls an
-    element into view before acting on it."""
+    element into view before acting on it. For the same reason an element right of the window
+    counts when a sideways-scrolling ancestor that overlaps the window holds it (SCROLL_PARENT_JS)."""
     if viewport is None:
         return True
-    return overlaps_columns(element.bounding_box(timeout=1000), viewport)
+    box = element.bounding_box(timeout=1000)
+    if overlaps_columns(box, viewport):
+        return True
+    if box is None or box["x"] < viewport["width"]:
+        return False
+    # Right of the window: it counts when a horizontally scrolling ancestor in the window holds it (#674).
+    found = element.evaluate(SCROLL_PARENT_JS, timeout=1000)
+    if found is None:
+        return False
+    own_left, parent_left, parent_right = found
+    shift = box["x"] - own_left          # the frame's offset in the window
+    return overlaps_columns({"x": parent_left + shift, "width": parent_right - parent_left}, viewport)
 
 
 def overlaps_columns(box: dict | None, viewport: dict) -> bool:

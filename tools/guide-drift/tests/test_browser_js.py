@@ -422,6 +422,19 @@ class ClippedToolbarTests(BrowserTestCase):
         self.assertTrue(run.receives_click(self.page.locator("#fix")))
         self.assertEqual(run.find_exact(self.page, "Create a remediation task").evaluate("e => e.id"), "fix")
 
+    def test_a_row_command_past_a_scrolling_grid_edge_is_found(self) -> None:
+        # The Locks list's Delete (1.3.14, #674): the grid scrolls sideways and the command is right of the window.
+        def grid(overflow: str) -> None:
+            self.show(f'<div style="position: absolute; left: 1000px; width: 400px; overflow-x: {overflow}">'
+                      '<div role=row style="width: 1200px; white-space: nowrap">'
+                      '<span style="display: inline-block; width: 1100px">lock-a</span>'
+                      '<button id=row-delete>Delete</button></div></div>')
+        grid("auto")
+        self.assertGreater(self.page.locator("#row-delete").bounding_box()["x"], VIEWPORT["width"])
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Delete")), "row-delete")
+        grid("hidden")                          # no scroll can bring it into the window
+        self.assertIsNone(run.find_exact(self.page, "Delete"))
+
     def test_the_command_in_the_open_overflow_is_found(self) -> None:
         self.toolbar(menu=True)
         self.assertEqual(self.id_of(run.find_exact(self.page, "Delete resource group")), "menu-delete")
