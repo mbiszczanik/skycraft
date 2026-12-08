@@ -328,7 +328,7 @@ from playwright.sync_api import Browser, Error as PlaywrightError, Frame, Locato
 sys.path.insert(0, str(Path(__file__).parent))
 from decide import DECORATIONS, decoration_of  # noqa: E402
 from recording import literal_pattern  # noqa: E402
-from decide import Candidate, Decision, HumanDecider, ReplayDecider, decide  # noqa: E402
+from decide import Candidate, Decision, HumanDecider, ReplayDecider, decide, label_key  # noqa: E402
 from recording import (LABEL_ROLES, REMARK, EntryNames, Redactor, checkbox_state, env_secrets,  # noqa: E402
                        missing_env, field_action, rejected_candidates, resource_name, skip_reason,
                        fully_decoded, same_blade, start_blade, view_blade, write_json)
@@ -2267,10 +2267,13 @@ class Runner:
         self.learn_names()
         return self.named.held_by(text)
 
-    def remember(self, step: dict, label: str, entry: dict | None) -> None:
+    def remember(self, step: dict, item: dict, label: str, entry: dict | None) -> None:
         if entry is not None:
-            self.step_entry(step)["labels"][label] = entry
+            self.step_entry(step)["labels"][label_key(step, item, label)] = entry
             self.save_recording()
+
+    def recorded(self, step: dict, item: dict, label: str) -> bool:
+        return label_key(step, item, label) in self.recording["steps"].get(step["id"], {}).get("labels", {})
 
     # -- one label -------------------------------------------------------------------------
 
@@ -2524,7 +2527,7 @@ class Runner:
         label that was not found shows there whether the blade was taken for loaded, so the check
         can be tuned without another live run. Not for a label the recording already holds a
         decision for: replay settles it, and the person is not asked."""
-        if self.page.is_closed() or label in self.recording["steps"].get(step["id"], {}).get("labels", {}):
+        if self.page.is_closed() or self.recorded(step, item, label):
             return
         if outline is None:
             outline = aria_outline(self.page)
@@ -2678,7 +2681,7 @@ class Runner:
                     return self.looking_for(label, lookup)
 
                 look = renew()
-                if form_start and label not in self.recording["steps"].get(step["id"], {}).get("labels", {}):
+                if form_start and not self.recorded(step, item, label):
                     element = self.find_form(step, item, label, value or "", look, renew)
                 else:
                     element = in_time(self.page, look)
@@ -2723,7 +2726,7 @@ class Runner:
                 entry = (None if self.failure_on_screen
                          else decision.to_recording(rejected_candidates(candidates, label, decision.name), now()))
                 if decision.kind == "ignore" or decision.severity == "blocking":
-                    self.remember(step, label, entry)     # nothing to act on: record at once
+                    self.remember(step, item, label, entry)     # nothing to act on: record at once
                 else:
                     pending = entry
             if decision.name and decision.severity != "blocking":
@@ -2790,7 +2793,7 @@ class Runner:
             record.update(outcome="unknown", observed=error_text(error))
             return record
         # Replay must never inherit a choice the runner could not act on.
-        self.remember(step, label, pending)
+        self.remember(step, item, label, pending)
         # shortcut: a plain click on an option or radio found by its own name is not seen, only fields,
         # stated items and decisions for such roles; enough for the reload guard (#614 review).
         if kind == "field" or state is not None or decision.role in VALUE_CHOICE_ROLES:
