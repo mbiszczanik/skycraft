@@ -2477,6 +2477,9 @@ class ScreenLocator:
     def nth(self, index: int):
         return self.nodes[index]
 
+    def all(self) -> list:
+        return list(self.nodes)
+
     evaluate_all_fails = False
     evaluated_all: list = []        # the scripts evaluate_all was given
 
@@ -2939,6 +2942,31 @@ class FindOnScreenTests(RunnerTestCase):
         with mock.patch.object(run, "all_frames", lambda page: [screen]):
             self.assertIs(run.find_field(FakePage(), "Group description"), area)
         self.assertEqual(looked_at, ["header"])
+
+    @staticmethod
+    def beside(*boxes) -> tuple:
+        """Visible text 'Select existing resource group' with an info icon, whose next element
+        (BESIDE_XPATH) holds `boxes`, and the screen with a second 'Resource group' elsewhere."""
+        row = ScreenNode(children=Screen(*boxes))
+        text = ScreenNode(interactive=False)
+        text.locator = lambda selector: row if selector == f"xpath={run.BESIDE_XPATH}" else ScreenLocator([])
+        other = ScreenNode(attrs={"role": "combobox"})
+        return Screen(("text", "Select existing resource group", text), ("combobox", "Resource group", other))
+
+    def test_a_field_beside_text_of_the_label_is_found_when_no_field_carries_it(self) -> None:
+        # Create Advisor Alerts, step 1.3.7 (#672): the combo box is named 'Resource group'.
+        mine = ScreenNode(attrs={"role": "combobox"})
+        screen = self.beside(("combobox", "Resource group", mine))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIs(run.find_field(FakePage(), "Select existing resource group"), mine)
+
+    def test_text_beside_two_fields_or_a_list_finds_nothing(self) -> None:
+        for boxes in ((("textbox", "a", ScreenNode()), ("combobox", "b", ScreenNode())),
+                      (("combobox", "Resource group", ScreenNode()), ("row", "r", ScreenNode()))):
+            with self.subTest(boxes=[b[0] for b in boxes]):
+                screen = self.beside(*boxes)
+                with mock.patch.object(run, "all_frames", lambda page: [screen]):
+                    self.assertIsNone(run.find_field(FakePage(), "Select existing resource group"))
 
     DESCRIPTION = {"kind": "field", "label": "Group description", "value": "x", "line": 6}
 
