@@ -543,14 +543,14 @@ Add-AzVirtualNetworkPeering -Name 'prod-to-hub' -VirtualNetwork $prod -RemoteVir
 
 ![Hub to Dev Peering](./images/step-2.1.11.png)
 
-3. Navigate to **dev-skycraft-swc-vnet** → **Settings** (expand it if it is collapsed) → **Peerings**.
+3. Navigate to `dev-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) → **Peerings**.
 4. Verify peering exists:
 
 | Peering Name | Peering sync status | Peering state | Remote virtual network name |
 | ------------ | ------------------- | ------------- | --------------------------- |
 | dev-to-hub   | Fully Synchronized  | Connected     | platform-skycraft-swc-vnet  |
 
-5. Navigate to **prod-skycraft-swc-vnet** → **Settings** (expand it if it is collapsed) → **Peerings**.
+5. Navigate to `prod-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) → **Peerings**.
 6. Verify peering exists:
 
 | Peering Name | Peering sync status | Peering state | Remote virtual network name |
