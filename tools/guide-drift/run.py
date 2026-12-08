@@ -397,6 +397,10 @@ DEPLOYMENT_SAY_S = 60
 # A blade's or pane's close button, named after its title: "Close content 'New Group'". The title
 # reads 'undefined' while the blade's content is still loading.
 BLADE_CLOSE = re.compile(r"^Close content '(?P<title>.*)'$")
+# The close button of a callout the Portal opens over a form after a choice; while it is open the
+# form's controls are out of the accessibility tree (#656: 'Compare workloads' after a storage
+# account's Primary service).
+CALLOUT_DISMISS = re.compile(r"^dismiss$", re.IGNORECASE)
 UNTITLED_BLADE = "undefined"
 # What blade_still_loading() answers: a close button titled 'undefined', or a titled blade with no
 # content after its heading.
@@ -1029,6 +1033,23 @@ def unique_visible(page: Page, make_locator: Callable[[Frame], Locator]) -> Loca
     """The one visible element `make_locator(frame)` matches across all frames, or None when there
     is none; raises Ambiguous when there are several."""
     return only_one(visible_across_frames(page, make_locator))
+
+
+def dismiss_callout(page: Page) -> bool:
+    """Close a callout the Portal opened over a blade: click the button named 'dismiss'
+    (CALLOUT_DISMISS) of a visible dialog when it has exactly one such button, and nothing else
+    (#656). True when one was clicked; any other dialog is left to the person."""
+    for frame in all_frames(page):
+        try:
+            for dialog in visible_in(frame.locator("[role=dialog]"), None):
+                buttons = visible_in(dialog.get_by_role("button", name=CALLOUT_DISMISS), None)
+                if len(buttons) == 1:
+                    buttons[0].click(timeout=FIND_TIMEOUT_MS)
+                    page.wait_for_timeout(SETTLE_MS // 2)
+                    return True
+        except PlaywrightError:     # the frame or the dialog went away mid-check
+            continue
+    return False
 
 
 def text_on_screen(page: Page, text: str) -> bool:
@@ -2424,7 +2445,8 @@ class Runner:
         it has ended, `look` (or a fresh one from `renew`) gets FIND_TIMEOUT_MS again before the
         blade is checked. A new failure, or a deployment past the longest wait, raises
         DeploymentStopped once the outline is kept. Without a deployment the screen is read once
-        for both checks (frame_snapshots)."""
+        for both checks (frame_snapshots). A callout over the blade is closed first
+        (dismiss_callout, #656), and `look` gets FIND_TIMEOUT_MS again."""
         snapshots = frame_snapshots(self.page)
         try:
             waited, found = self.wait_for_deployment(f"'{label}'", look, snapshots)
@@ -2434,6 +2456,12 @@ class Runner:
         if found is not None:
             return found
         if waited is not None:
+            found = in_time(self.page, renew() if renew else look)
+            if found is not None:
+                return found
+            snapshots = frame_snapshots(self.page)
+        if dismiss_callout(self.page):
+            print(f"A callout covered the blade: closed it with its 'dismiss' button before looking for '{label}' again.")
             found = in_time(self.page, renew() if renew else look)
             if found is not None:
                 return found

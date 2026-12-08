@@ -2035,6 +2035,40 @@ class SnapshotKeyTests(unittest.TestCase):
                          {("link", "Deepest"): True, ("link", "Top"): False})
 
 
+class DismissCalloutTests(unittest.TestCase):
+    """dismiss_callout (#656): a dialog's one 'dismiss' button is clicked, nothing else is."""
+
+    @staticmethod
+    def page(*entries) -> FakePage:
+        page = FakePage()
+        page.main_frame = Screen(*entries)
+        page.frames = [page.main_frame]
+        return page
+
+    def test_a_dialog_with_a_dismiss_button_is_closed(self) -> None:
+        dismiss, compare = ScreenNode(), ScreenNode()
+        dialog = ScreenNode(children=Screen(("button", "dismiss", dismiss), ("button", "Compare workloads", compare)))
+        self.assertTrue(run.dismiss_callout(self.page(("dialog", "", dialog))))
+        self.assertEqual((dismiss.clicked, compare.clicked), (1, 0))
+
+    def test_a_dialog_without_one_is_left_alone(self) -> None:
+        close, ok = ScreenNode(), ScreenNode()
+        dialog = ScreenNode(children=Screen(("button", "Close", close), ("button", "OK", ok)))
+        self.assertFalse(run.dismiss_callout(self.page(("dialog", "", dialog))))
+        self.assertEqual((close.clicked, ok.clicked), (0, 0))
+
+    def test_a_dismiss_button_outside_a_dialog_is_left_alone(self) -> None:
+        dismiss = ScreenNode()
+        self.assertFalse(run.dismiss_callout(self.page(("button", "Dismiss", dismiss))))
+        self.assertEqual(dismiss.clicked, 0)
+
+    def test_two_dismiss_buttons_in_one_dialog_are_left_alone(self) -> None:
+        first, second = ScreenNode(), ScreenNode()
+        dialog = ScreenNode(children=Screen(("button", "dismiss", first), ("button", "Dismiss", second)))
+        self.assertFalse(run.dismiss_callout(self.page(("dialog", "", dialog))))
+        self.assertEqual((first.clicked, second.clicked), (0, 0))
+
+
 class BladeStillLoadingTests(unittest.TestCase):
     """blade_still_loading: whether a blade's frame is open while its content is not rendered
     yet (issue #233), from the accessibility outline (role, name) in tree order; aria_outline:
