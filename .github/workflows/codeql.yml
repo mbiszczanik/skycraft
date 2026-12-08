@@ -59,9 +59,10 @@ jobs:
           $excused = @{}
           try {
               for ($page = 1; ; $page++) {
-                  $batch = @(Invoke-RestMethod -Uri "$api`?state=dismissed&tool_name=CodeQL&per_page=100&page=$page" -Headers $headers -ErrorAction Stop)
+                  # Invoke-RestMethod emits a JSON array as one object; Write-Output unrolls it.
+                  $batch = @(Invoke-RestMethod -Uri "$api`?state=dismissed&tool_name=CodeQL&per_page=100&page=$page" -Headers $headers -ErrorAction Stop | Write-Output)
                   foreach ($alert in $batch) {
-                      foreach ($instance in @(Invoke-RestMethod -Uri "$api/$($alert.number)/instances?ref=$ref&per_page=100" -Headers $headers -ErrorAction Stop)) {
+                      foreach ($instance in @(Invoke-RestMethod -Uri "$api/$($alert.number)/instances?ref=$ref&per_page=100" -Headers $headers -ErrorAction Stop | Write-Output)) {
                           if ($instance.commit_sha -ne $env:GITHUB_SHA) { continue }
                           $key = "$($alert.rule.id)|$($instance.location.path)|$($instance.location.start_line)"
                           if (-not $excused.ContainsKey($key)) { $excused[$key] = [System.Collections.Generic.Queue[int]]::new() }
