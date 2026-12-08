@@ -728,7 +728,7 @@ Describe 'parse.py - lab 1.3, a lock type is a field, not a click on Delete' {
 
     It 'reads step 1.3.13 as the lock form: name, type and notes as fields' {
         $step = $script:Lab13.steps | Where-Object id -eq '1.3.13'
-        @($step.items.kind) | Should -Be @('action', 'navigation', 'field', 'field', 'field', 'action')
+        @($step.items.kind) | Should -Be @('search', 'action', 'navigation', 'field', 'field', 'field', 'action')
         @(($step.items | Where-Object kind -eq 'field').label) | Should -Be @('Lock name', 'Lock type', 'Notes')
         ($step.items | Where-Object label -eq 'Lock type').value | Should -Be 'Delete'
         @($step.items | ForEach-Object { $_.labels }) | Should -Not -Contain 'Delete'
@@ -812,13 +812,14 @@ Describe 'parse.py - labs 2.2, 2.3 and 4.1, lists to verify are checks, not fiel
            checks = @('Recordsets: 3 (the SOA record at @, which the Portal counts, and the two records you created: dev-db, prod-db); ' +
                       'Virtual Network Links: 3 (hub, dev, prod); Virtual Network Links With Registration: 2 (dev, prod)')
            expected = 'Private DNS configured for internal name resolution.' }
-        # The dev load balancer is checked before the step opens prod.
-        @{ id = '2.3.20'; labels = @('Load balancers', 'dev-skycraft-swc-lb', 'Overview', 'prod-skycraft-swc-lb')
-           order = @('navigation', 'action', 'check', 'action')
-           checks = @('Frontend IP: 1 (dev-skycraft-swc-lb-frontend with public IP); Backend pools: 3 (world, auth, outbound); ' +
-                      'Load balancing rules: 2 (port 8085, port 3724); Health probes: 2 (world, auth); ' +
-                      'Outbound rules: 1 (dev-skycraft-swc-lb-outbound for the outbound pool; listed under Settings (expand it if it is collapsed) ' +
-                      [char]0x2192 + ' Outbound rules)')
+        # The dev load balancer is checked before the step opens prod, and prod on its own Overview (#691).
+        @{ id = '2.3.20'; labels = @('Load balancers', 'dev-skycraft-swc-lb', 'Overview', 'Load balancer', 'prod-skycraft-swc-lb', 'Overview')
+           order = @('navigation', 'action', 'check', 'search', 'action', 'action', 'check')
+           checks = @(foreach ($tier in 'dev', 'prod') {
+                   "Frontend IP: 1 ($tier-skycraft-swc-lb-frontend with public IP); Backend pools: 3 (world, auth, outbound); " +
+                   'Load balancing rules: 2 (port 8085, port 3724); Health probes: 2 (world, auth); ' +
+                   "Outbound rules: 1 ($tier-skycraft-swc-lb-outbound for the outbound pool; listed under Settings (expand it if it is collapsed) " +
+                   [char]0x2192 + ' Outbound rules)' })
            expected = 'Both load balancers fully configured and ready to distribute traffic (VMs will be added in Module 3).' }
     ) {
         $step = $script:CheckLabs['2.3'].steps | Where-Object id -eq $id

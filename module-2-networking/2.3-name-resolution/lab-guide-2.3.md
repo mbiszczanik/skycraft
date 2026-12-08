@@ -1103,8 +1103,15 @@ nslookup game.skycraft.example.com
 
 **Prod Load Balancer**:
 
-4. Navigate to **prod-skycraft-swc-lb**
-5. Verify same configuration
+4. In Azure Portal, search for **Load balancer**
+5. Click **prod-skycraft-swc-lb**
+6. Click **Overview**
+7. Verify:
+   - Frontend IP: 1 (prod-skycraft-swc-lb-frontend with public IP)
+   - Backend pools: 3 (world, auth, outbound)
+   - Load balancing rules: 2 (port 8085, port 3724)
+   - Health probes: 2 (world, auth)
+   - Outbound rules: 1 (`prod-skycraft-swc-lb-outbound` for the outbound pool; listed under **Settings** (expand it if it is collapsed) → **Outbound rules**)
 
 **Expected Result**: Both load balancers fully configured and ready to distribute traffic (VMs will be added in Module 3).
 
