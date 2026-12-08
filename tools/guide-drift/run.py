@@ -2859,8 +2859,12 @@ class Runner:
         try:
             # Found anywhere in the window's columns, maybe below the fold: bring it into view first.
             element.scroll_into_view_if_needed(timeout=FIND_TIMEOUT_MS)
-            toggle = toggle_kind(element)[0] if kind != "field" and state is not None else None
-            if toggle and element.is_checked(timeout=FIND_TIMEOUT_MS) == state:
+            # A field row may state a box's state too ('| Enable SFTP | unchecked |', #658).
+            want = checkbox_state(value or "") if kind == "field" else state
+            toggle = toggle_kind(element)[0] if want is not None else None
+            if kind == "field" and toggle == "radio":
+                toggle = None       # a radio's name may be the value ('Disabled'): fill_field decides
+            if toggle and element.is_checked(timeout=FIND_TIMEOUT_MS) == want:
                 note = "already set"      # nothing to do, also on a box greyed out in that state (#296)
             elif state_only and not toggle:
                 record.update(outcome="unknown",
