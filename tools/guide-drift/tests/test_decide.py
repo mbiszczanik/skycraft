@@ -157,8 +157,10 @@ class Replay(unittest.TestCase):
     def test_label_missing_asks(self):
         self.assertIsNone(self.replay(self.USE, label="Something else"))
 
-    def test_ambiguous_candidate_asks(self):
-        self.assertIsNone(self.replay(self.USE, [Candidate("button", "New group", count=2)]))
+    def test_a_candidate_shown_more_than_once_is_left_to_the_runner(self):
+        # #637: the runner picks the instance in the row the guide names, or refuses the click.
+        replayed = self.replay(self.USE, [Candidate("button", "New group", count=2)])
+        self.assertEqual((replayed.kind, replayed.role, replayed.name), ("drift", "button", "New group"))
 
     def test_same_name_twice_in_the_list_asks(self):
         twice = [Candidate("button", "New group"), Candidate("button", "New group")]

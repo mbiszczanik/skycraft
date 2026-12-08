@@ -3692,6 +3692,27 @@ class FindOnScreenTests(RunnerTestCase):
         self.assertEqual((record["outcome"], r.ask.prompts), ("match", []))
         self.assertEqual([radios[n].clicked for n in radios], [0, 1, 0])
 
+    def test_a_recorded_row_control_is_replayed_from_the_row_whose_cell_is_the_label(self) -> None:
+        # #637: replay ran into 13 radios 'Select' and asked again (run 20261207-193801).
+        self.recording["steps"]["9.9.1"]["labels"]["Allowed locations"] = {
+            "decision": "use", "role": "radio", "name": "Select", "severity": "misleading"}
+        screen, radios = self.picker("Allowed locations for resource groups", "Allowed locations", "Azure Cosmos DB allowed locations")
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.PICK, "Allowed locations", answers=[],
+                                 candidates=[run.Candidate("radio", "Select", count=3, in_entry=True)])
+        self.assertEqual((record["outcome"], r.ask.prompts), ("drift", []))
+        self.assertEqual([radios[n].clicked for n in radios], [0, 1, 0])
+
+    def test_a_recorded_row_control_no_row_singles_out_is_never_clicked(self) -> None:
+        self.recording["steps"]["9.9.1"]["labels"]["Allowed locations"] = {
+            "decision": "use", "role": "radio", "name": "Select", "severity": "misleading"}
+        screen, radios = self.picker("Allowed locations", "Allowed locations", "Other")
+        with mock.patch("builtins.print"):
+            record, r = self.act(screen, self.PICK, "Allowed locations", answers=[],
+                                 candidates=[run.Candidate("radio", "Select", count=3, in_entry=True)])
+        self.assertEqual((record["outcome"], r.ask.prompts), ("unknown", []))
+        self.assertEqual(sum(node.clicked for node in radios.values()), 0)
+
     def test_rows_that_do_not_single_out_one_control_stay_ambiguous(self) -> None:
         screen, radios = self.picker("Allowed locations", "Allowed locations", "Other")
         with mock.patch("builtins.print"):

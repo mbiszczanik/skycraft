@@ -5,7 +5,8 @@ answer that is not None. `item` is the parsed guide item the label came from (ki
 value for a field); deciders may use it for context. Two deciders ship:
 
   ReplayDecider  answers from the committed recording. A recorded 'use' whose element is still
-                 on screen, and is the only one with that role and name, is replayed; a recorded
+                 on screen, and is the only candidate with that role and name (shown once, or
+                 once per list row, which run.py settles by the row, #637), is replayed; a recorded
                  'ignore' is replayed; a recorded 'gone' is reported as blocking drift without
                  asking. Anything else falls through.
   HumanDecider   prints the step text, the missing label and the numbered candidates, and
@@ -252,8 +253,10 @@ class ReplayDecider:
         if entry["decision"] == "use":
             matches = [c for c in candidates
                        if c.name == entry["name"] and (not entry.get("role") or c.role == entry["role"])]
-            if len(matches) != 1 or matches[0].count > 1:
-                # Absent: the Portal moved again. Ambiguous: the runner would refuse the click.
+            if len(matches) != 1:
+                # Absent: the Portal moved again. Two candidates: no way to tell which was meant.
+                # One candidate shown several times (once per list row) is left to the runner's
+                # row lookup, which clicks only the one in the row named as the label (#637, #633).
                 return None
             candidate = matches[0]
             # A decorated name is the guide's element (#244), whatever a recording before it says.
