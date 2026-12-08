@@ -551,10 +551,13 @@ $savedSubscription = $env:SKYCRAFT_GUIDE_DRIFT_SUBSCRIPTION
 $savedGraphTenant = $env:SKYCRAFT_GRAPH_TENANT_ID
 try {
     $env:SKYCRAFT_GUIDE_DRIFT_TENANT_PREFIX = ($domain -split '\.')[0]
-    # The Subscription field's value (#236): the name of the context's subscription, which
-    # Test-LabCycleSubscription has just matched to -SubscriptionId by id. Tenant mode has none, and a
-    # value left over from the caller's session must not be typed into a field.
-    $env:SKYCRAFT_GUIDE_DRIFT_SUBSCRIPTION = if ($tenantMode) { $null } else { [string](Get-AzContext).Subscription.Name }
+    # The Subscription field's value (#236): the current name of the -SubscriptionId subscription,
+    # read from Azure, not the cached context's, which keeps the name it had when it was saved (#655).
+    # Tenant mode has none, and a value left over from the caller's session must not be typed into a field.
+    $env:SKYCRAFT_GUIDE_DRIFT_SUBSCRIPTION = if ($tenantMode) { $null } else {
+        try { [string](Get-AzSubscription -SubscriptionId $SubscriptionId -ErrorAction Stop).Name }
+        catch { throw "Cannot read the name of subscription $SubscriptionId for the Subscription field: $($_.Exception.Message)" }
+    }
 
     # --- Parse, then run -----------------------------------------------------------------------
     $runDir = Join-Path $LogDirectory $runId

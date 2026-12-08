@@ -32,6 +32,8 @@ class SearchScopeTests(unittest.TestCase):
                             ("Search for **Policy** in the global search", "Policy"),
                             ('In **Azure Portal**, search for **"Resource groups"**', "Resource groups"),
                             ("In Azure Portal, search for **Advisor**", "Advisor"),
+                            ("In the Azure Portal, search for **Bastions**.", "Bastions"),          # #646
+                            ("In the **Azure Portal**, search for **Container registries**", "Container registries"),
                             ('Search for **"Network Watcher"** in Azure Portal', "Network Watcher")):
             with self.subTest(text=text):
                 self.assertEqual(self.item(text), {"kind": "search", "labels": [label], "scope": "global", "line": 7})
@@ -88,6 +90,16 @@ class PlainLabelFieldTests(unittest.TestCase):
     def test_a_bold_value_loses_code_marks_as_with_a_bold_label(self) -> None:
         self.assertEqual(self.item("Name: **`dev-skycraft-swc-rg`**"), self.field("Name", "dev-skycraft-swc-rg"))
         self.assertEqual(self.item("**Name**: **`dev-skycraft-swc-rg`**"), self.field("Name", "dev-skycraft-swc-rg"))
+
+    def test_a_menu_group_the_guide_says_to_expand_is_no_step(self) -> None:
+        # #651, 2.2.21: as a step it matched the top bar's 'Settings' button.
+        chain = ("Navigate to `dev-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) "
+                 "→ **Subnets** → **DatabaseSubnet**")
+        self.assertEqual(parse.list_item(chain, 1)["labels"], ["dev-skycraft-swc-vnet", "Subnets", "DatabaseSubnet"])
+        self.assertEqual(parse.list_item("Click **Monitoring** (expand it if it is collapsed), click **Metrics**",
+                                         1)["labels"], ["Metrics"])
+        self.assertEqual(parse.list_item("Click **Monitoring**, then click **Metrics**", 1)["labels"],
+                         ["Monitoring", "Metrics"])
 
     def test_a_label_with_an_underscore_is_not_a_plain_label(self) -> None:
         # An underscore marks italics ('_Note_:') or an identifier, never a Portal label.

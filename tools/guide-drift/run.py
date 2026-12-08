@@ -515,6 +515,10 @@ REFRESH = "Refresh"
 # A blade's or pane's close button, named after its title: "Close content 'New Group'". The title
 # reads 'undefined' while the blade's content is still loading.
 BLADE_CLOSE = re.compile(r"^Close content '(?P<title>.*)'$")
+# The close button of a callout the Portal opens over a form after a choice; while it is open the
+# form's controls are out of the accessibility tree (#656: 'Compare workloads' after a storage
+# account's Primary service).
+CALLOUT_DISMISS = re.compile(r"^dismiss$", re.IGNORECASE)
 UNTITLED_BLADE = "undefined"
 # What blade_still_loading() answers: a close button titled 'undefined', a titled blade with no
 # content after its heading, or no frame read at all.
@@ -676,6 +680,8 @@ READ_ONLY_JS = ("e => e.readOnly === true || e.hasAttribute('readonly') "
 # Sections of the global search's dropdown: the service itself, an offer to buy, articles.
 SEARCH_PREFERRED = re.compile(r"^Services\b", re.IGNORECASE)
 SEARCH_EXCLUDED = re.compile(r"^(?:Marketplace|Documentation)\b", re.IGNORECASE)
+# The section where the search lists resources, each as its name and its type (#650).
+SEARCH_RESOURCES = re.compile(r"^Resources\b", re.IGNORECASE)
 SEARCH_SECTION = re.compile(r"^(?:Services|Marketplace|Documentation)\b", re.IGNORECASE)
 # For one search result inside the dropdown `root`: [its group's name, the nearest heading before
 # it, the text of the whole result it is or sits in], each with whitespace normalised. A group or
@@ -1370,6 +1376,23 @@ def unique_visible(page: Page, make_locator: Callable[[Frame], Locator]) -> Loca
     return only_one(visible_across_frames(page, make_locator))
 
 
+def dismiss_callout(page: Page) -> bool:
+    """Close a callout the Portal opened over a blade: click the button named 'dismiss'
+    (CALLOUT_DISMISS) of a visible dialog when it has exactly one such button, and nothing else
+    (#656). True when one was clicked; any other dialog is left to the person."""
+    for frame in all_frames(page):
+        try:
+            for dialog in visible_in(frame.locator("[role=dialog]"), None):
+                buttons = visible_in(dialog.get_by_role("button", name=CALLOUT_DISMISS), None)
+                if len(buttons) == 1:
+                    buttons[0].click(timeout=FIND_TIMEOUT_MS)
+                    page.wait_for_timeout(SETTLE_MS // 2)
+                    return True
+        except PlaywrightError:     # the frame or the dialog went away mid-check
+            continue
+    return False
+
+
 def text_on_screen(page: Page, text: str) -> bool:
     """Whether the text is visible anywhere on the page: presence, not position, so a created
     group listed below the fold still counts."""
@@ -1541,7 +1564,8 @@ def find_field(page: Page, label: str) -> Locator | None:
             return one_field(composite or controls)
         textbox = one_field(fields(lambda f: f.get_by_role("textbox", name=label, exact=True)))
         return textbox or one_field(containers)
-    for role in FIELD_ROLES:
+    # A radiogroup named as the field but not reached through its label is one too (#657).
+    for role in (*FIELD_ROLES, "radiogroup"):
         element = one_field(fields(lambda f, role=role: f.get_by_role(role, name=label, exact=True)))
         if element is not None:
             return element
@@ -1814,7 +1838,7 @@ def search_dropdown(page: Page, frame: Frame, box: Locator) -> Locator | None:
         return None
 
 
-def search_result(label: str, root: object, category: bool = False) -> Choose:
+def search_result(label: str, root: object, category: bool = False, resource: bool = False) -> Choose:
     """find_in_roles' choice among exact results in the search dropdown `root` (an element
     handle). The Portal lists a service under 'Services' and again under 'Marketplace' (an offer
     to buy) and in 'Documentation' links; the section is the result's group name, or the nearest
@@ -1828,7 +1852,9 @@ def search_result(label: str, root: object, category: bool = False) -> Choose:
     result" means any match of any role pass or of the text (survey), not only of the pass at
     hand. `category` (#342): `label` is a service category's result name
     (decide.Decoration.search): only a result under Services counts, whatever else has no section
-    or another, and never plain text."""
+    or another, and never plain text.
+    `resource` (open_resource): text under Resources also counts when its result reads the
+    name and then the resource's type ('dev-skycraft-swc-vnetVirtual network', #650)."""
     reads: dict[int, tuple[str, str]] = {}      # id(element) -> (section, whole)
     seen: list[Locator] = []                    # keeps the ids valid
     sectioned = False
@@ -1855,7 +1881,11 @@ def search_result(label: str, root: object, category: bool = False) -> Choose:
         services: list[Locator] = []
         others: list[Locator] = []
         for element, section, whole in read:
-            if (SEARCH_EXCLUDED.match(section) or (by_text and whole != label)
+            # The type follows the name with no space in the text ('...-vnetVirtual network'); a
+            # longer name ('...-vnet-pip') continues in lower case, a digit or punctuation.
+            named = whole == label or (resource and SEARCH_RESOURCES.match(section) is not None
+                                       and re.match(re.escape(label) + r"(?:\s|[A-Z])", whole) is not None)
+            if (SEARCH_EXCLUDED.match(section) or (by_text and not named)
                     or (sectioned and not section) or (category and not SEARCH_PREFERRED.match(section))):
                 continue
             (services if SEARCH_PREFERRED.match(section) else others).append(element)
@@ -1881,7 +1911,8 @@ def tree_of(dropdown: Locator | None, frame: Frame) -> str:
         return f"# {what}: no snapshot ({error_text(error)})"
 
 
-def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None = None) -> Locator | None:
+def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None = None,
+                  resource: bool = False) -> Locator | None:
     """Type `label` into the Portal's global search and return its result in the dropdown
     (search_dropdown, search_results): the result named exactly `label` (search_result: an
     option, link, button or menu item, then plain text), or, when there is none, the Services
@@ -1895,7 +1926,8 @@ def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None
     ambiguous, `diagnose` is given the dropdown's accessibility tree (the whole frame's when no
     list was identified); then None is returned (the person picks from the list still open on
     screen) or the last Ambiguous raised. Raises LookupError when the search box is not on
-    screen, PageClosed when the window is gone."""
+    screen, PageClosed when the window is gone. `resource`: a resource's result may read its
+    name and then its type (search_result, #650)."""
     found = in_time(page, lambda: search_box(page))
     if found is None:
         if page.is_closed():
@@ -1907,7 +1939,7 @@ def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None
     except PlaywrightError:         # then only a popup right under the box counts
         pass
     try:
-        return search_results(page, frame, box, label, diagnose)
+        return search_results(page, frame, box, label, diagnose, resource)
     finally:
         try:
             frame.evaluate(UNMARK_POPUPS_JS)
@@ -1916,7 +1948,7 @@ def search_portal(page: Page, label: str, diagnose: Callable[[str], None] | None
 
 
 def search_results(page: Page, frame: Frame, box: Locator, label: str,
-                   diagnose: Callable[[str], None] | None) -> Locator | None:
+                   diagnose: Callable[[str], None] | None, resource: bool = False) -> Locator | None:
     """search_portal once the popups on the page are recorded: type, then look for the result.
     The result is the one named exactly `label` (search_result); when there is none, the one a
     search decoration makes of it (decide.Decoration.search, #342: 'Resource groups Resource
@@ -1946,7 +1978,7 @@ def search_results(page: Page, frame: Frame, box: Locator, label: str,
                     root = dropdown.element_handle(timeout=1000)
                     try:
                         result = find_in_roles(page, label, RESULT_ROLES, root=dropdown,
-                                               choose=search_result(label, root))
+                                               choose=search_result(label, root, resource=resource))
                         for decoration in (d for d in DECORATIONS if d.search):
                             if result is None:
                                 named = decoration.of(label)
@@ -2080,13 +2112,23 @@ def search_outcome(label: str, before: bool, after: bool) -> tuple[str, str]:
     return "match", label
 
 
+# What a Review + create tab shows while the Portal validates the template; its Create stays greyed
+# out meanwhile (#660), at most this long.
+VALIDATING_TEXT = re.compile(r"^\s*(?:validating template|running final validation)", re.IGNORECASE)
+VALIDATION_TIMEOUT_MS = 120000
+
+
 def stays_disabled(page: Page, element: Locator) -> bool:
     """Whether the element is still disabled after FIND_TIMEOUT_MS. The Portal greys controls out
     for a moment while a blade loads ('Create new user' under '+ New user'), so one look is not
-    enough; is_disabled() itself returns at once, so it is asked again every 250 ms."""
-    deadline = time.monotonic() + FIND_TIMEOUT_MS / 1000
+    enough; is_disabled() itself returns at once, so it is asked again every 250 ms. While the
+    page shows VALIDATING_TEXT the wait goes on, up to VALIDATION_TIMEOUT_MS (#660)."""
+    start = time.monotonic()
     while element.is_disabled(timeout=FIND_TIMEOUT_MS):
-        if time.monotonic() >= deadline:
+        waited = time.monotonic() - start
+        if waited >= FIND_TIMEOUT_MS / 1000 and (
+                waited >= VALIDATION_TIMEOUT_MS / 1000
+                or not visible_across_frames(page, lambda f: f.get_by_text(VALIDATING_TEXT), anywhere=True)):
             return True
         page.wait_for_timeout(250)
     return False
@@ -2396,8 +2438,9 @@ def radio_matches(names: list[str], value: str) -> list[int]:
     before the first ':' is (the Portal's 'Standard: Recommended for most scenarios
     (general-purpose v2 account)' is 'Standard'); when none is either, the same two again with
     the value's remarks in parentheses removed (REMARK, as checkbox_state reads a value: 'None
-    (NSG already on subnet)' names 'None'). The first rule that matches decides; [] when none
-    does."""
+    (NSG already on subnet)' names 'None'). Last, a name that is the value followed by a
+    description starting with a capital letter (#657). The first rule that matches decides; []
+    when none does."""
     def same(a: str, b: str) -> bool:
         return a.strip().casefold() == b.strip().casefold()
 
@@ -2408,6 +2451,14 @@ def radio_matches(names: list[str], value: str) -> list[int]:
     for wanted in values:
         for part in (lambda name: name, lambda name: name.split(":", 1)[0]):
             found = [index for index, name in enumerate(names) if same(part(name), wanted)]
+            if found:
+                return found
+    # The React form names a radio after its description with no colon (#657): 'Standard
+    # Recommended for most scenarios (general-purpose v2 account)'.
+    for wanted in values:
+        if wanted.strip():
+            described = re.compile("(?i:" + re.escape(wanted.strip()) + r")\s+[A-Z]")
+            found = [index for index, name in enumerate(names) if described.match(name.strip())]
             if found:
                 return found
     return []
@@ -3243,7 +3294,8 @@ class Runner:
         it has ended, `look` (or a fresh one from `renew`) gets FIND_TIMEOUT_MS again before the
         blade is checked. A new failure, or a deployment past the longest wait, raises
         DeploymentStopped once the outline is kept. Without a deployment the screen is read once
-        for both checks (frame_snapshots)."""
+        for both checks (frame_snapshots). A callout over the blade is closed first
+        (dismiss_callout, #656), and `look` gets FIND_TIMEOUT_MS again."""
         snapshots = frame_snapshots(self.page)
         try:
             waited, found = self.wait_for_deployment(f"'{label}'", look, snapshots)
@@ -3253,6 +3305,12 @@ class Runner:
         if found is not None:
             return found
         if waited is not None:
+            found = in_time(self.page, renew() if renew else look)
+            if found is not None:
+                return found
+            snapshots = frame_snapshots(self.page)
+        if dismiss_callout(self.page):
+            print(f"A callout covered the blade: closed it with its 'dismiss' button before looking for '{label}' again.")
             found = in_time(self.page, renew() if renew else look)
             if found is not None:
                 return found
@@ -3677,10 +3735,14 @@ class Runner:
             element.scroll_into_view_if_needed(timeout=FIND_TIMEOUT_MS)
             if state is None and getattr(element, ROW_CONTROL_MARK, False):
                 state = True       # a picker row is selected (#342), so a row already selected is left as it is
-            toggle, role, _ = toggle_kind(element) if kind != "field" and state is not None else (None, "", "")
+            # A field row may state a box's state too ('| Enable SFTP | unchecked |', #658).
+            want = checkbox_state(value or "") if kind == "field" else state
+            toggle, role, _ = toggle_kind(element) if want is not None else (None, "", "")
+            if kind == "field" and toggle == "radio":
+                toggle = None       # a radio's name may be the value ('Disabled'): fill_field decides
             if toggle == "check" and role in OPTION_ROLES:
                 element = option_box(element)      # an option holding one check box: set through the box
-            if toggle and toggle_state(element, toggle) == state:
+            if toggle and toggle_state(element, toggle) == want:
                 note = "already set"      # nothing to do, also on a box greyed out in that state (#296)
             elif state_only and not toggle:
                 record.update(outcome="unknown",
@@ -3781,7 +3843,7 @@ class Runner:
             if searched:
                 print(f"'{name}' is not on screen: looking it up in the Portal's search.")
                 try:
-                    element = search_portal(self.page, wanted,
+                    element = search_portal(self.page, wanted, resource=True,
                                             diagnose=lambda tree: self.save_search_tree(step, tree))
                 except Ambiguous:
                     close_search(self.page)

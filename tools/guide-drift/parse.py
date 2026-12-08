@@ -111,7 +111,7 @@ without a browser. Rules (issue #189):
     other label that is no field label, and a first step with more than one span ('For each
     role above: select the role → ...') leave an ordinary navigation, its resource names
     read as in any other.
-  * A list item 'Search for **X**' or 'In Azure Portal, search for **X**', optionally followed
+  * A list item 'Search for **X**' or 'In (the) Azure Portal, search for **X**', optionally followed
     by where to search ('in the search bar', 'in the Azure Portal search', 'in the portal') and
     a full stop, is one 'search' item with the label X. Its scope is 'global' (the runner types X
     into the Portal's top search and opens the result) when the item names the Portal: it starts
@@ -429,10 +429,10 @@ TABLE_ROW = re.compile(r"^\s*\|(?P<cells>.+)\|\s*$")
 SEPARATOR_CELL = re.compile(r"^:?-+:?$")   # every non-empty cell of a separator row; not "--name"
 IMAGE = re.compile(r"!\[[^\]]*\]\(\s*\.?/?(?P<path>images/[^)\s]+)\s*\)")
 CHAIN = re.compile(r"→|->|\s>\s")   # navigation chain separators: arrow, ASCII arrow, " > "
-# 'Search for **X**', or 'In Azure Portal, search for **X**' (Azure Portal may be bold), and
-# nothing after it but where to search and a full stop.
+# 'Search for **X**', or 'In (the) Azure Portal, search for **X**' (Azure Portal may be bold),
+# and nothing after it but where to search and a full stop.
 SEARCH_FOR = re.compile(
-    r"^(?P<portal>In\s+(?:\*\*)?Azure\s+Portal(?:\*\*)?,\s*)?"
+    r"^(?P<portal>In\s+(?:the\s+)?(?:\*\*)?Azure\s+Portal(?:\*\*)?,\s*)?"
     r"Search\s+for\s+\*\*(?P<label>(?:\\\*|[^*])+?)\*\*"
     r"(?P<where>\s+in\s+(?:the\s+)?(?:(?:top|global)\s+)?"
     r"(?:(?:Azure\s+)?Portal(?:\s+search(?:\s+(?:bar|box))?)?|search(?:\s+(?:bar|box))?))?"
@@ -495,6 +495,9 @@ UNDER = re.compile(r"\bunder\s+(?:the\s+)?$", re.IGNORECASE)
 IN_PLACE = re.compile(r"\bin\s+the\s+$", re.IGNORECASE)
 PLACE_KIND = re.compile(r"\s+(?:dialog|blade|pane|panel|window)\b", re.IGNORECASE)
 UNDER_TAB = re.compile(r"\s+tabs?\b", re.IGNORECASE)   # 'Under the **Advanced** tab': a tab to click
+# '→ **Settings** (expand it if it is collapsed) →' names a blade menu's group, a place like UNDER;
+# looked up as a label it matched the top bar's 'Settings' button (#651).
+EXPAND_GROUP = re.compile(r"\s*\(expand it if it is collapsed\)", re.IGNORECASE)
 # What may stand between two labels of one list after a stating verb: 'Check **A** and **B**',
 # 'Uncheck **A**, **B** and **C**'. The later labels take the earlier one's state.
 STATE_LIST = re.compile(r"\s*(?:,\s*(?:and\s+|or\s+)?|(?:and|or)\s+)", re.IGNORECASE)
@@ -1087,7 +1090,8 @@ def stated_states(text: str, spans: list[tuple[int, int, str]]
     comma or 'and' (STATE_LIST) takes the same state: 'Uncheck **A**, **B** and **C**'. No label
     is the value of a switch ('**Enabled**' in 'Toggle **X** to **Enabled**') and a place right
     after 'under' (UNDER: 'Under **Settings**, select ...'), unless 'tab' follows the place ('Under
-    the **Advanced** tab, ...'): a tab is clicked."""
+    the **Advanced** tab, ...'): a tab is clicked. Nor is a menu group the guide says to expand
+    ('→ **Settings** (expand it if it is collapsed) →', EXPAND_GROUP)."""
     masked = mask_spans(text)
     states: dict[int, tuple[bool, bool]] = {}
     dropped: set[int] = set()
@@ -1099,7 +1103,8 @@ def stated_states(text: str, spans: list[tuple[int, int, str]]
         # an item of n spans is read in linear time, not in time n squared.
         since = spans[index - 1][1] if index else 0
         if ((UNDER.search(masked, since, start) and not UNDER_TAB.match(masked, end))
-                or (IN_PLACE.search(masked, since, start) and PLACE_KIND.match(masked, end))):
+                or (IN_PLACE.search(masked, since, start) and PLACE_KIND.match(masked, end))
+                or EXPAND_GROUP.match(masked, end)):
             dropped.add(start)
             previous = None
             continue

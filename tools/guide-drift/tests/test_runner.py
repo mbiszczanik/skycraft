@@ -2165,6 +2165,94 @@ class SnapshotKeyTests(unittest.TestCase):
                          {("link", "Deepest"): True, ("link", "Top"): False})
 
 
+class StaysDisabledTests(unittest.TestCase):
+    """stays_disabled (#660): the Portal's template validation extends the wait, up to a limit."""
+
+    @staticmethod
+    def wait(element: FakeElement, screen: "Screen") -> tuple[bool, float]:
+        page = FakePage()
+        page.main_frame = screen
+        page.frames = [screen]
+        with mock.patch.object(run.time, "monotonic", lambda: page.now):
+            return run.stays_disabled(page, element), page.now
+
+    @staticmethod
+    def validating() -> "Screen":
+        return Screen(("text", "Validating template...", ScreenNode(interactive=False)))
+
+    def test_validation_keeps_the_wait_going_until_the_element_is_enabled(self) -> None:
+        stays, waited = self.wait(FakeElement(disabled_for=200), self.validating())     # 50 s
+        self.assertFalse(stays)
+        self.assertGreater(waited, run.FIND_TIMEOUT_MS / 1000)
+
+    def test_without_validation_the_wait_ends_after_the_normal_time(self) -> None:
+        stays, waited = self.wait(FakeElement(disabled_for=200), Screen())
+        self.assertTrue(stays)
+        self.assertLess(waited, run.FIND_TIMEOUT_MS / 1000 + 1)
+
+    def test_validation_has_a_limit(self) -> None:
+        stays, waited = self.wait(FakeElement(disabled=True), self.validating())
+        self.assertTrue(stays)
+        self.assertGreaterEqual(waited, run.VALIDATION_TIMEOUT_MS / 1000)
+
+
+class FillTagTests(unittest.TestCase):
+    """fill_tag (#659): the Tags grid adds an empty row as soon as a name is typed."""
+
+    def test_the_value_goes_into_the_row_of_the_name(self) -> None:
+        screen = Screen()
+        rows: list[tuple[ScreenNode, ScreenNode]] = []
+
+        def add_row() -> None:
+            name, value = ScreenNode(tag="input"), ScreenNode(tag="input")
+            name.on_fill = lambda: add_row() if rows[-1][0] is name else None
+            rows.append((name, value))
+            screen.add(("combobox", "Name", name), ("combobox", "Value", value))
+
+        add_row()
+        page = FakePage()
+        page.main_frame = screen
+        page.frames = [screen]
+        run.fill_tag(page, "Project", "SkyCraft")
+        run.fill_tag(page, "Environment", "Platform")
+        self.assertEqual([(n.filled, v.filled) for n, v in rows],
+                         [(["Project"], ["SkyCraft"]), (["Environment"], ["Platform"]), ([], [])])
+
+
+class DismissCalloutTests(unittest.TestCase):
+    """dismiss_callout (#656): a dialog's one 'dismiss' button is clicked, nothing else is."""
+
+    @staticmethod
+    def page(*entries) -> FakePage:
+        page = FakePage()
+        page.main_frame = Screen(*entries)
+        page.frames = [page.main_frame]
+        return page
+
+    def test_a_dialog_with_a_dismiss_button_is_closed(self) -> None:
+        dismiss, compare = ScreenNode(), ScreenNode()
+        dialog = ScreenNode(children=Screen(("button", "dismiss", dismiss), ("button", "Compare workloads", compare)))
+        self.assertTrue(run.dismiss_callout(self.page(("dialog", "", dialog))))
+        self.assertEqual((dismiss.clicked, compare.clicked), (1, 0))
+
+    def test_a_dialog_without_one_is_left_alone(self) -> None:
+        close, ok = ScreenNode(), ScreenNode()
+        dialog = ScreenNode(children=Screen(("button", "Close", close), ("button", "OK", ok)))
+        self.assertFalse(run.dismiss_callout(self.page(("dialog", "", dialog))))
+        self.assertEqual((close.clicked, ok.clicked), (0, 0))
+
+    def test_a_dismiss_button_outside_a_dialog_is_left_alone(self) -> None:
+        dismiss = ScreenNode()
+        self.assertFalse(run.dismiss_callout(self.page(("button", "Dismiss", dismiss))))
+        self.assertEqual(dismiss.clicked, 0)
+
+    def test_two_dismiss_buttons_in_one_dialog_are_left_alone(self) -> None:
+        first, second = ScreenNode(), ScreenNode()
+        dialog = ScreenNode(children=Screen(("button", "dismiss", first), ("button", "Dismiss", second)))
+        self.assertFalse(run.dismiss_callout(self.page(("dialog", "", dialog))))
+        self.assertEqual((first.clicked, second.clicked), (0, 0))
+
+
 class BladeStillLoadingTests(unittest.TestCase):
     """blade_still_loading: whether a blade's frame is open while its content is not rendered
     yet (issue #233), from the accessibility outline (role, name) in tree order; aria_outline:
@@ -2510,6 +2598,9 @@ class ScreenLocator:
 
     def nth(self, index: int):
         return self.nodes[index]
+
+    def all(self) -> list:
+        return list(self.nodes)
 
     evaluate_all_fails = False
     evaluated_all: list = []        # the scripts evaluate_all was given
@@ -3379,6 +3470,21 @@ class FindOnScreenTests(RunnerTestCase):
         self.assertEqual((record["outcome"], standard.checked, premium.checked), ("match", True, False))
         record, _ = self.act(screen, self.PERFORMANCE, "Performance", value="Standard")
         self.assertEqual((record["outcome"], record["observed"]), ("match", "already set"))
+
+    def test_a_value_names_a_radio_followed_by_its_description(self) -> None:
+        # Step 4.1.2 on the React form (#657): no colon, and the group is reached by its role.
+        options = (self.radio(self.STANDARD.replace(":", "")), self.radio(self.PREMIUM.replace(":", "")))
+        group = ScreenNode(attrs={"role": "radiogroup"}, children=Screen(*options))
+        standard, premium = (node for _, _, node in options)
+        record, _ = self.act(Screen(("radiogroup", "Performance", group)), self.PERFORMANCE, "Performance",
+                             value="Premium")
+        self.assertEqual((record["outcome"], standard.checked, premium.checked), ("match", False, True))
+
+    def test_a_description_match_needs_a_capital_and_comes_last(self) -> None:
+        names = ["Standard Recommended for most", "Premium Recommended", "Standardized storage"]
+        self.assertEqual(run.radio_matches(names, "standard"), [0])
+        self.assertEqual(run.radio_matches(["Standard lowercase"], "Standard"), [])
+        self.assertEqual(run.radio_matches(["Standard Recommended", "Standard"], "Standard"), [1])
 
     def test_an_exact_name_wins_over_a_part_before_a_colon(self) -> None:
         screen, (exact, prefixed) = self.radio_group(self.radio("Standard"), self.radio("Standard: legacy"))
@@ -4579,6 +4685,35 @@ class ResourceTests(RunnerTestCase):
                          ([self.LB], [], 1, 0, []))                              # opened: nothing to close
         self.assertGreaterEqual(r.page.now, run.FIND_TIMEOUT_MS / 1000)          # the screen first, as long as a label
         candidates.assert_not_called()
+
+    def test_a_resource_result_named_by_its_name_and_type_is_opened(self) -> None:
+        # Run 20261208-101645 (#650): option "dev-skycraft-swc-vnet Virtual network", the name in a
+        # <strong>; the result's text reads 'dev-skycraft-swc-vnetVirtual network' (probe, same day).
+        for whole in (f"{self.LB}Load balancer", f"{self.LB} Load balancer"):
+            with self.subTest(whole=whole):
+                option, name = self.result("Resources", whole), self.result("Resources", whole)
+                docs = self.result("Documentation (99+)", whole)
+                screen = Screen()
+                self.with_search(screen, ("option", whole, option), ("text", self.LB, name), ("text", self.LB, docs))
+                record, r, _ = self.open(screen)
+                self.assertEqual((record["outcome"], record["observed"]), ("match", "opened from the Portal's search"))
+                self.assertEqual((name.clicked, option.clicked, docs.clicked, r.ask.prompts), (1, 0, 0, []))
+
+    def test_a_longer_resource_name_is_not_taken_for_the_name_and_type(self) -> None:
+        longer = self.result("Resources", f"{self.LB}-pipPublic IP address")   # the name highlighted in it
+        screen = Screen()
+        self.with_search(screen, ("text", self.LB, longer))
+        record, _, _ = self.open(screen)
+        self.assertEqual((record["outcome"], longer.clicked), ("drift", 0))
+
+    def test_two_resources_named_by_name_and_type_stay_ambiguous(self) -> None:
+        first, second = (self.result("Resources", f"{self.LB}Load balancer") for _ in range(2))
+        screen = Screen()
+        self.with_search(screen, ("text", self.LB, first), ("text", self.LB, second))
+        record, _, _ = self.open(screen)
+        # An ambiguous text match counts as not found (find_in_roles): no result opened.
+        self.assertEqual((record["outcome"], record["severity"]), ("drift", "blocking"))
+        self.assertEqual((first.clicked, second.clicked), (0, 0))
 
     def test_later_in_a_chain_a_resource_is_looked_for_on_screen_only(self) -> None:
         # The label before it opened a picker or a list (5.3.6, 5.2.3): a search would leave it.
@@ -5959,14 +6094,15 @@ class StatedStateTests(RunnerTestCase):
         (self.tmp / "guide.md").write_text("# Lab\n", encoding="utf-8")
 
     def act(self, screen: Screen, state: bool | None, item: dict | None = None, label: str = LABEL,
-            state_only: bool = False):
+            state_only: bool = False, value: str | None = None):
         r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
         item = item or self.ITEM
         step = {"id": "9.9.1", "title": "One", "items": [item], "images": []}
         with mock.patch.object(run, "all_frames", lambda page: [screen]), \
                 mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
                 mock.patch.object(run, "candidates_on_screen", return_value=[]):
-            return self.quietly(lambda: r.act_on_label(step, item, label, state=state, state_only=state_only))
+            return self.quietly(lambda: r.act_on_label(step, item, label, value=value, state=state,
+                                                                state_only=state_only))
 
     def box(self, checked: bool, role: str = "checkbox", native: bool = True) -> tuple[Screen, ScreenNode]:
         """A check box (an <input type=checkbox> or a [role=checkbox]) or a [role=switch] named LABEL."""
@@ -6028,6 +6164,20 @@ class StatedStateTests(RunnerTestCase):
         record = self.act(screen, True)
         self.assertEqual((record["outcome"], record["observed"], node.checked),
                          ("unknown", f"disabled: '{self.LABEL}'", False))
+
+    def test_a_disabled_box_already_in_a_field_rows_state_is_already_set(self) -> None:
+        # Step 4.1.2's Advanced tab (#658): '| Enable network file system v3 | unchecked |', greyed out.
+        field = {"kind": "field", "labels": [self.LABEL], "line": 4}
+        for value, checked in (("unchecked", False), ("checked", True)):
+            with self.subTest(value=value):
+                screen, node = self.box(checked=checked)
+                node.disabled = True
+                record = self.act(screen, None, item=field, value=value)
+                self.assertEqual((record["outcome"], record["observed"], node.clicked), ("match", "already set", 0))
+        screen, node = self.box(checked=False)                 # in the other state: it cannot be set
+        node.disabled = True
+        record = self.act(screen, None, item=field, value="checked")
+        self.assertEqual((record["outcome"], record["observed"]), ("unknown", f"disabled: '{self.LABEL}'"))
 
     def test_a_state_only_label_that_is_no_toggle_is_unknown_and_never_clicked(self) -> None:
         # 'Toggle **X** to **Enabled**', 'Leave **X** unchecked': the words are no click.
