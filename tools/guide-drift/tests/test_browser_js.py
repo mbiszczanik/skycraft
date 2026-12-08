@@ -497,6 +497,35 @@ class SubmitErrorTests(BrowserTestCase):
         self.assertIsNone(run.blade_errors(self.page.locator("#create")))
 
 
+class SearchResultTests(BrowserTestCase):
+    """search_result on the global search's dropdown (#684): a Services result prints its resource
+    type and category after its name, in the shape a probe of the 'Virtual networks' search saw."""
+
+    def dropdown(self, named: bool) -> None:
+        cls = ' class="fxs-menu-result-name"' if named else ""
+        self.show('<div role=listbox id=drop>'
+                  '<h2>Services</h2>'
+                  f'<a role=option id=service href="#"><span{cls}>Virtual network</span>'
+                  '<span>Resource type: Microsoft.Network/virtualNetworks</span><span>Network foundation</span></a>'
+                  f'<a role=option id=tap href="#"><span{cls}><strong>Virtual network</strong> terminal access points</span></a>'
+                  '<h2>Documentation</h2>'
+                  f'<a role=option id=docs href="#"><span{cls}>Virtual network</span></a></div>')
+
+    def find(self):
+        drop = self.page.locator("#drop")
+        found = run.find_in_roles(self.page, "Virtual network", run.RESULT_ROLES, root=drop,
+                                  choose=run.search_result("Virtual network", drop.element_handle()))
+        return found and found.evaluate("e => e.closest('[role=option]').id")   # the text pass gives the name inside it
+
+    def test_a_service_named_with_its_type_and_category_is_found(self) -> None:
+        self.dropdown(named=True)
+        self.assertEqual(self.find(), "service")
+
+    def test_without_a_result_name_element_the_whole_text_still_counts(self) -> None:
+        self.dropdown(named=False)                  # the text 'Virtual networkResource type: ...' is no exact name
+        self.assertNotEqual(self.find(), "service")
+
+
 class TagGridTests(BrowserTestCase):
     """fill_tag on the Portal's Tags grid (1.3.1, run 20261017-123546): the tags a group has as rows
     of plain cells, name, ':' and value, then an empty row with combo boxes named 'Name' and

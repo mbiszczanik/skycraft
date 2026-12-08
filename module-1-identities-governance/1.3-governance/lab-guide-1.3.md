@@ -668,9 +668,14 @@ Locks applied at parent scope (subscription/resource group) are inherited by chi
 
 The locks taught what they were for in Step 1.3.12. Labs 2.1 to 5.3 create and delete resources in `platform-skycraft-swc-rg` and `prod-skycraft-swc-rg`, and a lock on those groups would refuse their cleanups and some of their steps (the Portal's delete of an alert rule or a flow log, for example), so remove both locks now.
 
-1. In `prod-skycraft-swc-rg`, in the left menu, under **Settings** (expand it if it is collapsed), click **Locks**.
-2. Select `lock-no-delete-prod` and click **Delete**, then confirm.
-3. In `platform-skycraft-swc-rg`, do the same for `lock-no-delete-platform`.
+1. In Azure Portal, search for **Resource groups**
+2. Click **prod-skycraft-swc-rg**
+3. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks**.
+4. Select `lock-no-delete-prod` and click **Delete**, then confirm.
+5. In Azure Portal, search for **Resource groups**
+6. Click **platform-skycraft-swc-rg**
+7. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks**.
+8. Select `lock-no-delete-platform` and click **Delete**, then confirm.
 
 **With Az PowerShell**: `Remove-AzResourceLock -ResourceGroupName 'prod-skycraft-swc-rg' -LockName 'lock-no-delete-prod' -Force`, then the same for `platform-skycraft-swc-rg` and `lock-no-delete-platform`.
 

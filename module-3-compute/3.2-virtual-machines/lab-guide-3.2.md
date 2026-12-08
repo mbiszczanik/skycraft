@@ -1089,7 +1089,11 @@ Start-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-v
 | **Future support**       | Retiring Sept 2028    | Recommended             |
 | **On AZ-104**            | No                    | Yes                     |
 
-4. You can also verify in Azure Portal: on the VM, under **Settings** (expand it if it is collapsed), click **Disks**; encryption at host is shown there.
+You can also verify in Azure Portal:
+
+4. In Azure Portal, search for **Virtual machines**
+5. Click **dev-skycraft-swc-world-vm**
+6. Under **Settings** (expand it if it is collapsed), click **Disks**; encryption at host is shown there.
 
 **Expected Result**: The Worldserver reports `EncryptionAtHost` = `True` if you ran this optional step; nothing changed otherwise.
 
@@ -1557,7 +1561,11 @@ New-AzAutoscaleSetting -Name dev-skycraft-swc-world-vmss-autoscale -ResourceGrou
 
 3. The confirmation is a bar with Yes and No buttons and an Apply force delete check box. Leave the check box cleared and click **Yes**
 
-4. The scale set's instances, with their disks and network interfaces, go with it. Two resources may stay in `dev-skycraft-swc-rg`: the autoscale setting of Step 3.2.30 (tick Show hidden types in the resource group's list to see it) and, if the NIC's NSG was left at Basic, `basicNsg<nic-name>`. Delete them too
+4. In Azure Portal, search for **Resource groups**
+
+5. Click **dev-skycraft-swc-rg**
+
+6. The scale set's instances, with their disks and network interfaces, go with it. Two resources may stay in `dev-skycraft-swc-rg`: the autoscale setting of Step 3.2.30 (tick Show hidden types in the resource group's list to see it) and, if the NIC's NSG was left at Basic, `basicNsg<nic-name>`. Delete them too
 
 **Or via Az PowerShell**:
 

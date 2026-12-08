@@ -250,19 +250,23 @@ The Bicep path grants the same role: `bicep/main.bicep` calls `avm/ptn/authoriza
 
 **b. Enable backup**
 
-1. In the vault, click **Overview** → **+ Backup**. The **Backup Goal** pane opens.
-2. Where is your workload running? **Azure**.
-3. What do you want to back up? **Virtual machine**.
-4. Click **Backup**.
-5. Backup policy: select `SkyCraft-Daily-Prod` (the form preselects a default Enhanced policy).
-6. Under **Virtual machines**, click **Add**, check `dev-skycraft-swc-auth-vm` and `dev-skycraft-swc-world-vm`, and click **OK**.
-7. Click **Enable backup**.
+1. In Azure Portal, search for **Recovery Services vaults**
+2. Click **platform-skycraft-swc-rsv**
+3. Click **Overview** → **+ Backup**. The **Backup Goal** pane opens.
+4. Where is your workload running? **Azure**.
+5. What do you want to back up? **Virtual machine**.
+6. Click **Backup**.
+7. Backup policy: select `SkyCraft-Daily-Prod` (the form preselects a default Enhanced policy).
+8. Under **Virtual machines**, click **Add**, check `dev-skycraft-swc-auth-vm` and `dev-skycraft-swc-world-vm`, and click **OK**.
+9. Click **Enable backup**.
 
 **c. Take the first backup and watch the snapshot**
 
-1. Run the first backup now instead of waiting for 02:00: under **Protected items** (expand it if it is collapsed), click **Backup items** → **Azure Virtual Machine** → `dev-skycraft-swc-auth-vm` → **View details** → **Backup now** → **OK**. The name is not a link: **View details** on its row opens the item. Do the same for `dev-skycraft-swc-world-vm`.
-2. Under **Monitoring**, click **Backup jobs**, and open the job of each VM. Its *Take Snapshot* sub-task is the part to watch: once it is *Completed*, the VM has a recovery point. It took about 8.5 minutes in a live run. The job itself stays *In progress* until the transfer to the vault ends, which takes far longer.
-3. A job that turns *Failed* within seconds with `UserErrorRequestDisallowedByPolicy` means a policy refused the snapshot group or the restore point collection: see Troubleshooting, Issue 2. `400198 UserErrorKeyVaultPermissionsNotConfigured` on the auth VM means part a is missing or not active yet: Issue 4.
+1. In Azure Portal, search for **Recovery Services vaults**
+2. Click **platform-skycraft-swc-rsv**
+3. Run the first backup now instead of waiting for 02:00: under **Protected items** (expand it if it is collapsed), click **Backup items** → **Azure Virtual Machine** → `dev-skycraft-swc-auth-vm` → **View details** → **Backup now** → **OK**. The name is not a link: **View details** on its row opens the item. Do the same for `dev-skycraft-swc-world-vm`.
+4. Under **Monitoring**, click **Backup jobs**, and open the job of each VM. Its *Take Snapshot* sub-task is the part to watch: once it is *Completed*, the VM has a recovery point. It took about 8.5 minutes in a live run. The job itself stays *In progress* until the transfer to the vault ends, which takes far longer.
+5. A job that turns *Failed* within seconds with `UserErrorRequestDisallowedByPolicy` means a policy refused the snapshot group or the restore point collection: see Troubleshooting, Issue 2. `400198 UserErrorKeyVaultPermissionsNotConfigured` on the auth VM means part a is missing or not active yet: Issue 4.
 
 #### Azure PowerShell: protect and back up
 
@@ -510,7 +514,10 @@ Site Recovery picks the recovery size of the copy itself, and its pick can be a 
 
 4. Click **OK** and open the job under **Site Recovery jobs**. It took under 3 minutes in a live run.
 5. Open **Virtual machines**: `dev-skycraft-swc-world-vm-test` runs in North Europe, in the target network's `WorldSubnet`, with the source VM's tags.
-6. Back on the replicated item, click **Cleanup test failover**, tick **Testing is complete. Delete test failover virtual machine(s)** → **OK**.
+6. In Azure Portal, search for **Resource groups**
+7. Click **platform-skycraft-neu-asr-rg**
+8. Click the Recovery Services vault of item 1 and, under **Protected items** (expand it if it is collapsed), click **Replicated items** → `dev-skycraft-swc-world-vm`.
+9. Click **Cleanup test failover**, tick **Testing is complete. Delete test failover virtual machine(s)** → **OK**.
 
 #### Test failover: Azure PowerShell
 

@@ -734,8 +734,11 @@ RESULT_SECTION_JS = r"""(e, {interactive, root}) => {
   const heading = document.evaluate(
     "preceding::*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6 or @role='heading'][1]",
     e, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  const result = e.closest(interactive) || e;
+  // The result's own name, without the resource type and category the Portal prints after it (#684).
+  const own = result.querySelector('.fxs-menu-result-name');
   return [clean(name), clean(inside(heading) ? heading.textContent : ''),
-          clean((e.closest(interactive) || e).textContent)];
+          clean((own || result).textContent)];
 }"""
 # An element that takes a value itself; a labelled element that is none of these is a container
 # (find_field, fill_parts). CONTROL_JS reads [tag, role attribute, contenteditable].
