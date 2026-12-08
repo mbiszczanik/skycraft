@@ -233,6 +233,17 @@ class TextLabelTests(BrowserTestCase):
         self.show("<label>Name <input id=name></label>")
         self.assertEqual(self.id_of(run.find_exact(self.page, "Name", field=True)), "name")
 
+    def test_a_bare_label_named_by_aria_label_gives_the_unnamed_text_box_beside_it(self) -> None:
+        # The Bastion create form (2.2.10, #692): <label aria-label="Name"> with no 'for', and an unnamed input.
+        self.show('<div><label aria-label="Name" class=required>Name</label></div><div><input id=name></div>'
+                  '<style>.required::after { content: " *"; }</style>')
+        self.assertIsNone(run.find_field(self.page, "Name"))
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Name", field=True)), "name")
+
+    def test_a_label_that_holds_its_control_is_still_the_field(self) -> None:
+        self.show('<label aria-label="Domain">Domain <span role=combobox tabindex=0 id=domain></span></label>')
+        self.assertIsNotNone(run.find_field(self.page, "Domain"))
+
     def test_the_same_text_in_two_blades_gives_the_newest_blade_s_control(self) -> None:
         self.show('<div role=region class=blade aria-label="Older" style="left: 0">'
                   '<div>Category</div><div role=combobox tabindex=0 id=older></div></div>'

@@ -1619,6 +1619,10 @@ def parts_of(container: Locator, role: str) -> list[Locator]:
         return []
 
 
+BARE_LABEL_JS = ("e => e.tagName === 'LABEL' && !e.querySelector("
+                 "'input, select, textarea, button, [role=combobox], [role=textbox], [role=radio], [role=checkbox]')")
+
+
 def find_field(page: Page, label: str) -> Locator | None:
     """The element the label belongs to, or a textbox, combobox, checkbox or radio of that name,
     and nothing else. A labelled container that is not a control itself gives way to a control
@@ -1644,6 +1648,8 @@ def find_field(page: Page, label: str) -> Locator | None:
         if composite or controls:
             return one_field(composite or controls)
         textbox = one_field(fields(lambda f: f.get_by_role("textbox", name=label, exact=True)))
+        # A bare <label aria-label> beside an unnamed control (#692) gives way to find_by_text_label.
+        containers = [element for element in containers if not element.evaluate(BARE_LABEL_JS)]
         return textbox or one_field(containers)
     # A radiogroup named as the field but not reached through its label is one too (#657).
     for role in (*FIELD_ROLES, "radiogroup"):
