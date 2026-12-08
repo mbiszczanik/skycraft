@@ -111,7 +111,7 @@ without a browser. Rules (issue #189):
     other label that is no field label, and a first step with more than one span ('For each
     role above: select the role → ...') leave an ordinary navigation, its resource names
     read as in any other.
-  * A list item 'Search for **X**' or 'In Azure Portal, search for **X**', optionally followed
+  * A list item 'Search for **X**' or 'In (the) Azure Portal, search for **X**', optionally followed
     by where to search ('in the search bar', 'in the Azure Portal search', 'in the portal') and
     a full stop, is one 'search' item with the label X. Its scope is 'global' (the runner types X
     into the Portal's top search and opens the result) when the item names the Portal: it starts
@@ -416,10 +416,10 @@ TABLE_ROW = re.compile(r"^\s*\|(?P<cells>.+)\|\s*$")
 SEPARATOR_CELL = re.compile(r"^:?-+:?$")   # every non-empty cell of a separator row; not "--name"
 IMAGE = re.compile(r"!\[[^\]]*\]\(\s*\.?/?(?P<path>images/[^)\s]+)\s*\)")
 CHAIN = re.compile(r"→|->|\s>\s")   # navigation chain separators: arrow, ASCII arrow, " > "
-# 'Search for **X**', or 'In Azure Portal, search for **X**' (Azure Portal may be bold), and
-# nothing after it but where to search and a full stop.
+# 'Search for **X**', or 'In (the) Azure Portal, search for **X**' (Azure Portal may be bold),
+# and nothing after it but where to search and a full stop.
 SEARCH_FOR = re.compile(
-    r"^(?P<portal>In\s+(?:\*\*)?Azure\s+Portal(?:\*\*)?,\s*)?"
+    r"^(?P<portal>In\s+(?:the\s+)?(?:\*\*)?Azure\s+Portal(?:\*\*)?,\s*)?"
     r"Search\s+for\s+\*\*(?P<label>(?:\\\*|[^*])+?)\*\*"
     r"(?P<where>\s+in\s+(?:the\s+)?(?:(?:top|global)\s+)?"
     r"(?:(?:Azure\s+)?Portal(?:\s+search(?:\s+(?:bar|box))?)?|search(?:\s+(?:bar|box))?))?"

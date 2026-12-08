@@ -32,6 +32,8 @@ class SearchScopeTests(unittest.TestCase):
                             ("Search for **Policy** in the global search", "Policy"),
                             ('In **Azure Portal**, search for **"Resource groups"**', "Resource groups"),
                             ("In Azure Portal, search for **Advisor**", "Advisor"),
+                            ("In the Azure Portal, search for **Bastions**.", "Bastions"),          # #646
+                            ("In the **Azure Portal**, search for **Container registries**", "Container registries"),
                             ('Search for **"Network Watcher"** in Azure Portal', "Network Watcher")):
             with self.subTest(text=text):
                 self.assertEqual(self.item(text), {"kind": "search", "labels": [label], "scope": "global", "line": 7})
