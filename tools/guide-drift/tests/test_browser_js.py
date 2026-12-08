@@ -412,6 +412,16 @@ class ClippedToolbarTests(BrowserTestCase):
         self.assertTrue(run.receives_click(self.page.locator("#create")))
         self.assertIsNone(run.find_exact(self.page, "Delete resource group"))
 
+    def test_a_transparent_check_box_under_its_label_is_reached(self) -> None:
+        # Assign policy's Remediation tab (#675): Fluent UI draws the box in the label, over the input.
+        self.show('<div style="position: relative"><input type=checkbox id=fix aria-label="Create a remediation task" '
+                  'style="position: absolute; opacity: 0; width: 13px; height: 13px; margin: 0">'
+                  '<label for=fix style="position: relative; display: inline-block; padding-left: 0">'
+                  '<span style="display: inline-block; width: 20px; height: 20px"></span>Create a remediation task'
+                  '</label></div>')
+        self.assertTrue(run.receives_click(self.page.locator("#fix")))
+        self.assertEqual(run.find_exact(self.page, "Create a remediation task").evaluate("e => e.id"), "fix")
+
     def test_the_command_in_the_open_overflow_is_found(self) -> None:
         self.toolbar(menu=True)
         self.assertEqual(self.id_of(run.find_exact(self.page, "Delete resource group")), "menu-delete")

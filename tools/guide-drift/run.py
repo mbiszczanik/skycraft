@@ -611,7 +611,8 @@ HIT_TEST_JS = r"""e => {
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
   if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return true;
   const hit = document.elementFromPoint(x, y);
-  return !hit || hit === e || e.contains(hit);
+  // A Fluent UI check box is a transparent input under its label's drawn box; the label passes the click on (#675).
+  return !hit || hit === e || e.contains(hit) || [...(e.labels || [])].some(l => l.contains(hit));
 }"""
 # What blade_of names a blade that is an iframe in no region (a React blade).
 IFRAME_BLADE = "(iframe)"
