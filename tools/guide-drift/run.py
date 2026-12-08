@@ -397,6 +397,10 @@ DEPLOYMENT_SAY_S = 60
 # A blade's or pane's close button, named after its title: "Close content 'New Group'". The title
 # reads 'undefined' while the blade's content is still loading.
 BLADE_CLOSE = re.compile(r"^Close content '(?P<title>.*)'$")
+# The close button of a callout the Portal opens over a form after a choice; while it is open the
+# form's controls are out of the accessibility tree (#656: 'Compare workloads' after a storage
+# account's Primary service).
+CALLOUT_DISMISS = re.compile(r"^dismiss$", re.IGNORECASE)
 UNTITLED_BLADE = "undefined"
 # What blade_still_loading() answers: a close button titled 'undefined', or a titled blade with no
 # content after its heading.
@@ -1031,6 +1035,23 @@ def unique_visible(page: Page, make_locator: Callable[[Frame], Locator]) -> Loca
     return only_one(visible_across_frames(page, make_locator))
 
 
+def dismiss_callout(page: Page) -> bool:
+    """Close a callout the Portal opened over a blade: click the button named 'dismiss'
+    (CALLOUT_DISMISS) of a visible dialog when it has exactly one such button, and nothing else
+    (#656). True when one was clicked; any other dialog is left to the person."""
+    for frame in all_frames(page):
+        try:
+            for dialog in visible_in(frame.locator("[role=dialog]"), None):
+                buttons = visible_in(dialog.get_by_role("button", name=CALLOUT_DISMISS), None)
+                if len(buttons) == 1:
+                    buttons[0].click(timeout=FIND_TIMEOUT_MS)
+                    page.wait_for_timeout(SETTLE_MS // 2)
+                    return True
+        except PlaywrightError:     # the frame or the dialog went away mid-check
+            continue
+    return False
+
+
 def text_on_screen(page: Page, text: str) -> bool:
     """Whether the text is visible anywhere on the page: presence, not position, so a created
     group listed below the fold still counts."""
@@ -1175,7 +1196,8 @@ def find_field(page: Page, label: str) -> Locator | None:
             return one_field(composite or controls)
         textbox = one_field(fields(lambda f: f.get_by_role("textbox", name=label, exact=True)))
         return textbox or one_field(containers)
-    for role in FIELD_ROLES:
+    # A radiogroup named as the field but not reached through its label is one too (#657).
+    for role in (*FIELD_ROLES, "radiogroup"):
         element = one_field(fields(lambda f, role=role: f.get_by_role(role, name=label, exact=True)))
         if element is not None:
             return element
@@ -1778,8 +1800,9 @@ def radio_matches(names: list[str], value: str) -> list[int]:
     before the first ':' is (the Portal's 'Standard: Recommended for most scenarios
     (general-purpose v2 account)' is 'Standard'); when none is either, the same two again with
     the value's remarks in parentheses removed (REMARK, as checkbox_state reads a value: 'None
-    (NSG already on subnet)' names 'None'). The first rule that matches decides; [] when none
-    does."""
+    (NSG already on subnet)' names 'None'). Last, a name that is the value followed by a
+    description starting with a capital letter (#657). The first rule that matches decides; []
+    when none does."""
     def same(a: str, b: str) -> bool:
         return a.strip().casefold() == b.strip().casefold()
 
@@ -1790,6 +1813,14 @@ def radio_matches(names: list[str], value: str) -> list[int]:
     for wanted in values:
         for part in (lambda name: name, lambda name: name.split(":", 1)[0]):
             found = [index for index, name in enumerate(names) if same(part(name), wanted)]
+            if found:
+                return found
+    # The React form names a radio after its description with no colon (#657): 'Standard
+    # Recommended for most scenarios (general-purpose v2 account)'.
+    for wanted in values:
+        if wanted.strip():
+            described = re.compile("(?i:" + re.escape(wanted.strip()) + r")\s+[A-Z]")
+            found = [index for index, name in enumerate(names) if described.match(name.strip())]
             if found:
                 return found
     return []
@@ -2434,7 +2465,8 @@ class Runner:
         it has ended, `look` (or a fresh one from `renew`) gets FIND_TIMEOUT_MS again before the
         blade is checked. A new failure, or a deployment past the longest wait, raises
         DeploymentStopped once the outline is kept. Without a deployment the screen is read once
-        for both checks (frame_snapshots)."""
+        for both checks (frame_snapshots). A callout over the blade is closed first
+        (dismiss_callout, #656), and `look` gets FIND_TIMEOUT_MS again."""
         snapshots = frame_snapshots(self.page)
         try:
             waited, found = self.wait_for_deployment(f"'{label}'", look, snapshots)
@@ -2444,6 +2476,12 @@ class Runner:
         if found is not None:
             return found
         if waited is not None:
+            found = in_time(self.page, renew() if renew else look)
+            if found is not None:
+                return found
+            snapshots = frame_snapshots(self.page)
+        if dismiss_callout(self.page):
+            print(f"A callout covered the blade: closed it with its 'dismiss' button before looking for '{label}' again.")
             found = in_time(self.page, renew() if renew else look)
             if found is not None:
                 return found
@@ -2779,8 +2817,12 @@ class Runner:
         try:
             # Found anywhere in the window's columns, maybe below the fold: bring it into view first.
             element.scroll_into_view_if_needed(timeout=FIND_TIMEOUT_MS)
-            toggle = toggle_kind(element)[0] if kind != "field" and state is not None else None
-            if toggle and element.is_checked(timeout=FIND_TIMEOUT_MS) == state:
+            # A field row may state a box's state too ('| Enable SFTP | unchecked |', #658).
+            want = checkbox_state(value or "") if kind == "field" else state
+            toggle = toggle_kind(element)[0] if want is not None else None
+            if kind == "field" and toggle == "radio":
+                toggle = None       # a radio's name may be the value ('Disabled'): fill_field decides
+            if toggle and element.is_checked(timeout=FIND_TIMEOUT_MS) == want:
                 note = "already set"      # nothing to do, also on a box greyed out in that state (#296)
             elif state_only and not toggle:
                 record.update(outcome="unknown",

@@ -840,11 +840,12 @@ Describe 'parse.py - labs 2.2, 3.2, 4.1 and 5.2, Verify and Confirm introduce ch
     }
 
     It 'reads step <id> as <labels> and what it introduces with Verify or Confirm as check items (#292)' -ForEach @(
+        # #651: '**Settings** (expand it if it is collapsed)' is a menu group, no step.
         # 'Confirm **Service endpoints** shows:' names the setting to read, not a control to click,
         # on DatabaseSubnet and on WorldSubnet of both VNets (#283): WorldSubnet's 'Microsoft.Storage' is a check, not a click.
         @{ lab = '2.2'; id = '2.2.21'
-           labels = @('dev-skycraft-swc-vnet', 'Settings', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet',
-                      'prod-skycraft-swc-vnet', 'Settings', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet')
+           labels = @('dev-skycraft-swc-vnet', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet',
+                      'prod-skycraft-swc-vnet', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet')
            expected = 'Database subnets can access Azure SQL and Storage over Microsoft backbone (private routing), and both `WorldSubnet`s carry `Microsoft.Storage` for Lab 4.4.'
            # One check per blade: each list follows the navigation to its subnet.
            checks = @('Microsoft.Sql; Microsoft.Storage', 'Microsoft.Storage', 'Microsoft.Sql; Microsoft.Storage', 'Microsoft.Storage')
@@ -859,7 +860,7 @@ Describe 'parse.py - labs 2.2, 3.2, 4.1 and 5.2, Verify and Confirm introduce ch
                       'Virtual machines', 'dev-skycraft-swc-world-vm', 'Networking', 'Application security groups',
                       'Add application security groups', 'Add',
                       'Virtual machines', 'dev-skycraft-swc-auth-vm', 'Networking', 'Network settings', 'Effective security rules',
-                      'Network security groups', 'dev-skycraft-swc-db-nsg', 'Settings', 'Inbound security rules',
+                      'Network security groups', 'dev-skycraft-swc-db-nsg', 'Inbound security rules',
                       'Effective security rules')
            expected = 'Both VMs running in different availability zones, connected to respective load balancer backend pools, `dev-skycraft-swc-lb-be-outbound` lists 2 VMs (auth and world), and each VM''s network interface is in its application security group.'
            checks = @('dev-skycraft-swc-lb-be-auth: 1 VM; dev-skycraft-swc-lb-be-world: 1 VM') }
@@ -892,7 +893,7 @@ Describe 'parse.py - labs 3.2, 4.2 and 5.2, resource names in navigation chains 
         # ASGs, the auth VM's effective rules and the DB NSG's rules (#353).
         @{ lab = '3.2'; id = '3.2.13'; labels = @('Load balancers', 'dev-skycraft-swc-lb', 'Backend pools'); resources = @(1); count = 6; index = 0 }
         @{ lab = '3.2'; id = '3.2.13'; labels = @('Backend pools', 'dev-skycraft-swc-lb-be-outbound'); resources = @(1); count = 6; index = 1 }
-        @{ lab = '3.2'; id = '3.2.13'; labels = @('Network security groups', 'dev-skycraft-swc-db-nsg', 'Settings', 'Inbound security rules'); resources = @(1); count = 6; index = 5 }
+        @{ lab = '3.2'; id = '3.2.13'; labels = @('Network security groups', 'dev-skycraft-swc-db-nsg', 'Inbound security rules'); resources = @(1); count = 6; index = 5 }
         @{ lab = '3.2'; id = '3.2.14'; labels = @('Virtual machines', 'dev-skycraft-swc-world-vm'); resources = @(1) }
         # 4.2.11 uploads from the containers list's toolbar since #359; it no longer opens game-assets.
         @{ lab = '4.2'; id = '4.2.11'; labels = @('prodskycraftswcsa', 'Containers'); resources = @(0) }
