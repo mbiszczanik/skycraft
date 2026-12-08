@@ -37,7 +37,7 @@ except ImportError:
         """Stands in for playwright.sync_api.Error (TimeoutError is a subclass of it)."""
 
     _stub = types.ModuleType("playwright.sync_api")
-    _stub.Browser = _stub.Frame = _stub.Locator = _stub.Page = object
+    _stub.Browser = _stub.ElementHandle = _stub.Frame = _stub.Locator = _stub.Page = object
     _stub.Error = _StubError
     _stub.sync_playwright = None
     sys.modules["playwright"] = types.ModuleType("playwright")
