@@ -155,7 +155,12 @@ all, as when the Portal
 was too busy to answer within the snapshot's time while a subscription's overview rendered, run
 20261017-003656), the console says so once and the label is looked for up to BLADE_LOAD_TIMEOUT_MS
 more (BLADE_EMPTY_TIMEOUT_MS for a titled, busy or unread blade); once the blade has rendered, it is looked
-for FIND_TIMEOUT_MS again. Only then is the person asked.
+for FIND_TIMEOUT_MS again. Only then is the person asked. A blade
+showing the Portal's error screen instead (blade_shows_error, #614) gets its Refresh clicked once
+and the label looked for again; still missing, the item is unknown with the screen's text, kept as
+blade-<step>-<line>.error.txt, and nobody is asked. A blade still empty at its limit whose iframe is
+on screen while no child frame is in the window (blade_frame_out_of_reach, #614) gets the page
+reloaded once per item, and the label is looked for again before the person is asked.
 
 A combo box whose own box has no width or no height (ng-select, Cost analysis' VIEW list: a
 zero-width input inside the visible container) counts as visible when its nearest ancestor with a
@@ -278,7 +283,8 @@ on, so that it is redone from there; after s, the skipped step's own view when i
 an earlier run), or else the view it started from, as a failed step records none. The run opens
 that view itself, pinned to the tenant, when it can: not when the view names an object by id
 ('<id>': the recording leaves ids out), keeps a '[token]' or '${NAME}' this run cannot fill in
-(an environment variable that is not set), or is no Portal view. Otherwise it prints the view
+(an environment variable that is not set), or is no Portal view; then it opens the blade the
+recording says the step starts on, when that one can be opened (#614). Otherwise it prints the view
 and why it cannot open it, or says that no view is recorded for that step. Either way it waits
 for Enter, as the recording keeps no query string and a view opened on its own has none of the
 blades the guide opened before it: the person checks the Portal and corrects it. The answer to
@@ -426,7 +432,7 @@ from playwright.sync_api import Browser, Error as PlaywrightError, Frame, Locato
 sys.path.insert(0, str(Path(__file__).parent))
 from decide import DECORATIONS, decoration_of  # noqa: E402
 from recording import literal_pattern  # noqa: E402
-from decide import Candidate, Decision, HumanDecider, ReplayDecider, decide  # noqa: E402
+from decide import Candidate, Decision, HumanDecider, ReplayDecider, decide, label_key  # noqa: E402
 from recording import (LABEL_ROLES, REMARK, EntryNames, Redactor, checkbox_state, env_secrets,  # noqa: E402
                        missing_env, field_action, late_label_problems, late_minutes, rejected_candidates,
                        resource_name, skip_reason, subscription_steps, fully_decoded, same_blade,
@@ -651,6 +657,8 @@ NEXT_CONTROL_JS = (
     "else if (n.textContent.trim()) { const p = n.parentElement; "
     "if (p && !/^(SCRIPT|STYLE|NOSCRIPT)$/.test(p.tagName) && shown(p)) return false; } } "
     "return false; }")
+LIST_FILTER = "Filter"     # the filter box of an open multi-select list (#296, run 20261207-180328)
+VALUE_CHOICE_ROLES = ("option", "radio", "checkbox", "switch", "combobox")
 # The global search's dropdown when the box names none in aria-controls or aria-owns: a popup of
 # these roles that was not visible before typing (MARK_POPUPS_JS records the visible ones first,
 # NEW_POPUP_JS asks, UNMARK_POPUPS_JS forgets them after the search). Only when that record could
@@ -778,7 +786,50 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--resume", action="store_true")
     p.add_argument("--deployment-timeout-minutes", type=whole_minutes, default=DEPLOYMENT_TIMEOUT_MIN,
                    help="how long a lookup waits at most for a Portal deployment still running (#328)")
+    p.add_argument("--console-dir", type=Path, default=None,
+                   help="copy the console to console.log there and read answers from answers.txt (#631)")
     return p.parse_args(argv)
+
+
+class Tee:
+    """A text stream copied, as written, to a console log (#631): an agent that started the run
+    reads console.log, as a native process's output never reaches Start-Transcript."""
+
+    def __init__(self, stream, log) -> None:
+        self.stream, self.log = stream, log
+
+    def write(self, text: str) -> int:
+        self.stream.write(text)
+        self.log.write(text)
+        self.log.flush()
+        return len(text)
+
+    def flush(self) -> None:
+        self.stream.flush()
+        self.log.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+def file_answers(path: Path, poll_s: float = 1.0) -> Callable[[str], str]:
+    """input() for --console-dir (#631): print the prompt, then wait for the next complete line
+    (ending with a newline) appended to `path`, and echo it as a console shows what was typed."""
+    used = 0    # bytes of the file already answered with
+
+    def ask(text: str) -> str:
+        nonlocal used
+        print(text, flush=True)
+        while True:
+            # Bytes, not text: a bare CR is no line end yet, and a half-written character is not decoded.
+            data = path.read_bytes() if path.exists() else b""
+            end = data.find(b"\n", used)
+            if end >= 0:
+                line, used = data[used:end].rstrip(b"\r").decode("utf-8", errors="replace"), end + 1
+                print(line, flush=True)
+                return line
+            time.sleep(poll_s)
+    return ask
 
 
 def whole_minutes(text: str) -> int:
@@ -850,6 +901,39 @@ def frame_snapshots(page: Page) -> list[str | None]:
         except PlaywrightError:     # timed out, or the frame went away while the Portal navigated
             snapshots.append(None)
     return snapshots
+
+
+def blade_frame_out_of_reach(outline: list[tuple[str, str]], page: Page) -> bool:
+    """Whether the newest blade is an empty one whose bare iframe is in the outline
+    (blade_still_loading gives BLADE_EMPTY) while no child frame's iframe is in the window: the frame
+    that renders the blade is missing from Playwright's frame list (#614)."""
+    if blade_still_loading(outline) != BLADE_EMPTY or ("iframe", "") not in outline:
+        return False
+    viewport = getattr(page, "viewport_size", None)
+    try:
+        return not any(frame_in_window(frame, viewport) for frame in all_frames(page)[1:])
+    except (PlaywrightError, AttributeError):
+        return False
+
+
+def frame_facts(page: Page) -> list[str]:
+    """One line per child frame for a kept outline (#614): its URL's host, whether its iframe is in
+    the window's columns, and what its snapshot gave (lines, empty, unreadable)."""
+    try:
+        frames = all_frames(page)[1:]
+    except (PlaywrightError, AttributeError):
+        return []
+    facts = []
+    for number, frame in enumerate(frames, 1):
+        host = urlsplit(getattr(frame, "url", "") or "").hostname or "no URL"
+        where = "in the window" if frame_in_window(frame, getattr(page, "viewport_size", None)) else "outside the window"
+        try:
+            snapshot = frame.locator("body").aria_snapshot(timeout=2000)
+            got = f"{len(snapshot.splitlines())} lines" if snapshot.strip() else "empty"
+        except PlaywrightError:
+            got = "unreadable"
+        facts.append(f"# child frame {number}: {host}, {where}, snapshot {got}")
+    return facts
 
 
 def outline_of(snapshots: list[str | None]) -> list[tuple[str, str]]:
@@ -924,6 +1008,28 @@ def deployment_state(texts: list[str]) -> tuple[str | None, list[str]]:
     return running, failures
 
 
+# The Portal's error screen in a blade's frame (#614, run 20261123-172651): self-diagnostics and a
+# copy of the error summary where the blade's content belongs.
+BLADE_ERROR_DIAGNOSE = "Perform self-diagnostics"
+BLADE_ERROR_SUMMARY = re.compile(r"\bcopy error summary\b", re.IGNORECASE)
+BLADE_ERROR_HEADING = "Summary"
+
+
+def blade_shows_error(outline: list[tuple[str, str]]) -> bool:
+    """Whether the screen (aria_outline) holds the Portal's error screen: both of its buttons."""
+    buttons = [name for role, name in outline if role == "button"]
+    return BLADE_ERROR_DIAGNOSE in buttons and any(BLADE_ERROR_SUMMARY.search(name) for name in buttons)
+
+
+def blade_error_text(texts: list[str] | None) -> str:
+    """The first text after the error screen's 'Summary' heading (texts_of), '' when there is none."""
+    texts = [text.strip() for text in texts or []]
+    if BLADE_ERROR_HEADING not in texts:
+        return ""
+    after = texts[texts.index(BLADE_ERROR_HEADING) + 1:]
+    return next((text for text in after if text and not BLADE_ERROR_SUMMARY.search(text)), "")
+
+
 def blade_still_loading(outline: list[tuple[str, str]]) -> str | None:
     """Whether a blade's frame is open while its content has not rendered yet (issue #233), from
     aria_outline(): BLADE_UNREAD when the outline is empty, as no frame could be read (the main
@@ -951,7 +1057,13 @@ def blade_still_loading(outline: list[tuple[str, str]]) -> str | None:
     if not headings:
         return None
     start = max(close_at, headings[-1])
-    return None if any(role in BLADE_CONTENT_ROLES for role, _ in outline[start + 1:]) else BLADE_EMPTY
+    rest = outline[start + 1:]
+    # A blade menu's search box comes before the blade's frame (#614): a bare iframe with nothing
+    # after it is a frame not rendered yet, whatever came before it.
+    frames = [index for index, (role, _) in enumerate(rest) if role == "iframe"]
+    if frames:
+        rest = rest[frames[-1] + 1:]
+    return None if any(role in BLADE_CONTENT_ROLES for role, _ in rest) else BLADE_EMPTY
 
 
 # A list's entry (#317): what an element inside one is named after is the entry's data (a user's
@@ -1060,6 +1172,12 @@ class DeploymentStopped(Exception):
     """A lookup gave up on a Portal deployment (#328): it failed, or it was still running after the
     longest wait. Its message is the record's 'observed'; the step is unknown, and the person is
     not asked about the label, as nothing about it is missing yet."""
+
+
+class BladeError(DeploymentStopped):
+    """The blade shows the Portal's error screen (blade_shows_error, #614) and one Refresh did not
+    clear it. Handled as DeploymentStopped: the item is unknown, and nobody is asked about a label
+    the Portal never rendered."""
 
 
 class ReadOnly(LookupError):
@@ -1973,6 +2091,22 @@ def option_selected(element: Locator) -> bool:
         return False
 
 
+def find_in_row(page: Page, role: str, name: str | re.Pattern[str],
+                label: str | re.Pattern[str]) -> Locator | None:
+    """The one visible `role`/`name` element inside the visible list rows that have a cell named
+    exactly `label` (#633): a picker gives every row its own radio 'Select', and the row's cell
+    says which entry it is. None when no row gives one; raises Ambiguous when several do."""
+    viewport = page.viewport_size
+    found: list[Locator] = []
+    for row in visible_across_frames(page, lambda f: f.get_by_role("row")):
+        try:
+            if any(row.get_by_role(cell, name=label, exact=True).count() for cell in ("gridcell", "cell")):
+                found += visible_in(row.get_by_role(role, name=name, exact=True), viewport)
+        except PlaywrightError:     # the row went away while the list re-rendered
+            continue
+    return only_one(found)
+
+
 def find_by_name(page: Page, role: str | None, name: str | re.Pattern[str]) -> Locator | None:
     """The element a decision chose, by role and name: a string matches exactly and case-
     sensitively, a pattern (Redactor.matcher) as written. Raises Ambiguous rather than guess."""
@@ -2724,6 +2858,9 @@ class Runner:
         self.expanded = False                   # whether the current item opened the menu groups
         self.overflow_opened = False            # whether the current item opened a toolbar's overflow
         self.expand_tries = 0                   # clicks of 'Expand all headers' for the current item
+        self.filtered: set[str] = set()         # labels the current item typed into a list's filter
+        self.reloaded = False                   # whether the current item reloaded the page (#614)
+        self.step_changed = False               # whether the current step set a value a reload would lose
         # The blade the current step started on, to record once its first item went through; None
         # when there is none to record (one is recorded already, or the view has none), and after
         # the first item (#207).
@@ -2827,10 +2964,13 @@ class Runner:
         self.learn_names()
         return self.named.held_by(text)
 
-    def remember(self, step: dict, label: str, entry: dict | None) -> None:
+    def remember(self, step: dict, item: dict, label: str, entry: dict | None) -> None:
         if entry is not None:
-            self.step_entry(step)["labels"][label] = entry
+            self.step_entry(step)["labels"][label_key(step, item, label)] = entry
             self.save_recording()
+
+    def recorded(self, step: dict, item: dict, label: str) -> bool:
+        return label_key(step, item, label) in self.recording["steps"].get(step["id"], {}).get("labels", {})
 
     # -- one label -------------------------------------------------------------------------
 
@@ -2864,8 +3004,30 @@ class Runner:
             if element is None and kind in ("navigation", "action") and settled:
                 self.expand_menu_groups(label)
                 self.open_overflow(label)
+                if kind == "action":
+                    self.filter_open_list(label)
             return element
         return look
+
+    def filter_open_list(self, label: str) -> None:
+        """Type `label` into the filter box of an open list, once per label and item: the Portal's
+        region list renders only some of its options (run 20261207-180328: 'Sweden Central' was not
+        on screen until the list was filtered). Only when exactly one searchbox named LIST_FILTER
+        is visible while exactly one combo box is expanded (an open drop-down, not a grid's filter);
+        a label counts as filtered only once it was typed, so a box that renders late is still used.
+        The looks go on to the same deadline."""
+        if label in self.filtered:
+            return
+        try:
+            if unique_visible(self.page, lambda f: f.get_by_role("combobox", expanded=True)) is None:
+                return
+            box = unique_visible(self.page, lambda f: f.get_by_role("searchbox", name=LIST_FILTER, exact=True))
+            if box is not None:
+                box.fill(label, timeout=FIND_TIMEOUT_MS)
+                self.filtered.add(label)
+                print(f"Typed '{label}' into the open list's {LIST_FILTER} box to look for it.")
+        except (Ambiguous, PlaywrightError):
+            pass
 
     def wait_for_deployment(self, what: str, look: Callable[[], Found | None],
                             snapshots: list[str | None] | None = None) -> tuple[float | None, Found | None]:
@@ -3079,6 +3241,8 @@ class Runner:
                 return found
             snapshots = frame_snapshots(self.page)
         outline = outline_of(snapshots)
+        if blade_shows_error(outline):
+            return self.refresh_error_screen(step, item, label, renew() if renew else look)
         loading = blade_still_loading(outline)
         if loading is None:
             self.save_blade_outline(step, item, label, outline)
@@ -3105,8 +3269,66 @@ class Runner:
         if found is rendered:
             found = in_time(self.page, renew() if renew else look)
         if found is None:
+            outline = aria_outline(self.page)
+            if blade_shows_error(outline):
+                return self.refresh_error_screen(step, item, label, renew() if renew else look)
+            if not self.reloaded and not self.step_changed and blade_frame_out_of_reach(outline, self.page):
+                return self.reload_for_frame(step, item, label, renew() if renew else look)
+            self.save_blade_outline(step, item, label, outline)
+        return found
+
+    def reload_for_frame(self, step: dict, item: dict, label: str,
+                         look: Callable[[], Locator | None]) -> Locator | None:
+        """The newest blade's iframe is on screen but no child frame the runner can read is in the
+        window (#614, run 20261207-121258: the Portal showed the Assign policy form, Playwright's frame
+        list held only the parked frames). Reload the page once per item: the Portal reopens the blade
+        from its address in a frame that is read again, and anything typed into the lost frame was
+        never reachable. Then look for BLADE_EMPTY_TIMEOUT_MS; still missing, keep the outline and
+        return None, so the person is asked as before."""
+        self.reloaded = True
+        print(f"The blade's frame is on screen but out of the runner's reach: reloading the page once "
+              f"before looking for '{label}' again.")
+        try:
+            self.page.reload(wait_until="domcontentloaded")
+        except PlaywrightError:
+            pass
+        found = in_time(self.page, look, ms=BLADE_EMPTY_TIMEOUT_MS)
+        if found is None:
             self.save_blade_outline(step, item, label)
         return found
+
+    def refresh_error_screen(self, step: dict, item: dict, label: str,
+                             look: Callable[[], Locator | None]) -> Locator:
+        """The blade shows the Portal's error screen (#614): click its Refresh once, the Portal's
+        own retry, and look for BLADE_EMPTY_TIMEOUT_MS. Still missing, or no single Refresh on
+        screen to click: keep the outline and the screen's text (blade-<step>-<line>.error.txt)
+        and raise BladeError, so the person is not asked about a label the Portal never showed."""
+        print(f"The blade shows the Portal's error screen: clicking its Refresh once before "
+              f"looking for '{label}' again.")
+        try:
+            refresh = unique_visible(self.page, lambda f: f.get_by_role("button", name="Refresh", exact=True))
+        except Ambiguous:
+            refresh = None
+        if refresh is not None:
+            try:
+                refresh.click(timeout=FIND_TIMEOUT_MS)
+            except PlaywrightError:
+                refresh = None
+        if refresh is not None:
+            found = in_time(self.page, look, ms=BLADE_EMPTY_TIMEOUT_MS)
+            if found is not None:
+                return found
+        snapshots = frame_snapshots(self.page)
+        self.save_blade_outline(step, item, label, outline_of(snapshots))
+        texts = texts_of(snapshots) or []
+        if not self.page.is_closed():
+            path = self.run_dir / f"blade-{step['id']}-{item.get('line')}.error.txt"
+            path.write_text(scrub("\n".join(t for t in texts if t.strip()), self.redactor, self.secrets,
+                                  whole=True) + "\n", encoding="utf-8")
+            print(f"The error screen's text is in {path}")
+        why = "still after one Refresh" if refresh is not None else "with no single Refresh to retry"
+        detail = blade_error_text(texts)
+        raise BladeError(f"the Portal showed its error screen in the blade, {why}" + (f": {detail}" if detail else ""))
 
     def save_blade_outline(self, step: dict, item: dict, label: str,
                            outline: list[tuple[str, str]] | None = None) -> None:
@@ -3115,11 +3337,11 @@ class Runner:
         label that was not found shows there whether the blade was taken for loaded, so the check
         can be tuned without another live run. Not for a label the recording already holds a
         decision for: replay settles it, and the person is not asked."""
-        if self.page.is_closed() or label in self.recording["steps"].get(step["id"], {}).get("labels", {}):
+        if self.page.is_closed() or self.recorded(step, item, label):
             return
         if outline is None:
             outline = aria_outline(self.page)
-        lines = [f'{role} "{name}"' if name else role for role, name in outline] or [UNREAD_OUTLINE]
+        lines = ([f'{role} "{name}"' if name else role for role, name in outline] or [UNREAD_OUTLINE]) + frame_facts(self.page)
         path = self.run_dir / f"blade-{step['id']}-{item.get('line')}.aria.txt"
         # Every line kept, scrubbed as a record is (ids, secrets, tenant data; #212).
         path.write_text(scrub("\n".join(lines), self.redactor, self.secrets, whole=True) + "\n", encoding="utf-8")
@@ -3353,7 +3575,7 @@ class Runner:
                     element = find_in_list(self.page, self.open_list, label)
                 if element is None:
                     look = renew()
-                    if form_start and label not in self.recording["steps"].get(step["id"], {}).get("labels", {}):
+                    if form_start and not self.recorded(step, item, label):
                         element = self.find_form(step, item, label, value or "", look, renew)
                     else:
                         element = in_time(self.page, look)
@@ -3400,15 +3622,21 @@ class Runner:
                 entry = (None if self.failure_on_screen
                          else decision.to_recording(rejected_candidates(candidates, label, decision.name), now()))
                 if decision.kind == "ignore" or decision.severity == "blocking":
-                    self.remember(step, label, entry)     # nothing to act on: record at once
+                    self.remember(step, item, label, entry)     # nothing to act on: record at once
                 else:
                     pending = entry
             if decision.name and decision.severity != "blocking":
                 try:
                     element = find_by_name(self.page, decision.role, self.redactor.matcher(decision.name))
                 except Ambiguous as error:
-                    record.update(outcome="unknown", observed=f"ambiguous: {error} named '{decision.name}'")
-                    return record
+                    try:    # several rows each hold the control: take the one in the row the guide names (#633)
+                        element = (find_in_row(self.page, decision.role, self.redactor.matcher(decision.name),
+                                               self.redactor.matcher(label)) if decision.role else None)
+                    except Ambiguous:
+                        element = None
+                    if element is None:
+                        record.update(outcome="unknown", observed=f"ambiguous: {error} named '{decision.name}'")
+                        return record
         if decision.kind == "ignore":
             record.update(outcome="match", observed=None)
             return record
@@ -3485,7 +3713,11 @@ class Runner:
             record.update(outcome="unknown", observed=error_text(error))
             return record
         # Replay must never inherit a choice the runner could not act on.
-        self.remember(step, label, pending)
+        self.remember(step, item, label, pending)
+        # shortcut: a plain click on an option or radio found by its own name is not seen, only fields,
+        # stated items and decisions for such roles; enough for the reload guard (#614 review).
+        if kind == "field" or state is not None or decision.role in VALUE_CHOICE_ROLES:
+            self.step_changed = True
         if decision.kind == "drift":      # misleading or cosmetic: acted on, under a different name
             why = self.not_proposed(step, decision, label)     # #211: the edit, or why there is none
             record.update(outcome="drift", severity=decision.severity, observed=decision.name, notProposed=why,
@@ -3713,6 +3945,7 @@ class Runner:
         if self.page.is_closed():
             raise PageClosed("the browser window was closed")
         entry = self.step_entry(step)
+        self.step_changed = False
         self.start_seen = self.check_start(step)
         step_failed = False
         in_form = False     # a field of the item before was acted on: the form is open
@@ -3729,6 +3962,8 @@ class Runner:
             self.expand_tries = 0
             self.overflow_opened = False
             self.open_list, self.list_consulted = None, False
+            self.filtered = set()
+            self.reloaded = False
             self.first_item = position == 0
             if item["kind"] == "tag":
                 # Decided as a field's value is (#210): a value that is no text to type is reported.
@@ -4140,9 +4375,28 @@ class Runner:
                           f"string, and the blades the guide opened before it are not open: if the step "
                           f"needs them, bring the Portal there by hand first.")
                     return self.prompt("> ") is not None
+            if blade is not None and self.open_start_blade(head, step, previous, why, blade):
+                return self.prompt("> ") is not None
             print(f"{head} Bring the Portal to the view step {previous} ended on, then press Enter "
                   f"(the run cannot open it: {scrub(why, self.redactor, self.secrets)}):\n  {view}")
         return self.prompt("> ") is not None
+
+    def open_start_blade(self, head: str, step: dict, previous: str, why: str, blade: str) -> bool:
+        """Open the blade the recording says `step` starts on (#207) when the view `previous` ended
+        on cannot be opened (#614: step 1.3.8's names the subscription by id, while 1.3.9's
+        Assignments blade names nothing). False when that blade cannot be opened either."""
+        view = f"{PORTAL}/#view/{blade}"
+        address = self.view_address(view)
+        if address is None:
+            return False
+        try:
+            self.page.goto(address, wait_until="domcontentloaded")
+        except PlaywrightError:
+            return False
+        print(f"{head} Opened the blade step {step['id']} starts on, as the view step {previous} ended on "
+              f"cannot be opened ({scrub(why, self.redactor, self.secrets)}):\n  {view}\n"
+              f"Check the Portal shows it, then press Enter.")
+        return True
 
     # -- the run ---------------------------------------------------------------------------
 
@@ -4477,6 +4731,15 @@ def main(argv: list[str] | None = None) -> int:
     # otherwise use the ANSI code page and fail on the first arrow.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = parse_args(argv)
+    ask: Callable[[str], str] = input
+    if args.console_dir is not None:
+        args.console_dir.mkdir(parents=True, exist_ok=True)
+        answers = args.console_dir / "answers.txt"
+        answers.write_text("", encoding="utf-8")     # an answer left from an earlier run is never used
+        log = open(args.console_dir / "console.log", "w", encoding="utf-8")  # noqa: SIM115 - lives as long as the run
+        sys.stdout, sys.stderr = Tee(sys.stdout, log), Tee(sys.stderr, log)
+        ask = file_answers(answers)
+        print(f"Console copied to {args.console_dir / 'console.log'}; answers are read from {answers}.")
     args.repo_root = Path(__file__).resolve().parents[2]
     steps = json.loads(args.steps.read_text(encoding="utf-8"))
     recording = json.loads(args.recording.read_text(encoding="utf-8"))
@@ -4548,7 +4811,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as error:          # noqa: BLE001 - e.g. OSError saving --auth-state
             print(f"Could not open the Portal: {shown(error)}")
             return NOT_STARTED
-        runner = Runner(page, steps, recording, args, state=state)
+        runner = Runner(page, steps, recording, args, ask=ask, state=state)
         redactor, secrets = runner.redactor, runner.secrets     # one redactor for the run from here
         try:
             return runner.run(state)

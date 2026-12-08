@@ -3,10 +3,10 @@
     Pester 5 tests for tools/Test-LabConsistency.ps1 (issues #363, #364, #362).
 
 .DESCRIPTION
-    Runs the real script as a child process against fixture repositories: a validator that
-    compares a property with -eq $false, a guide whose Prerequisites miss a manifest dependency,
-    a guide without a Prerequisites or a Leaves Behind section each fail; an allowlisted finding
-    passes; a stale allowlist entry, a reasonless entry and an empty repository fail; and the
+    Runs the real script as a child process against fixture repositories: a validator without
+    a RESULT line, a guide whose Prerequisites miss a manifest dependency, a step that changes
+    Azure with no PowerShell block, a guide without a Prerequisites or a Leaves Behind section
+    each fail; an allowlisted finding passes; a stale allowlist entry, a reasonless entry and an empty repository fail; and the
     repository itself passes.
 
 .EXAMPLE
@@ -39,6 +39,10 @@ BeforeAll {
 - Lab 1.1 is done.
 
 ## Steps
+
+### Step 1.2.1: Look
+
+Open the blade.
 
 ## What This Lab Leaves Behind
 
@@ -79,24 +83,7 @@ Describe 'Test-LabConsistency.ps1 - findings' {
     It 'passes on a lab whose guide, validator and manifest agree' {
         $run = Invoke-Gate -Repo (Initialize-LabFixture)
         $run.ExitCode | Should -Be 0 -Because $run.Output
-        $run.Output | Should -Match '1 guide\(s\), 1 validator\(s\), 1 manifest phase\(s\); 0 finding'
-    }
-
-    It 'fails on a validator that compares a property with -eq $false' {
-        $run = Invoke-Gate -Repo (Initialize-LabFixture -Validator 'if ($sa.AllowBlobPublicAccess -eq $false) { "ok" }')
-        $run.ExitCode | Should -Be 1
-        $run.Output | Should -Match '\[NullUnsafeComparison\].*Test-Lab\.ps1'
-    }
-
-    It 'fails on a validator that compares a property with -ne $false' {
-        $run = Invoke-Gate -Repo (Initialize-LabFixture -Validator 'if ($x.Enabled -ne $false) { "ok" }')
-        $run.ExitCode | Should -Be 1
-        $run.Output | Should -Match '\[NullUnsafeComparison\]'
-    }
-
-    It 'does not flag -eq $true or a plain variable' {
-        $run = Invoke-Gate -Repo (Initialize-LabFixture -Validator 'if ($x.Enabled -eq $true -or $flag -eq $false) { "ok" }')
-        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Output | Should -Match '1 guide\(s\), 1 step section\(s\), 1 validator\(s\), 1 manifest phase\(s\); 0 finding'
     }
 
     It 'fails when the last Exit-Lab call of a validator has no -PassCount' {
@@ -132,6 +119,19 @@ Describe 'Test-LabConsistency.ps1 - findings' {
         $guide = $script:GoodGuide -replace 'Lab 1\.1 is done\.', 'Nothing else is needed.'
         $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $guide)
         $run.ExitCode | Should -Be 1
+        $run.Output | Should -Match '\[PrerequisiteEdges\].*depend on Lab 1\.1'
+    }
+
+    It 'reads a dependency on another phase of the same lab as no prerequisite (#527)' {
+        $manifest = "@{ Phases = @( @{ Id = '1.2'; Lab = 'module-1-x/1.2-a'; DependsOn = @('1.1') }; @{ Id = '1.2r'; Lab = 'module-1-x/1.2-a'; DependsOn = @('1.1', '1.2') } ) }"
+        $run = Invoke-Gate -Repo (Initialize-LabFixture -Manifest $manifest)
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+    }
+
+    It 'names the dependency by its lab when the phase id is not a lab number (#527)' {
+        $manifest = "@{ Phases = @( @{ Id = 'entra'; Lab = 'module-1-x/1.1-e'; DependsOn = @() }; @{ Id = '1.2'; Lab = 'module-1-x/1.2-a'; DependsOn = @('entra') } ) }"
+        $guide = $script:GoodGuide -replace 'Lab 1\.1 is done\.', 'Nothing else is needed.'
+        $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $guide -Manifest $manifest)
         $run.Output | Should -Match '\[PrerequisiteEdges\].*depend on Lab 1\.1'
     }
 
@@ -203,19 +203,29 @@ Describe 'Test-LabConsistency.ps1 - findings' {
         $run.Output | Should -Match '0 warning\(s\)'
     }
 
-    It 'warns about a step that changes Azure with no Az PowerShell block, without failing the gate' {
-        $guide = $script:GoodGuide + "`n### Step 1.2.1: Make it`n`nSelect **Create**.`n`n### Step 1.2.2: Make more`n`nSelect **Save**.`n"
+    It 'fails on each step that changes Azure with no Az PowerShell block' {
+        $guide = $script:GoodGuide + "`n### Step 1.2.2: Make it`n`nSelect **Create**.`n`n### Step 1.2.12: Make more`n`nSelect **Save**.`n"
         $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $guide)
-        $run.ExitCode | Should -Be 0 -Because $run.Output
-        $run.Output | Should -Match '\[WARN\] \[ChangeStepCommand\].*2 step\(s\).*Step 1\.2\.1, 1\.2\.2'
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Match "\[ChangeStepCommand\].*'Step 1\.2\.2: Make it' changes Azure"
+        $run.Output | Should -Match "\[ChangeStepCommand\].*'Step 1\.2\.12: Make more' changes Azure"
     }
 
-    It 'does not warn when the step has a PowerShell block, a Portal only marker or changes nothing' {
+    It 'passes when the step has a PowerShell block, a Portal only marker or changes nothing' {
         $fence = '```'
-        $guide = $script:GoodGuide + "`n### Step 1.2.1: Make it`n`nSelect **Create**.`n`n${fence}powershell`nNew-AzResourceGroup`n${fence}`n`n### Step 1.2.2: Demo`n`nPortal only. Select **Save**.`n`n### Step 1.2.3: Look`n`nOpen the blade.`n"
+        $guide = $script:GoodGuide + "`n### Step 1.2.2: Make it`n`nSelect **Create**.`n`n${fence}powershell`nNew-AzResourceGroup`n${fence}`n`n### Step 1.2.3: Demo`n`nPortal only. Select **Save**.`n`n### Step 1.2.4: Look again`n`nOpen the blade.`n"
         $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $guide)
         $run.ExitCode | Should -Be 0 -Because $run.Output
         $run.Output | Should -Not -Match 'ChangeStepCommand'
+    }
+
+    It 'keeps a Step 1.2.1 allowlist entry from hiding Step 1.2.12' {
+        $guide = $script:GoodGuide + "`n### Step 1.2.12: Make more`n`nSelect **Save**.`n"
+        $list = Join-Path $script:Fixture 'prefix.psd1'
+        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'ChangeStepCommand'; File = 'module-1-x/1.2-a/lab-guide-1.2.md'; Match = 'Step 1.2.1: Look'; Reason = 'fixture' } ) }"
+        $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $guide) -Allowlist $list
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Match "'Step 1\.2\.12: Make more' changes Azure"
     }
 
     It 'fails when the guide has no Leaves Behind section' {
@@ -229,21 +239,21 @@ Describe 'Test-LabConsistency.ps1 - findings' {
 Describe 'Test-LabConsistency.ps1 - the allowlist' {
 
     BeforeAll {
-        $script:Weak = 'if ($sa.AllowBlobPublicAccess -eq $false) { "ok" }'
-        $script:WeakFile = "module-1-x/1.2-a/scripts/$script:ValidatorName"
+        $script:BareStep = $script:GoodGuide + "`n### Step 1.2.2: Make it`n`nSelect **Create**.`n"
+        $script:GuideFile = 'module-1-x/1.2-a/lab-guide-1.2.md'
     }
 
     It 'lets an allowlisted finding pass' {
         $list = Join-Path $script:Fixture 'allow.psd1'
-        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'NullUnsafeComparison'; File = '$script:WeakFile'; Match = '`$sa.AllowBlobPublicAccess -eq `$false'; Reason = 'fixture' } ) }"
-        $run = Invoke-Gate -Repo (Initialize-LabFixture -Validator $script:Weak) -Allowlist $list
+        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'ChangeStepCommand'; File = '$script:GuideFile'; Match = 'Step 1.2.2: Make it'; Reason = 'fixture' } ) }"
+        $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $script:BareStep) -Allowlist $list
         $run.ExitCode | Should -Be 0 -Because $run.Output
         $run.Output | Should -Match '1 finding\(s\), 0 not allowlisted'
     }
 
     It 'fails on an entry that matches no finding any more' {
         $list = Join-Path $script:Fixture 'stale.psd1'
-        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'NullUnsafeComparison'; File = '$script:WeakFile'; Match = 'gone'; Reason = 'fixture' } ) }"
+        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'ChangeStepCommand'; File = '$script:GuideFile'; Match = 'gone'; Reason = 'fixture' } ) }"
         $run = Invoke-Gate -Repo (Initialize-LabFixture) -Allowlist $list
         $run.ExitCode | Should -Be 1
         $run.Output | Should -Match 'matches no finding any more'
@@ -251,7 +261,7 @@ Describe 'Test-LabConsistency.ps1 - the allowlist' {
 
     It 'fails on an entry without a reason' {
         $list = Join-Path $script:Fixture 'noreason.psd1'
-        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'NullUnsafeComparison'; File = 'a'; Match = 'b'; Reason = '' } ) }"
+        Set-Content -LiteralPath $list -Value "@{ Allow = @( @{ Check = 'ChangeStepCommand'; File = 'a'; Match = 'b'; Reason = '' } ) }"
         $run = Invoke-Gate -Repo (Initialize-LabFixture) -Allowlist $list
         $run.ExitCode | Should -Be 1
         $run.Output | Should -Match 'has no Reason'
@@ -270,6 +280,13 @@ Describe 'Test-LabConsistency.ps1 - a check that did not run is not a pass' {
         $run = Invoke-Gate -Repo (Initialize-LabFixture -NoLab)
         $run.ExitCode | Should -Be 1
         $run.Output | Should -Match 'Found no guide, no validator'
+    }
+
+    It 'fails when no guide has a step section, so the step check checked nothing' {
+        $guide = $script:GoodGuide -replace '(?s)### Step 1\.2\.1: Look.*?(?=## What)', ''
+        $run = Invoke-Gate -Repo (Initialize-LabFixture -Guide $guide)
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Match "Found no '### Step X\.Y\.N' section"
     }
 
     It 'fails when the manifest is missing' {

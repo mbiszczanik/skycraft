@@ -1035,7 +1035,7 @@ param hubVnetAddressPrefix = '10.0.0.0/16'
 param prodVnetAddressPrefix = '10.2.0.0/16'
 
 // Production uses larger VMs
-param vmSize = 'Standard_D2s_v3'
+param vmSize = 'Standard_D2s_v6'
 ```
 
 ---

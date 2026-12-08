@@ -11,6 +11,10 @@
     to the repository without adding it here and that test fails; that is what makes the phase
     count a measured fact rather than a claim.
 
+    COST. A phase's Cost is the cost its guide states (Amount in Currency per Hour, Day or Month,
+    Source saying where), or None with the reason the guide states none. tools/Test-LabCost.ps1
+    compares it with an estimate from the lab's parameter file and tools/lab-prices.json (#528).
+
     PATHS. 'Lab' is relative to the repository root. Every phase runs with its own scripts/ folder
     as the working directory.
 
@@ -110,9 +114,27 @@
 
         # -- Module 1 ------------------------------------------------------------------------
         @{
+            Id            = '1.1'
+            Lab           = 'module-1-identities-governance/1.1-entra-users-groups'
+            DeployScript  = 'New-LabUser.ps1'
+            Cost          = @{ None = 'Entra users and groups only, the phase deploys no Azure resource' }
+            Deploy        = @{}
+            PostDeploy    = $null
+            Test          = @{}
+            DependsOn     = @()
+            TimeoutMs     = 900000
+            StdinAnswers  = $null
+            Excluded      = $null
+            OnlyWhenNamed = $true
+            # Entra users, guest and groups, no Azure resource and no Bicep. Needs a Microsoft Graph
+            # identity (SKYCRAFT_GRAPH_FROM_AZ in the lab-cycle workflow, #527), so it runs only when
+            # -Labs names it; a cycle without Graph keeps running from 1.2 as before.
+        }
+        @{
             Id           = '1.2'
             Lab          = 'module-1-identities-governance/1.2-rbac'
             ParamFile    = 'bicep/parameters/resource-groups.bicepparam'
+            Cost         = @{ Amount = 0; Currency = 'EUR'; Per = 'Day'; Source = 'Leaves Behind: daily cost None, an empty resource group costs nothing' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{ SkipRoleAssignments = $true }
@@ -133,9 +155,27 @@
             # checks still run, and still count, whenever a learner runs Test-Lab.ps1 without it.
         }
         @{
+            Id            = '1.2r'
+            Lab           = 'module-1-identities-governance/1.2-rbac'
+            ParamFile     = 'bicep/parameters/resource-groups.bicepparam'
+            Cost          = @{ Amount = 0; Currency = 'EUR'; Per = 'Day'; Source = 'Same template as phase 1.2; role assignments cost nothing' }
+            Deploy        = @{ IncludeRoleAssignments = $true }
+            PostDeploy    = $null
+            Test          = @{}
+            DependsOn     = @('1.1', '1.2')
+            TimeoutMs     = 1200000
+            StdinAnswers  = $null
+            Excluded      = $null
+            OnlyWhenNamed = $true
+            # The five role assignments phase 1.2 leaves out, for the principals phase 1.1 creates,
+            # and the full Test-Lab.ps1 with its role checks (#527). Phase 1.2's teardown removes the
+            # Owner assignment and the resource-group deletes take the other four.
+        }
+        @{
             Id           = '1.3'
             Lab          = 'module-1-identities-governance/1.3-governance'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 0; Currency = 'EUR'; Per = 'Day'; Source = 'Leaves Behind: everything below costs nothing per day' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -153,6 +193,7 @@
             Id           = '2.1'
             Lab          = 'module-2-networking/2.1-virtual-networks'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 6.42; Currency = 'EUR'; Per = 'Month'; Source = 'Leaves Behind: the two public IPs, about 3.21 EUR each per month' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -165,6 +206,7 @@
             Id           = '2.2'
             Lab          = 'module-2-networking/2.2-secure-access'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 0; Currency = 'EUR'; Per = 'Month'; Source = 'Leaves Behind: NSGs, ASGs and service endpoints are free; the optional Bastion (about 122 EUR a month) is left out, Deploy-Bicep.ps1 asks before it deploys it' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -181,6 +223,7 @@
             Id           = '2.3'
             Lab          = 'module-2-networking/2.3-name-resolution'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 33.00; Currency = 'EUR'; Per = 'Month'; Source = 'Leaves Behind: reference increment EUR 33.00/month (two DNS zones 0.88, two load balancers 32.12 at the Global reference rate)' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -195,6 +238,7 @@
             Id           = '3.1'
             Lab          = 'module-3-compute/3.1-infrastructure-as-code'
             ParamFile    = 'bicep/parameters/dev.bicepparam'
+            Cost         = @{ Amount = 19.27; Currency = 'EUR'; Per = 'Month'; Source = 'Leaves Behind: public IP 3.21 EUR a month plus load balancer 16.06 EUR a month (Global reference)' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -214,6 +258,7 @@
             Id           = '3.2'
             Lab          = 'module-3-compute/3.2-virtual-machines'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 2.37; Currency = 'EUR'; Per = 'Day'; Source = 'Leaves Behind: two VMs about 1 EUR each, the auth OS disk about 0.12 EUR, the data disk about 0.25 EUR; the world OS disk has no number there' }
             # -Force skips the deploy confirmation. Before #103 this script read stdin, printed
             # 'Deployment cancelled.' and exited 0, so an unattended chain recorded a success and
             # the VMs were silently never created - which is the failure this whole orchestrator
@@ -248,6 +293,7 @@
             Id           = '3.3'
             Lab          = 'module-3-compute/3.3-containers'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 2.00; Currency = 'EUR'; Per = 'Day'; Source = 'Leaves Behind: registry about 0.60 EUR, container instance about 1.20 EUR, container app up to about 0.20 EUR' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -262,6 +308,7 @@
             Id           = '3.4'
             Lab          = 'module-3-compute/3.4-app-service'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 2.30; Currency = 'USD'; Per = 'Day'; Source = 'Leaves Behind: the P0V4 plan with one instance, about 2.30 USD' }
             Deploy       = @{ PlanSku = 'P0v3' }
             PostDeploy   = $null
             Test         = @{}
@@ -282,6 +329,7 @@
             Id           = '4.1'
             Lab          = 'module-4-storage/4.1-storage-accounts'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 0.01; Currency = 'USD'; Per = 'Day'; Source = 'Leaves Behind: all three accounts together well under 0.01 USD per day' }
             # -All, exactly as issue #73 states. Labs 4.4, 5.1 and 5.3 each need a storage account
             # this lab creates in a different environment - prod, platform and platform - so a
             # single-environment deploy here would break three phases below.
@@ -297,6 +345,7 @@
             Id           = '4.2'
             Lab          = 'module-4-storage/4.2-blob-storage'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 0.01; Currency = 'EUR'; Per = 'Day'; Source = 'Leaves Behind: containers 0, the test blobs well under 0.01 EUR' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -311,6 +360,7 @@
             Id           = '4.3'
             Lab          = 'module-4-storage/4.3-azure-files'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 0.01; Currency = 'USD'; Per = 'Day'; Source = 'Leaves Behind: both shares together well under 0.01 USD per day' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -326,6 +376,7 @@
             Id           = '4.4'
             Lab          = 'module-4-storage/4.4-storage-security'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ Amount = 0.01; Currency = 'EUR'; Per = 'Day'; Source = 'Leaves Behind: the dev-assets container well under 0.01 EUR' }
             Deploy       = @{}
             PostDeploy   = $null
             Test         = @{}
@@ -344,6 +395,7 @@
             Id         = '5.1'
             Lab        = 'module-5-monitoring-maintenance/5.1-azure-monitor'
             ParamFile  = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ None = 'The guide lists no price: the workspace bills for the data it ingests' }
             # OpsEmail is filled in by the orchestrator from its own -OpsEmail parameter. It is
             # mandatory on this script, so leaving it out makes the phase hang on a prompt.
             Deploy     = @{ Force = $true }
@@ -364,6 +416,7 @@
             Id           = '5.2'
             Lab          = 'module-5-monitoring-maintenance/5.2-business-continuity'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ None = 'The guide lists no price for the vault backups or the Site Recovery replication' }
             # -SkipSiteRecovery on the deploy and the validator (#543): the deploy would otherwise
             # wait for Site Recovery's initial replication of the world VM (about 45 minutes live on
             # 2026-10-17, #366), and no later lab needs it. The validator prints its three
@@ -404,6 +457,7 @@
             Id           = '5.3'
             Lab          = 'module-5-monitoring-maintenance/5.3-network-monitoring'
             ParamFile    = 'bicep/parameters/main.bicepparam'
+            Cost         = @{ None = 'The guide lists no price for the connection monitor or the flow log' }
             Deploy       = @{ Force = $true }
             PostDeploy   = $null
             Test         = @{}
@@ -544,6 +598,8 @@
         @{ Lab = 'module-2-networking/2.2-secure-access';                   Invocations = @(@{ Force = $true }); TimeoutMs = 1200000 }
         @{ Lab = 'module-2-networking/2.1-virtual-networks';                Invocations = @(@{ Force = $true }); TimeoutMs = 1200000 }
         @{ Lab = 'module-1-identities-governance/1.2-rbac';                 Invocations = @(@{ Force = $true }); TimeoutMs = 1200000 }
+        # Last: Lab 1.2's role assignments name these principals. Only when -Labs names phase 1.1 (#527).
+        @{ Lab = 'module-1-identities-governance/1.1-entra-users-groups';   Invocations = @(@{ Force = $true }); TimeoutMs = 900000; OnlyWhenNamed = $true }
     )
 
     # -- What the cycle checks and deletes after every lab has been torn down ----------------------
@@ -584,6 +640,25 @@
         AssertAbsent = @(
             @{ Kind = 'RecoveryServicesVault'; Name = 'platform-skycraft-swc-rsv'; ResourceGroup = 'platform-skycraft-swc-rg' }
             @{ Kind = 'DataProtectionBackupVault'; Name = 'platform-skycraft-swc-bv'; ResourceGroup = 'platform-skycraft-swc-rg' }
+        )
+
+        # Subscription-scope budgets that must be gone once teardown has run (#526). Lab is the lab
+        # of origin. KeptByDesign, when present, is the reason the budget is kept: it is reported
+        # as kept and does not fail. The budget at resource group scope is deleted with its group,
+        # which ResourceGroups below already asserts.
+        AssertAbsentBudgets = @(
+            @{ Name = 'SkyCraft-Monthly-Budget'; Lab = '1.3' }
+        )
+
+        # Lab 1.3's policy assignments at subscription scope that must be gone once teardown has
+        # run (#526, decision D19: policy assignments only, no role assignments or locks). Name is
+        # the Name of a spec in Lab 1.3's scripts/LabPolicyAssignment.ps1, which matches an
+        # assignment by its definition and its resource or display name. KeptByDesign as above.
+        AssertAbsentPolicyAssignments = @(
+            @{ Name = 'Require-Environment-Tag-RG'; Lab = '1.3' }
+            @{ Name = 'Enforce-Project-Tag'; Lab = '1.3' }
+            @{ Name = 'Inherit-Project-Tag'; Lab = '1.3' }
+            @{ Name = 'Restrict-Azure-Regions'; Lab = '1.3' }
         )
 
         # Deleted last, after every lab teardown has run against them. Emptied by the per-lab

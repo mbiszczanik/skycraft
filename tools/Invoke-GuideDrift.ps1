@@ -266,6 +266,12 @@
 .PARAMETER SkipCleanup
     Leave what the run created in place, and skip the check of the cleanup's prerequisites.
 
+.PARAMETER ConsoleDirectory
+    Run with nobody at this console, for an agent that starts the run (#631). run.py copies all it
+    prints to console.log in this directory and reads each answer from the next complete line
+    appended to answers.txt there, which it creates empty at the start. Resolved to an absolute
+    path against the current directory. Without it, answers come from the console, as before.
+
 .PARAMETER PythonPath
     The interpreter to use. Defaults to 'python' on Windows and 'python3' elsewhere. The
     Microsoft Store alias (under WindowsApps) is refused: pass the real interpreter's path.
@@ -331,6 +337,9 @@ param(
 
     [Parameter(Mandatory = $false)]
     [switch]$SkipCleanup,
+
+    [Parameter(Mandatory = $false)]
+    [string]$ConsoleDirectory,
 
     [Parameter(Mandatory = $false)]
     [string]$PythonPath = $(if ($IsWindows) { 'python' } else { 'python3' })
@@ -582,6 +591,9 @@ try {
     if ($subscriptionName) { $runArgs += @('--subscription-name', $subscriptionName) }
     if ($FromStep) { $runArgs += @('--from-step', $FromStep) }
     if ($Resume)   { $runArgs += '--resume' }
+    if ($ConsoleDirectory) {
+        $runArgs += @('--console-dir', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ConsoleDirectory))
+    }
 
     Write-Host 'Starting the browser...' -ForegroundColor Yellow
     & $PythonPath @runArgs
