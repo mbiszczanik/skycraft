@@ -1372,7 +1372,7 @@ def search_result(label: str, root: object, resource: bool = False) -> Choose:
     result that changes while it is read raises Ambiguous, so the caller looks again. "Another
     result" means any match of any role pass or of the text (survey), not only of the pass at
     hand. `resource` (open_resource): text under Resources also counts when its result reads the
-    name and then the resource's type ('dev-skycraft-swc-vnet Virtual network', #650)."""
+    name and then the resource's type ('dev-skycraft-swc-vnetVirtual network', #650)."""
     reads: dict[int, tuple[str, str]] = {}      # id(element) -> (section, whole)
     seen: list[Locator] = []                    # keeps the ids valid
     sectioned = False
@@ -1397,8 +1397,10 @@ def search_result(label: str, root: object, resource: bool = False) -> Choose:
         services: list[Locator] = []
         others: list[Locator] = []
         for element, section, whole in read:
+            # The type follows the name with no space in the text ('...-vnetVirtual network'); a
+            # longer name ('...-vnet-pip') continues in lower case, a digit or punctuation.
             named = whole == label or (resource and SEARCH_RESOURCES.match(section) is not None
-                                       and whole.startswith(label + " "))
+                                       and re.match(re.escape(label) + r"(?:\s|[A-Z])", whole) is not None)
             if (SEARCH_EXCLUDED.match(section) or (by_text and not named)
                     or (sectioned and not section)):
                 continue
