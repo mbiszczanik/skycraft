@@ -622,14 +622,16 @@ BLADE_ERRORS_JS = r"""e => {
   const shown = n => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
   const pattern = /\b(?:is|are) required\b|not valid|validation failed/i;
   const alarming = /\b(?:is|are) required\b|not valid|failed|error|must\b|cannot\b/i;
+  // An icon font glyph (private use area) on its own first line would be all a one-line log keeps (#698).
+  const clean = s => (s || '').replace(/[\uE000-\uF8FF]/g, '').trim();
   const texts = [];
   for (const a of root.querySelectorAll('[role=alert]')) {
-    const t = (a.innerText || '').trim();
+    const t = clean(a.innerText);
     if (t && shown(a) && alarming.test(t) && !/\b(?:passed|succeeded)\b/i.test(t)) texts.push(t);
   }
   const walker = e.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const t = n.textContent.trim(), p = n.parentElement;
+    const t = clean(n.textContent), p = n.parentElement;
     if (t && t.length <= 300 && pattern.test(t) && p && shown(p) && !p.closest('[role=alert]')) texts.push(t);
   }
   return texts;
@@ -2230,6 +2232,8 @@ def stays_disabled(page: Page, element: Locator) -> bool:
 # already in place has nothing to save (#209).
 COMMIT_BUTTON = re.compile(r"^(save|create|apply|update|submit|ok|done|confirm|add|select)\b", re.IGNORECASE)
 # Buttons that submit a form, after which the same blade may show a validation error (#680).
+# An Expected Result that says the submit is refused (1.3.6: 'Creation is **denied**', #698).
+EXPECTS_REFUSAL = re.compile(r"\b(?:denied|refused|rejected|blocked|disallowed|not allowed|fails|failed)\b", re.I)
 SUBMIT_LABEL = re.compile(r"^(?:create|review \+ create|save|ok|apply|add|remediate)$", re.IGNORECASE)
 
 
@@ -3968,6 +3972,9 @@ class Runner:
         if kind == "field" or state is not None or decision.role in VALUE_CHOICE_ROLES:
             self.step_changed = True
         error = submit_error(self.page, submitted) if submitted else None
+        if error and EXPECTS_REFUSAL.search(step.get("expected") or ""):     # the refusal the step tests
+            record.update(outcome="match", observed=f"refused as expected: {error}")
+            return record
         if error:      # the form did not go through: the same blade shows why (#680)
             record.update(outcome="unknown", observed=f"after '{acted_on}' the blade shows: {error}")
             return record

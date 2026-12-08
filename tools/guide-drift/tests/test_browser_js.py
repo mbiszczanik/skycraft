@@ -473,6 +473,13 @@ class SubmitErrorTests(BrowserTestCase):
         self.form("void 0", hint="<span>At least one Alert threshold percentage is required.</span>")
         self.assertEqual(self.after_click(), "At least one Alert threshold percentage is required.")
 
+    def test_an_icon_glyph_before_the_alert_text_is_dropped(self) -> None:
+        # 1.3.6 (#698): the Portal's alert starts with an icon font glyph on its own line.
+        self.form("const d = document.createElement('div'); d.setAttribute('role', 'alert');"
+                  " d.innerHTML = '<div>\\uE783</div><div>Failed to create the resource group.</div>';"
+                  " this.parentElement.append(d)")
+        self.assertEqual(self.after_click(), "Failed to create the resource group.")
+
     def test_an_alert_that_reports_success_is_no_error(self) -> None:
         # Review + create shows 'Validation passed' in an alert; the Copilot review of #680 asked for this.
         self.form("const d = document.createElement('div'); d.setAttribute('role', 'alert');"
