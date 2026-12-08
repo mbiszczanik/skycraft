@@ -27,8 +27,11 @@ jobs:
           category: /language:python
           output: sarif-results
 
-      - name: Fail on zero analysed files or a high-severity alert
+      - name: Fail on zero analysed files or an open high-severity alert
         shell: pwsh
+        env:
+          TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
         run: |
           $sarif = Get-Content -Raw sarif-results/python.sarif | ConvertFrom-Json -Depth 100
           $run = $sarif.runs[0]
@@ -39,17 +42,29 @@ jobs:
               $Host.SetShouldExit(1)
               exit 1
           }
-          $severity = @{}
-          foreach ($rule in @($run.tool.driver.rules) + @($run.tool.extensions.rules)) {
-              if ($rule.id) { $severity[$rule.id] = [double]("0$($rule.properties.'security-severity')") }
+          Write-Host "Results in this analysis: $(@($run.results).Count)"
+          # The ref's alerts after the upload (analyze waits for its processing): a result dismissed
+          # in code scanning is not open, so it no longer fails the job (#638).
+          $headers = @{ Authorization = "Bearer $env:TOKEN"; Accept = 'application/vnd.github+json' }
+          $alerts = @()
+          try {
+              for ($page = 1; ; $page++) {
+                  $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/code-scanning/alerts?ref=$([uri]::EscapeDataString($env:REF))&state=open&tool_name=CodeQL&per_page=100&page=$page"
+                  $batch = @(Invoke-RestMethod -Uri $uri -Headers $headers -ErrorAction Stop)
+                  $alerts += $batch
+                  if ($batch.Count -lt 100) { break }
+              }
+          } catch {
+              Write-Host "::error::Reading the open code scanning alerts of $env:REF failed: $($_.Exception.Message). An unread gate is not a pass."
+              $Host.SetShouldExit(1)
+              exit 1
           }
-          # shortcut: fails on every high-severity result, not only new ones; enough while the count is 0, upgrade to a baseline diff if one is accepted.
-          $high = @($run.results | Where-Object { $severity[$_.ruleId] -ge 7.0 })
-          foreach ($r in $high) {
-              $loc = $r.locations[0].physicalLocation
-              Write-Host "::error file=$($loc.artifactLocation.uri),line=$($loc.region.startLine)::$($r.ruleId): $($r.message.text)"
+          $high = @($alerts | Where-Object { $_.rule.security_severity_level -in 'high', 'critical' })
+          foreach ($a in $high) {
+              $loc = $a.most_recent_instance.location
+              Write-Host "::error file=$($loc.path),line=$($loc.start_line)::$($a.rule.id): alert $($a.number) is open"
           }
-          Write-Host "Results: $(@($run.results).Count), high severity (>= 7.0): $($high.Count)"
+          Write-Host "Open CodeQL alerts of $($env:REF): $($alerts.Count), high or critical: $($high.Count)"
           if ($high.Count -gt 0) {
               $Host.SetShouldExit(1)
               exit 1
