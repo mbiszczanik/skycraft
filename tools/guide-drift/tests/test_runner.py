@@ -583,12 +583,13 @@ class DecisionRecordingTests(RunnerTestCase):
         self.assertGreater(element.calls.count("is_disabled"), 1)               # asked again until the deadline
         self.assertNotIn("click", element.calls)
 
-    def test_a_conditional_item_whose_first_label_is_missing_or_greyed_out_is_passed(self) -> None:
+    def test_only_a_greyed_out_first_label_passes_a_conditional_item(self) -> None:
         # Run 20261017-123546, 1.3.6: Review + create failed validation at once, and Create stayed
         # greyed out; the guide clicks it only 'If the review page opens without an error'.
+        # A missing label is no evidence: it may be renamed, so the item's lookup reports it.
         item = {"kind": "action", "labels": ["Create", "Failed to create the resource group"],
                 "conditional": True, "line": 5}
-        for found, disabled, observed in ((None, False, "condition not met: 'Create' is not on screen"),
+        for found, disabled, observed in ((None, False, None),
                                           (FakeElement(), True, "condition not met: 'Create' is greyed out"),
                                           (FakeElement(), False, None)):
             with self.subTest(observed=observed):
@@ -599,6 +600,12 @@ class DecisionRecordingTests(RunnerTestCase):
                     self.assertIsNone(record)
                 else:
                     self.assertEqual((record["outcome"], record["observed"], r.ask.prompts), ("match", observed, []))
+
+    def test_a_browser_error_never_passes_a_conditional_item(self) -> None:
+        item = {"kind": "action", "labels": ["Create"], "conditional": True, "line": 5}
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        with mock.patch.object(run, "in_time", side_effect=run.PlaywrightError("frame detached")):
+            self.assertIsNone(self.quietly(lambda: r.condition_unmet(self.STEP, item, "Create")))
 
     def test_a_conditional_item_that_does_not_hold_acts_on_none_of_its_labels(self) -> None:
         item = {"kind": "action", "labels": ["Create", "Failed to create the resource group"],

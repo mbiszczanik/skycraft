@@ -4121,18 +4121,19 @@ class Runner:
 
     def condition_unmet(self, step: dict, item: dict, label: str) -> dict | None:
         """For a conditional item ('If the review page opens without an error, click **Create**',
-        1.3.6; parse.CONDITIONAL): None when its first label is on screen within FIND_TIMEOUT_MS
-        and not greyed out (stays_disabled), so the item is performed as any other; otherwise
-        the record of an item whose condition does not hold, a match, and nobody is asked. In run
-        20261017-123546 Review + create failed validation at once, as the guide says it may, and
-        Create stayed greyed out."""
+        1.3.6; parse.CONDITIONAL): the record of an item whose condition does not hold, a match
+        nobody is asked about, only when its first label is on screen within FIND_TIMEOUT_MS and
+        greyed out (stays_disabled). In run 20261017-123546 Review + create failed validation at
+        once, as the guide says it may, and Create stayed greyed out. Otherwise None, and the item
+        is performed as any other: a missing or renamed label, an ambiguous one or a browser
+        error is no evidence about the condition, so the item's own lookup reports it."""
         try:
             element = in_time(self.page, self.looking_for(label, item["kind"]))
-            why = (f"'{label}' is not on screen" if element is None
-                   else f"'{label}' is greyed out" if stays_disabled(self.page, element) else None)
-        except (PlaywrightError, LookupError) as error:     # Ambiguous too: let the item report it
-            return None if isinstance(error, Ambiguous) else self.unmet_record(step, item, label, error_text(error))
-        return None if why is None else self.unmet_record(step, item, label, why)
+            if element is None or not stays_disabled(self.page, element):
+                return None
+        except (PlaywrightError, LookupError):
+            return None
+        return self.unmet_record(step, item, label, f"'{label}' is greyed out")
 
     def unmet_record(self, step: dict, item: dict, label: str, why: str) -> dict:
         record = self.new_record(step, item["kind"], label)
