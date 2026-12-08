@@ -1196,7 +1196,8 @@ def find_field(page: Page, label: str) -> Locator | None:
             return one_field(composite or controls)
         textbox = one_field(fields(lambda f: f.get_by_role("textbox", name=label, exact=True)))
         return textbox or one_field(containers)
-    for role in FIELD_ROLES:
+    # A radiogroup named as the field but not reached through its label is one too (#657).
+    for role in (*FIELD_ROLES, "radiogroup"):
         element = one_field(fields(lambda f, role=role: f.get_by_role(role, name=label, exact=True)))
         if element is not None:
             return element
@@ -1789,8 +1790,9 @@ def radio_matches(names: list[str], value: str) -> list[int]:
     before the first ':' is (the Portal's 'Standard: Recommended for most scenarios
     (general-purpose v2 account)' is 'Standard'); when none is either, the same two again with
     the value's remarks in parentheses removed (REMARK, as checkbox_state reads a value: 'None
-    (NSG already on subnet)' names 'None'). The first rule that matches decides; [] when none
-    does."""
+    (NSG already on subnet)' names 'None'). Last, a name that is the value followed by a
+    description starting with a capital letter (#657). The first rule that matches decides; []
+    when none does."""
     def same(a: str, b: str) -> bool:
         return a.strip().casefold() == b.strip().casefold()
 
@@ -1801,6 +1803,14 @@ def radio_matches(names: list[str], value: str) -> list[int]:
     for wanted in values:
         for part in (lambda name: name, lambda name: name.split(":", 1)[0]):
             found = [index for index, name in enumerate(names) if same(part(name), wanted)]
+            if found:
+                return found
+    # The React form names a radio after its description with no colon (#657): 'Standard
+    # Recommended for most scenarios (general-purpose v2 account)'.
+    for wanted in values:
+        if wanted.strip():
+            described = re.compile("(?i:" + re.escape(wanted.strip()) + r")\s+[A-Z]")
+            found = [index for index, name in enumerate(names) if described.match(name.strip())]
             if found:
                 return found
     return []
