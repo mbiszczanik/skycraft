@@ -27,7 +27,7 @@ jobs:
           category: /language:python
           output: sarif-results
 
-      - name: Fail on zero analysed files or an open high-severity alert
+      - name: Fail on zero analysed files or a high-severity result not dismissed
         shell: pwsh
         env:
           TOKEN: ${{ github.token }}
@@ -42,30 +42,48 @@ jobs:
               $Host.SetShouldExit(1)
               exit 1
           }
-          Write-Host "Results in this analysis: $(@($run.results).Count)"
-          # The ref's alerts after the upload (analyze waits for its processing): a result dismissed
-          # in code scanning is not open, so it no longer fails the job (#638).
+          $severity = @{}
+          foreach ($rule in @($run.tool.driver.rules) + @($run.tool.extensions.rules)) {
+              if ($rule.id) { $severity[$rule.id] = [double]("0$($rule.properties.'security-severity')") }
+          }
+          $high = @($run.results | Where-Object { $severity[$_.ruleId] -ge 7.0 })
+          Write-Host "Results: $(@($run.results).Count), high severity (>= 7.0): $($high.Count)"
+          if ($high.Count -eq 0) { exit 0 }
+          # A high result passes only where an alert dismissed in code scanning has an instance on
+          # this ref with the same rule, file and line (#638); the SARIF file stays the source of
+          # truth, and an unread alert list fails the job.
           $headers = @{ Authorization = "Bearer $env:TOKEN"; Accept = 'application/vnd.github+json' }
-          $alerts = @()
+          $api = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/code-scanning/alerts"
+          $ref = [uri]::EscapeDataString($env:REF)
+          $excused = @{}
           try {
               for ($page = 1; ; $page++) {
-                  $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/code-scanning/alerts?ref=$([uri]::EscapeDataString($env:REF))&state=open&tool_name=CodeQL&per_page=100&page=$page"
-                  $batch = @(Invoke-RestMethod -Uri $uri -Headers $headers -ErrorAction Stop)
-                  $alerts += $batch
+                  $batch = @(Invoke-RestMethod -Uri "$api`?state=dismissed&tool_name=CodeQL&per_page=100&page=$page" -Headers $headers -ErrorAction Stop)
+                  foreach ($alert in $batch) {
+                      foreach ($instance in @(Invoke-RestMethod -Uri "$api/$($alert.number)/instances?ref=$ref&per_page=100" -Headers $headers -ErrorAction Stop)) {
+                          $excused["$($alert.rule.id)|$($instance.location.path)|$($instance.location.start_line)"] = $alert.number
+                      }
+                  }
                   if ($batch.Count -lt 100) { break }
               }
           } catch {
-              Write-Host "::error::Reading the open code scanning alerts of $env:REF failed: $($_.Exception.Message). An unread gate is not a pass."
+              Write-Host "::error::Reading the dismissed code scanning alerts failed: $($_.Exception.Message). An unread gate is not a pass."
               $Host.SetShouldExit(1)
               exit 1
           }
-          $high = @($alerts | Where-Object { $_.rule.security_severity_level -in 'high', 'critical' })
-          foreach ($a in $high) {
-              $loc = $a.most_recent_instance.location
-              Write-Host "::error file=$($loc.path),line=$($loc.start_line)::$($a.rule.id): alert $($a.number) is open"
+          $failed = 0
+          foreach ($r in $high) {
+              $loc = $r.locations[0].physicalLocation
+              $key = "$($r.ruleId)|$($loc.artifactLocation.uri)|$($loc.region.startLine)"
+              if ($excused.ContainsKey($key)) {
+                  Write-Host "Dismissed (alert $($excused[$key])): $key"
+              } else {
+                  $failed++
+                  Write-Host "::error file=$($loc.artifactLocation.uri),line=$($loc.region.startLine)::$($r.ruleId): $($r.message.text)"
+              }
           }
-          Write-Host "Open CodeQL alerts of $($env:REF): $($alerts.Count), high or critical: $($high.Count)"
-          if ($high.Count -gt 0) {
+          Write-Host "High-severity results not dismissed: $failed"
+          if ($failed -gt 0) {
               $Host.SetShouldExit(1)
               exit 1
           }
