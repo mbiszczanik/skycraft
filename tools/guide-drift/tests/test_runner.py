@@ -2089,6 +2089,42 @@ class FillTagTests(unittest.TestCase):
                          [(["Project"], ["SkyCraft"]), (["Environment"], ["Platform"]), ([], [])])
 
 
+    def test_the_value_goes_into_the_row_of_the_name_when_typing_commits_the_row_before(self) -> None:
+        # Create action group's grid shows a row as plain cells once another row takes the focus
+        # (#669, run 20261208-124832, 1.3.7: Project and Owner lost their values). A Playwright
+        # locator finds its nodes again on every call, so this one does too.
+        class LazyScreen(Screen):
+            def _find(self, role, name):
+                find = super()._find
+                return types.SimpleNamespace(count=lambda: find(role, name).count(),
+                                             nth=lambda i: find(role, name).nth(i))
+
+        screen = LazyScreen()
+        rows: list[tuple[ScreenNode, ScreenNode]] = []
+
+        def typed_name(name: ScreenNode) -> None:
+            screen.entries[:] = [e for e in screen.entries
+                                 if not any(e[2] is n or e[2] is v for n, v in rows if n.filled and n is not name)]
+            if rows[-1][0] is name:
+                add_row()
+
+        def add_row() -> None:
+            name, value = ScreenNode(tag="input"), ScreenNode(tag="input")
+            name.on_fill = lambda: typed_name(name)
+            rows.append((name, value))
+            screen.add(("combobox", "Name", name), ("combobox", "Value", value))
+
+        add_row()
+        page = FakePage()
+        page.main_frame = screen
+        page.frames = [screen]
+        for name, value in [("Environment", "Production"), ("Project", "SkyCraft"), ("CostCenter", "MSDN")]:
+            run.fill_tag(page, name, value)
+        self.assertEqual([(n.filled, v.filled) for n, v in rows],
+                         [(["Environment"], ["Production"]), (["Project"], ["SkyCraft"]),
+                          (["CostCenter"], ["MSDN"]), ([], [])])
+
+
 class DismissCalloutTests(unittest.TestCase):
     """dismiss_callout (#656): a dialog's one 'dismiss' button is clicked, nothing else is."""
 

@@ -2005,14 +2005,13 @@ def fill_tag(page: Page, name: str, value: str) -> None:
     value of that same row, by the index read before typing (#659). The exact roles are
     confirmed in the first supervised run (Task 12); until then a miss is reported as unknown,
     not guessed."""
+    def boxes(frame: Frame, label: str):
+        found = frame.get_by_role("combobox", name=label, exact=True)
+        return found if found.count() else frame.get_by_label(label, exact=True)
+
     for frame in all_frames(page):
         try:
-            names = frame.get_by_role("combobox", name="Name", exact=True)
-            if names.count() == 0:
-                names = frame.get_by_label("Name", exact=True)
-            values = frame.get_by_role("combobox", name="Value", exact=True)
-            if values.count() == 0:
-                values = frame.get_by_label("Value", exact=True)
+            names, values = boxes(frame, "Name"), boxes(frame, "Value")
             grid = names.count() > 0 and values.count() > 0
         except PlaywrightError:     # the frame went away: look in the others
             continue
@@ -2020,6 +2019,11 @@ def fill_tag(page: Page, name: str, value: str) -> None:
             row = names.count() - 1
             names.nth(row).fill(name, timeout=FIND_TIMEOUT_MS)
             page.wait_for_timeout(SETTLE_MS // 2)
+            # Typing also turns the row edited before into plain cells (Create action group, run
+            # 20261208-124832, 1.3.7), so the row is found again by the name it now holds.
+            names, values = boxes(frame, "Name"), boxes(frame, "Value")
+            row = next((i for i in reversed(range(min(names.count(), values.count())))
+                        if names.nth(i).input_value(timeout=FIND_TIMEOUT_MS) == name), row)
             values.nth(row).fill(value, timeout=FIND_TIMEOUT_MS)
             page.wait_for_timeout(SETTLE_MS // 2)
             return
