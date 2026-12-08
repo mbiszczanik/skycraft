@@ -2035,6 +2035,60 @@ class SnapshotKeyTests(unittest.TestCase):
                          {("link", "Deepest"): True, ("link", "Top"): False})
 
 
+class StaysDisabledTests(unittest.TestCase):
+    """stays_disabled (#660): the Portal's template validation extends the wait, up to a limit."""
+
+    @staticmethod
+    def wait(element: FakeElement, screen: "Screen") -> tuple[bool, float]:
+        page = FakePage()
+        page.main_frame = screen
+        page.frames = [screen]
+        with mock.patch.object(run.time, "monotonic", lambda: page.now):
+            return run.stays_disabled(page, element), page.now
+
+    @staticmethod
+    def validating() -> "Screen":
+        return Screen(("text", "Validating template...", ScreenNode(interactive=False)))
+
+    def test_validation_keeps_the_wait_going_until_the_element_is_enabled(self) -> None:
+        stays, waited = self.wait(FakeElement(disabled_for=200), self.validating())     # 50 s
+        self.assertFalse(stays)
+        self.assertGreater(waited, run.FIND_TIMEOUT_MS / 1000)
+
+    def test_without_validation_the_wait_ends_after_the_normal_time(self) -> None:
+        stays, waited = self.wait(FakeElement(disabled_for=200), Screen())
+        self.assertTrue(stays)
+        self.assertLess(waited, run.FIND_TIMEOUT_MS / 1000 + 1)
+
+    def test_validation_has_a_limit(self) -> None:
+        stays, waited = self.wait(FakeElement(disabled=True), self.validating())
+        self.assertTrue(stays)
+        self.assertGreaterEqual(waited, run.VALIDATION_TIMEOUT_MS / 1000)
+
+
+class FillTagTests(unittest.TestCase):
+    """fill_tag (#659): the Tags grid adds an empty row as soon as a name is typed."""
+
+    def test_the_value_goes_into_the_row_of_the_name(self) -> None:
+        screen = Screen()
+        rows: list[tuple[ScreenNode, ScreenNode]] = []
+
+        def add_row() -> None:
+            name, value = ScreenNode(tag="input"), ScreenNode(tag="input")
+            name.on_fill = lambda: add_row() if rows[-1][0] is name else None
+            rows.append((name, value))
+            screen.add(("combobox", "Name", name), ("combobox", "Value", value))
+
+        add_row()
+        page = FakePage()
+        page.main_frame = screen
+        page.frames = [screen]
+        run.fill_tag(page, "Project", "SkyCraft")
+        run.fill_tag(page, "Environment", "Platform")
+        self.assertEqual([(n.filled, v.filled) for n, v in rows],
+                         [(["Project"], ["SkyCraft"]), (["Environment"], ["Platform"]), ([], [])])
+
+
 class DismissCalloutTests(unittest.TestCase):
     """dismiss_callout (#656): a dialog's one 'dismiss' button is clicked, nothing else is."""
 
@@ -2067,60 +2121,6 @@ class DismissCalloutTests(unittest.TestCase):
         dialog = ScreenNode(children=Screen(("button", "dismiss", first), ("button", "Dismiss", second)))
         self.assertFalse(run.dismiss_callout(self.page(("dialog", "", dialog))))
         self.assertEqual((first.clicked, second.clicked), (0, 0))
-
-
-class FillTagTests(unittest.TestCase):
-    """fill_tag (#659): the Tags grid adds an empty row as soon as a name is typed."""
-
-    def test_the_value_goes_into_the_row_of_the_name(self) -> None:
-        screen = Screen()
-        rows: list[tuple[ScreenNode, ScreenNode]] = []
-
-        def add_row() -> None:
-            name, value = ScreenNode(tag="input"), ScreenNode(tag="input")
-            name.on_fill = lambda: add_row() if rows[-1][0] is name else None
-            rows.append((name, value))
-            screen.add(("combobox", "Name", name), ("combobox", "Value", value))
-
-        add_row()
-        page = FakePage()
-        page.main_frame = screen
-        page.frames = [screen]
-        run.fill_tag(page, "Project", "SkyCraft")
-        run.fill_tag(page, "Environment", "Platform")
-        self.assertEqual([(n.filled, v.filled) for n, v in rows],
-                         [(["Project"], ["SkyCraft"]), (["Environment"], ["Platform"]), ([], [])])
-
-
-class StaysDisabledTests(unittest.TestCase):
-    """stays_disabled (#660): the Portal's template validation extends the wait, up to a limit."""
-
-    @staticmethod
-    def wait(element: FakeElement, screen: "Screen") -> tuple[bool, float]:
-        page = FakePage()
-        page.main_frame = screen
-        page.frames = [screen]
-        with mock.patch.object(run.time, "monotonic", lambda: page.now):
-            return run.stays_disabled(page, element), page.now
-
-    @staticmethod
-    def validating() -> "Screen":
-        return Screen(("text", "Validating template...", ScreenNode(interactive=False)))
-
-    def test_validation_keeps_the_wait_going_until_the_element_is_enabled(self) -> None:
-        stays, waited = self.wait(FakeElement(disabled_for=200), self.validating())     # 50 s
-        self.assertFalse(stays)
-        self.assertGreater(waited, run.FIND_TIMEOUT_MS / 1000)
-
-    def test_without_validation_the_wait_ends_after_the_normal_time(self) -> None:
-        stays, waited = self.wait(FakeElement(disabled_for=200), Screen())
-        self.assertTrue(stays)
-        self.assertLess(waited, run.FIND_TIMEOUT_MS / 1000 + 1)
-
-    def test_validation_has_a_limit(self) -> None:
-        stays, waited = self.wait(FakeElement(disabled=True), self.validating())
-        self.assertTrue(stays)
-        self.assertGreaterEqual(waited, run.VALIDATION_TIMEOUT_MS / 1000)
 
 
 class BladeStillLoadingTests(unittest.TestCase):
