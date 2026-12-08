@@ -449,6 +449,10 @@ INTERACTIVE = ("a, button, [role=link], [role=button], [role=menuitem], [role=tr
 # A blade menu's button that opens all its collapsed groups ('Manage', 'Monitoring', 'Help').
 EXPAND_ALL = "Expand all headers"
 LIST_FILTER = "Filter"     # the filter box of an open multi-select list (#296, run 20261207-180328)
+# refresh_again (#677): the Portal's Refresh, clicked again this often while a new resource is missing.
+REFRESH = "Refresh"
+REFRESH_TRIES = 4
+REFRESH_EVERY_S = 3
 VALUE_CHOICE_ROLES = ("option", "radio", "checkbox", "switch", "combobox")
 # The global search's dropdown when the box names none in aria-controls or aria-owns: a popup of
 # these roles that was not visible before typing (MARK_POPUPS_JS records the visible ones first,
@@ -2254,6 +2258,7 @@ class Runner:
         self.expanded = False                   # whether the current item opened the menu groups
         self.filtered: set[str] = set()         # labels the current item typed into a list's filter
         self.reloaded = False                   # whether the current item reloaded the page (#614)
+        self.refreshes: list[float] = []        # when the current item clicked Refresh (#677)
         self.step_changed = False               # whether the current step set a value a reload would lose
         # The blade the current step started on, to record once its first item went through; None
         # when there is none to record (one is recorded already, or the view has none), and after
@@ -2395,8 +2400,26 @@ class Runner:
                 self.expand_menu_groups(label)
                 if kind == "action":
                     self.filter_open_list(label)
+                self.refresh_again(label)
             return element
         return look
+
+    def refresh_again(self, label: str) -> None:
+        """Click Refresh again, at most REFRESH_TRIES times REFRESH_EVERY_S apart, while the label the
+        current item names after its Refresh is missing: the Portal lists a resource created a
+        moment ago only a few seconds later (run 20261208-143037, 1.3.6's rg-test-with-tag, #677)."""
+        if not self.refreshes or len(self.refreshes) >= REFRESH_TRIES:
+            return
+        if time.monotonic() - self.refreshes[-1] < REFRESH_EVERY_S:
+            return
+        self.refreshes.append(time.monotonic())
+        button = find_exact(self.page, REFRESH)
+        if button is not None:
+            try:
+                button.click(timeout=FIND_TIMEOUT_MS)
+                print(f"Clicked '{REFRESH}' again to look for '{label}'.")
+            except PlaywrightError:
+                pass
 
     def filter_open_list(self, label: str) -> None:
         """Type `label` into the filter box of an open list, once per label and item: the Portal's
@@ -3141,6 +3164,7 @@ class Runner:
             self.expanded = False
             self.filtered = set()
             self.reloaded = False
+            self.refreshes = []
             self.first_item = position == 0
             if item["kind"] == "tag":
                 # Decided as a field's value is (#210): a value that is no text to type is reported.
@@ -3184,6 +3208,8 @@ class Runner:
                                                               state_only=index in state_only))
                     if records[-1]["outcome"] == "unknown" or records[-1].get("severity") == "blocking":
                         break
+                    if label == REFRESH:
+                        self.refreshes = [time.monotonic()]
             if item["kind"] != "field":
                 in_form = False
             for record in records:

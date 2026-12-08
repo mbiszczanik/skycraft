@@ -3388,6 +3388,30 @@ class FindOnScreenTests(RunnerTestCase):
             self.assertTrue(self.quietly(lambda: r.run_step(step)))
         self.assertEqual(expand.clicked, 2)
 
+    def test_refresh_is_clicked_again_until_the_new_resource_is_listed(self) -> None:
+        # Run 20261208-143037, 1.3.6 (#677): the first Refresh came before the new group was listed.
+        for appears_after, outcome in ((2, "match"), (99, "unknown")):
+            with self.subTest(appears_after=appears_after):
+                group = ScreenNode()
+                screen = Screen()
+
+                def clicked(screen=screen, group=group, appears_after=appears_after) -> None:
+                    refresh.clicks_seen += 1
+                    if refresh.clicks_seen == appears_after:
+                        screen.add(("link", "rg-test-with-tag", group))
+                refresh = ScreenNode(on_click=lambda: clicked())
+                refresh.clicks_seen = 0
+                screen.add(("button", "Refresh", refresh))
+                step = {"id": "9.9.1", "title": "One", "expected": None, "images": [],
+                        "items": [{"kind": "action", "labels": ["Refresh", "rg-test-with-tag"], "line": 1}]}
+                r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+                with mock.patch.object(run, "all_frames", lambda page: [screen]),                         mock.patch.object(run.time, "monotonic", lambda: r.page.now),                         mock.patch.object(run, "candidates_on_screen", return_value=[]):
+                    self.quietly(lambda: r.run_step(step))
+                self.assertEqual(next(x["outcome"] for x in r.records if x["label"] == "rg-test-with-tag"), outcome)
+                self.assertEqual(group.clicked, int(outcome == "match"))
+                self.assertLessEqual(refresh.clicked, run.REFRESH_TRIES)
+                self.assertGreater(refresh.clicked, 1)
+
     def test_a_label_behind_a_collapsed_group_is_found_soon_after_expanding(self) -> None:
         users = ScreenNode()
         screen = Screen()
