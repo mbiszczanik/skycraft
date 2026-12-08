@@ -3621,13 +3621,16 @@ class FindOnScreenTests(RunnerTestCase):
     def test_a_command_in_the_toolbar_s_overflow_is_found_after_opening_it_once(self) -> None:
         # Run 20261017-123546, 1.3.6: the resource group's pane beside the list was narrow, and
         # 'Delete resource group' was under 'More commands'.
-        delete = ScreenNode()
-        screen = Screen()
-        more = ScreenNode(on_click=lambda: screen.add(("menuitem", "Delete resource group", delete)))
-        screen.add(("menuitem", "More commands", more))
         item = {"kind": "action", "labels": ["Delete resource group"], "line": 1}
-        record, r = self.act(screen, item, "Delete resource group")
-        self.assertEqual((record["outcome"], more.clicked, delete.clicked, r.ask.prompts), ("match", 1, 1, []))
+        for name in ("More commands", "7 more items"):      # the newer command bar's name (#673)
+            with self.subTest(name=name):
+                delete = ScreenNode()
+                screen = Screen()
+                more = ScreenNode(on_click=lambda screen=screen, delete=delete:
+                                  screen.add(("menuitem", "Delete resource group", delete)))
+                screen.add(("menuitem", name, more))
+                record, r = self.act(screen, item, "Delete resource group")
+                self.assertEqual((record["outcome"], more.clicked, delete.clicked, r.ask.prompts), ("match", 1, 1, []))
         # A label that is in no overflow: opened once, then the person is asked.
         record, r = self.act(Screen(("button", "More commands", ScreenNode())), item, "Delete resource group",
                              candidates=[run.Candidate("button", "More commands")])

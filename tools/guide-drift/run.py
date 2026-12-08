@@ -587,6 +587,8 @@ EXPAND_TRIES = 3                            # clicks of 'Expand all headers' per
 # pane opened beside the list is narrow, and 'Delete resource group' goes there (run
 # 20261017-123546, 1.3.6). A button or a menu item (OVERFLOW_ROLES).
 MORE_COMMANDS = "More commands"
+# The newer command bar names it by what it holds: '7 more items' (run 20261208-124832, 1.3.12, #673).
+OVERFLOW_NAME = re.compile(r"^(?:More commands|\d+ more items)$")
 OVERFLOW_ROLES = ("button", "menuitem")
 # The closest region (a blade) holding the element: [its name, its left edge], or null. A region is
 # an element of role region, or a <section> named by aria-labelledby or aria-label, which is one
@@ -3474,8 +3476,7 @@ class Runner:
             return
         found: list[Locator] = []
         for role in OVERFLOW_ROLES:
-            found += visible_across_frames(self.page, lambda f, role=role: f.get_by_role(role, name=MORE_COMMANDS,
-                                                                                         exact=True))
+            found += visible_across_frames(self.page, lambda f, role=role: f.get_by_role(role, name=OVERFLOW_NAME))
         try:
             button = newest_blade(found)
         except Ambiguous:
