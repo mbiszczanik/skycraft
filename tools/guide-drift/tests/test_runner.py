@@ -3169,6 +3169,21 @@ class FindOnScreenTests(RunnerTestCase):
                 if outcome == "match":
                     self.assertEqual(results[-1].clicked, 1)
 
+    def test_a_search_result_the_dropdown_highlights_is_clicked_not_taken_as_set(self) -> None:
+        # The block review of #640: a highlighted result reads aria-selected, and 'already set' would leave the dropdown open.
+        item = {"kind": "navigation", "labels": ["Private DNS zones", "skycraft.internal"], "fromAnywhere": True,
+                "line": 1073}
+        step = {"id": "9.9.1", "title": "One", "items": [item], "images": []}
+        found = FakeElement()
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        with mock.patch.object(run, "all_frames", lambda page: [Screen()]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "candidates_on_screen", return_value=[]), \
+                mock.patch.object(run, "search_portal", return_value=found), \
+                mock.patch.object(run, "option_selected", return_value=True):
+            record = self.quietly(lambda: r.act_on_label(step, item, "Private DNS zones", from_anywhere=True))
+        self.assertEqual((record["outcome"], found.clicked), ("match", 1))
+
     def test_a_label_not_opening_a_chain_from_anywhere_is_never_searched_for(self) -> None:
         item = {"kind": "navigation", "labels": ["Settings", "Locks"], "line": 9}
         with mock.patch.object(run, "search_portal") as search:

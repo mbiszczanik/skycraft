@@ -3796,6 +3796,7 @@ class Runner:
         kind, line = item["kind"], item["line"]
         self.failure_on_screen = False
         record = self.new_record(step, kind, label)
+        searched = kind == "search"     # a result of the Portal's search: highlighted, never selected
         if kind == "search" and item.get("scope") == "blade":
             return self.search_in_blade(label, record)
         try:
@@ -3821,6 +3822,7 @@ class Runner:
                             element = self.wait_for_blade(step, item, label, look, renew)
                     if element is None and from_anywhere:
                         element = self.search_from_anywhere(step, label)
+                        searched = element is not None
                     if element is None:
                         element = self.wait_for_late_view(step, item, label, renew())
         except Ambiguous as error:
@@ -3915,7 +3917,7 @@ class Runner:
                               observed=f"the guide sets '{acted_on}' to {'checked' if state else 'unchecked'}, "
                                        "but it is no switch, check box or radio")
                 return record
-            elif kind != "field" and not toggle and option_selected(element):
+            elif kind != "field" and not toggle and not searched and option_selected(element):
                 note = "already set"      # an option of a choice group that is already selected (#209)
             elif stays_disabled(self.page, element):     # never click() into a 30 s Playwright wait
                 if self.nothing_to_save(step, acted_on):
@@ -3953,10 +3955,10 @@ class Runner:
                 # went away (run 20261017-123546, 1.3.6: a search result's is_disabled() and the
                 # list's Refresh's scroll_into_view_if_needed() timed out): look for it once more.
                 print(f"'{acted_on}' went away before it was acted on: looking for it once more.")
-                if kind == "search":
+                if searched:
                     close_search(self.page)
                 return self.act_on_label(step, item, label, value, form_start, open_field, state, state_only,
-                                         looked_again=True)
+                                         looked_again=True, from_anywhere=from_anywhere)
             record.update(outcome="unknown", observed=error_text(error))
             return record
         # Replay must never inherit a choice the runner could not act on.
