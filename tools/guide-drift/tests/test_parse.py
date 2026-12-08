@@ -188,6 +188,8 @@ class ChainResourceTests(unittest.TestCase):
     def test_only_a_chain_that_starts_navigate_to_or_go_to_a_bold_label_is_from_anywhere(self) -> None:
         # #689: 2.3.19's first label is opened by the Portal's search when it is not on screen.
         self.assertTrue(self.item("Navigate to **Private DNS zones** → **skycraft.internal**").get("fromAnywhere"))
+        self.assertTrue(self.item("Navigate to **Virtual networks**.").get("fromAnywhere"))         # 2.1.9, an action
+        self.assertNotIn("fromAnywhere", self.item("Navigate to **Overview** and click **Refresh**"))
         for text in ("In the left menu, click **Settings** → **Locks**",
                      "Navigate to `prodskycraftswcsa` → **Containers**",          # a resource: open_resource searches
                      "Click **Overview** → **+ Backup**"):
@@ -881,7 +883,7 @@ class VerifyIntroductionTests(unittest.TestCase):
             "3. Click **Overview**\n"
             "\n"
             "**Expected Result**: All peerings show Connected.\n")
-        self.assertEqual(items, [{"kind": "action", "labels": ["Peerings"], "line": 3},
+        self.assertEqual(items, [{"kind": "action", "labels": ["Peerings"], "fromAnywhere": True, "line": 3},
                                  {"kind": "action", "labels": ["Overview"], "line": 10}])
         self.assertEqual(expected, "All peerings show Connected.")
 

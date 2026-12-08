@@ -82,6 +82,7 @@ without a browser. Rules (issue #189):
     the bold ones, and the item's '"resources"' lists the indices of such labels; only an item
     with a resource name carries the key. A chain that starts 'Navigate to **X**' or 'Go to **X**'
     carries '"fromAnywhere": true' (#689): a learner opens X from any page by the Portal's search.
+    So does an action item that is only 'Navigate to **X**'.
     After 'Browse to', a path is one resource name per
     segment, opened in turn: 'Browse to `common/config.txt`' (4.3.6) is 'common', then
     'config.txt'. Elsewhere a slash is part of the name ('10.0.0.0/16',
@@ -1260,6 +1261,8 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     item = {"kind": "action", "labels": [label for _, label in bold]}
     if CONDITIONAL.match(text):
         item["conditional"] = True
+    if len(bold) == 1 and FROM_ANYWHERE.match(text):
+        item["fromAnywhere"] = True            # 'Navigate to **Virtual networks**' alone (#689)
     mark_states(item, [at for at, _ in bold], states)
     item["line"] = number
     return item

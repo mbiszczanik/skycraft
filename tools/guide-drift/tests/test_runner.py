@@ -4935,6 +4935,24 @@ class ResourceTests(RunnerTestCase):
         screenshot = [x for x in r.records if x["kind"] == "screenshot"][-1]
         self.assertEqual((screenshot["outcome"], screenshot["category"]), ("match", None))   # the images are not stale
 
+    def test_run_step_lets_only_the_first_label_of_an_item_from_anywhere_search(self) -> None:
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        seen: list[tuple] = []
+
+        def act(step, item, label, **where):
+            seen.append((label, where.get("from_anywhere")))
+            record = r.new_record(step, item["kind"], label)
+            record.update(outcome="match")
+            return record
+        items = [{"kind": "action", "labels": ["Virtual networks"], "fromAnywhere": True, "line": 3},
+                 {"kind": "navigation", "labels": ["Private DNS zones", "skycraft.internal"], "fromAnywhere": True,
+                  "line": 4},
+                 {"kind": "action", "labels": ["Overview"], "line": 5}]
+        with mock.patch.object(r, "act_on_label", side_effect=act):
+            self.assertTrue(self.quietly(lambda: r.run_step(dict(self.STEP, items=items))))
+        self.assertEqual(seen, [("Virtual networks", True), ("Private DNS zones", True),
+                                ("skycraft.internal", False), ("Overview", False)])
+
     def test_run_step_opens_the_picker_of_a_field_before_its_chain(self) -> None:
         # 'Destination: **Send to Log Analytics workspace** -> `law`' (#250): the field's
         # picker first, then the chain; a resource at the chain's start is inside the picker, so
