@@ -49,9 +49,10 @@ jobs:
           $high = @($run.results | Where-Object { $severity[$_.ruleId] -ge 7.0 })
           Write-Host "Results: $(@($run.results).Count), high severity (>= 7.0): $($high.Count)"
           if ($high.Count -eq 0) { exit 0 }
-          # A high result passes only where an alert dismissed in code scanning has an instance on
-          # this ref with the same rule, file and line (#638); the SARIF file stays the source of
-          # truth, and an unread alert list fails the job.
+          # A high result passes only where an alert dismissed in code scanning has an instance from
+          # this very analysis (same ref and commit) with the same rule, file and line, one result
+          # per instance (#638); the SARIF file stays the source of truth, and an unread alert list
+          # fails the job. The API exposes no fingerprints to match on.
           $headers = @{ Authorization = "Bearer $env:TOKEN"; Accept = 'application/vnd.github+json' }
           $api = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/code-scanning/alerts"
           $ref = [uri]::EscapeDataString($env:REF)
@@ -61,7 +62,10 @@ jobs:
                   $batch = @(Invoke-RestMethod -Uri "$api`?state=dismissed&tool_name=CodeQL&per_page=100&page=$page" -Headers $headers -ErrorAction Stop)
                   foreach ($alert in $batch) {
                       foreach ($instance in @(Invoke-RestMethod -Uri "$api/$($alert.number)/instances?ref=$ref&per_page=100" -Headers $headers -ErrorAction Stop)) {
-                          $excused["$($alert.rule.id)|$($instance.location.path)|$($instance.location.start_line)"] = $alert.number
+                          if ($instance.commit_sha -ne $env:GITHUB_SHA) { continue }
+                          $key = "$($alert.rule.id)|$($instance.location.path)|$($instance.location.start_line)"
+                          if (-not $excused.ContainsKey($key)) { $excused[$key] = [System.Collections.Generic.Queue[int]]::new() }
+                          $excused[$key].Enqueue([int]$alert.number)
                       }
                   }
                   if ($batch.Count -lt 100) { break }
@@ -75,8 +79,8 @@ jobs:
           foreach ($r in $high) {
               $loc = $r.locations[0].physicalLocation
               $key = "$($r.ruleId)|$($loc.artifactLocation.uri)|$($loc.region.startLine)"
-              if ($excused.ContainsKey($key)) {
-                  Write-Host "Dismissed (alert $($excused[$key])): $key"
+              if ($excused.ContainsKey($key) -and $excused[$key].Count -gt 0) {
+                  Write-Host "Dismissed (alert $($excused[$key].Dequeue())): $key"
               } else {
                   $failed++
                   Write-Host "::error file=$($loc.artifactLocation.uri),line=$($loc.region.startLine)::$($r.ruleId): $($r.message.text)"
