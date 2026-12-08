@@ -652,9 +652,12 @@ New-AzPublicIpAddress -Name 'prod-skycraft-swc-lb-pip' -ResourceGroupName 'prod-
    - Subnets: "2 subnets" (AzureBastionSubnet, GatewaySubnet)
    - Peerings: open the **Capabilities** tab, which shows "Peerings - 2 peerings" (hub-to-dev, hub-to-prod)
 
-5. Repeat verification for:
-   - `dev-skycraft-swc-vnet` (Address: 10.1.0.0/16, Subnets: 4, Peerings: 1)
-   - `prod-skycraft-swc-vnet` (Address: 10.2.0.0/16, Subnets: 4, Peerings: 1)
+5. In Azure Portal, search for **Virtual network**
+6. Click **dev-skycraft-swc-vnet**
+7. Repeat items 3 and 4 (Address: 10.1.0.0/16, Subnets: 4, Peerings: 1)
+8. In Azure Portal, search for **Virtual network**
+9. Click **prod-skycraft-swc-vnet**
+10. Repeat items 3 and 4 (Address: 10.2.0.0/16, Subnets: 4, Peerings: 1)
 
 **Expected Result**: All VNets configured correctly with proper address spaces, subnets, and peering connections.
 
