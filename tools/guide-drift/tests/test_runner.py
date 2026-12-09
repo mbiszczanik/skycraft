@@ -5200,6 +5200,19 @@ class SubmitErrorTests(RunnerTestCase):
     def test_a_label_that_submits_nothing_is_not_looked_at(self) -> None:
         self.assertEqual(self.act("Next", SubmitErrorElement(["Name is required."]), index=1)["outcome"], "match")
 
+    def test_an_error_the_expected_result_calls_a_refusal_is_a_match(self) -> None:
+        # 1.3.6 (#698): the policy test expects Create to be denied.
+        for expected in ("Creation is **denied** by `Require-Environment-Tag-RG`", "The delete fails."):
+            with self.subTest(expected=expected):
+                self.STEP = {**NothingToSaveTests.STEP, "expected": expected}
+                record = self.act("Save", SubmitErrorElement(["Failed to create the resource group."]), index=1)
+                self.assertEqual((record["outcome"], record["observed"]),
+                                 ("match", "refused as expected: Failed to create the resource group."))
+
+    def test_an_error_when_the_expected_result_names_no_refusal_stays_unknown(self) -> None:
+        self.STEP = {**NothingToSaveTests.STEP, "expected": "The group is created."}
+        self.assertEqual(self.act("Save", SubmitErrorElement(["Name is required."]), index=1)["outcome"], "unknown")
+
 
 class ScreenshotReviewTests(RunnerTestCase):
     """The summary lists every screenshot the guide references, with its age and the run's own
