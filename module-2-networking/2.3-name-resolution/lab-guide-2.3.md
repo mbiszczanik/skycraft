@@ -454,8 +454,8 @@ New-AzPrivateDnsRecordSet -ResourceGroupName 'platform-skycraft-swc-rg' -ZoneNam
 
 ### Step 2.3.8: Create Standard Load Balancer
 
-1. In the Azure Portal, search for **Load balancer** and select it in the results.
-2. Click **+ Create**. It is a menu: choose **Standard Load balancer** (the other entry is **Gateway Load balancer**).
+1. In Azure Portal, search for **Load balancer**
+2. Click **+ Create**. It is a menu: choose **Standard Load balancer** (the other entry is Gateway Load balancer).
 3. On the **Basics** tab, fill in:
 
 | Field              | Value                 |
