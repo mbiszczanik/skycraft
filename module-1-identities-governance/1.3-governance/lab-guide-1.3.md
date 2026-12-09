@@ -674,11 +674,11 @@ The locks taught what they were for in Step 1.3.12. Labs 2.1 to 5.3 create and d
 1. In Azure Portal, search for **Resource groups**
 2. Click **prod-skycraft-swc-rg**
 3. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks**.
-4. Select `lock-no-delete-prod` and click **Delete**, then confirm.
+4. Select `lock-no-delete-prod` and click **Delete**, then click **Delete** in the **Delete lock** dialog.
 5. In Azure Portal, search for **Resource groups**
 6. Click **platform-skycraft-swc-rg**
 7. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks**.
-8. Select `lock-no-delete-platform` and click **Delete**, then confirm.
+8. Select `lock-no-delete-platform` and click **Delete**, then click **Delete** in the **Delete lock** dialog.
 
 **With Az PowerShell**: `Remove-AzResourceLock -ResourceGroupName 'prod-skycraft-swc-rg' -LockName 'lock-no-delete-prod' -Force`, then the same for `platform-skycraft-swc-rg` and `lock-no-delete-platform`.
 
