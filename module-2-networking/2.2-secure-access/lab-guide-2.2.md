@@ -581,15 +581,22 @@ This step makes no change, so it has no PowerShell block. ASGs group VM network 
 
 > **Warning**: **Resource group** opens with the group you used last (probably `dev-skycraft-swc-rg`), and **Virtual network** opens with a new network, `(new) vnet-swedencentral-1`. Change both. Leaving the pre-filled network creates a second, empty VNet next to the hub; after you pick `platform-skycraft-swc-vnet`, the **Subnet** field fills in `AzureBastionSubnet`.
 
-4. Under **Public IP address (IPv4)**, click **Create new**. In the pane, set **Name** to `platform-skycraft-swc-bas-pip` and keep **SKU** **Standard**, **Assignment** **Static** and **Tier** **Regional**. Set **Availability zone** to **Zone-redundant**, then click **OK**.
+4. Under **Public IP address (IPv4)**, click **Create new**. The pane that opens shows the SKU (Standard), the assignment (Static) and the tier (Regional) as fixed values. Fill in:
 
-> **Warning**: The pane's **Availability zone** defaults to **No Zone**. Validation passes, but the deployment fails with "The zone(s) 'None' for resource 'Microsoft.Network/publicIPAddresses/platform-skycraft-swc-bas-pip' is not supported. The supported zones for location 'swedencentral' are '1,2,3'". Pick **Zone-redundant**. If you already hit the error, nothing was created: start the form again. The `bicep/main.bicep` path creates the same zone-redundant address.
+| Field             | Value                           |
+| ----------------- | ------------------------------- |
+| Name              | `platform-skycraft-swc-bas-pip` |
+| Availability zone | **Zone-redundant**              |
+
+5. Click **OK**.
+
+> **Warning**: The pane's **Availability zone** defaults to **No Zone**, and its list has **No Zone**, **Zone-redundant** and **Availability zone 1**, **2** and **3**. Validation passes with **No Zone**, but the deployment fails with "The zone(s) 'None' for resource 'Microsoft.Network/publicIPAddresses/platform-skycraft-swc-bas-pip' is not supported. The supported zones for location 'swedencentral' are '1,2,3'". Pick **Zone-redundant**. The form's own **Availability zone** (zones 1, 2 and 3) is another field: leave it. If you already hit the error, nothing was created: start the form again. The `bicep/main.bicep` path creates the same zone-redundant address.
 
 > **Note**: The form may show a red message such as "1 public IP address is needed for this configuration, but 0 (of 3) remain in your subscription". It does not stop **Create**; only if the deployment itself fails with a quota error, see Troubleshooting, Issue 1.
 
 ![Create-Azure-Bastion](./images/step-2.2.10.png)
 
-5. Click **Next** to open **Tags** and enter the four tags (the Portal also gives them to the new public IP address):
+6. Click **Next** to open **Tags** and enter the four tags (the Portal also gives them to the new public IP address):
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -598,8 +605,8 @@ This step makes no change, so it has no PowerShell block. ASGs group VM network 
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-6. Click **Review + create** and review the configuration. The tabs are **Basics**, **Tags** and **Review + create**; there is no **Advanced** tab.
-7. Click **Create**.
+7. Click **Review + create** and review the configuration. The form has three tabs (Basics, Tags and Review + create); there is no Advanced tab.
+8. Click **Create**.
 
 **Expected Result**:
 
@@ -608,7 +615,7 @@ This step makes no change, so it has no PowerShell block. ASGs group VM network 
 
 If the deployment fails, see Troubleshooting, Issue 1.
 
-**With Az PowerShell** (instead of items 1-7):
+**With Az PowerShell** (instead of items 1-8):
 
 ```powershell
 $tags = @{ Project = 'SkyCraft'; Environment = 'Platform'; CostCenter = 'MSDN'; Owner = 'mbiszczanik' }
@@ -624,7 +631,9 @@ New-AzBastion -ResourceGroupName 'platform-skycraft-swc-rg' -Name 'platform-skyc
 
 ### Step 2.2.11: Verify Bastion Deployment
 
-1. Once deployment completes, navigate to **Bastions**.
+Start when the deployment of Step 2.2.10 has completed.
+
+1. In Azure Portal, search for **Bastions**.
 2. Click **platform-skycraft-swc-bas**.
 3. Verify:
    - Provisioning state: **Succeeded**
