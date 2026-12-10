@@ -2569,6 +2569,8 @@ class ScreenNode(FakeElement):
                     self.attrs.get("aria-haspopup", "").lower(), self.editable]
         if script == run.VIEW_PLACE_JS:
             return self.attrs.get("view-place", "")
+        if script == run.BARE_LABEL_JS:             # a <label> with nothing inside (test_browser_js has the rest)
+            return self.tag == "label" and not self.children
         if "tagName" in script:                     # fill_field: [tag, type]
             return [self.tag, self.attrs.get("type", "")]
         raise NotImplementedError(script)

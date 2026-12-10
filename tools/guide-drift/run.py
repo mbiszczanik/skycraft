@@ -678,7 +678,7 @@ ZERO_SIZE_COMBOBOX_JS = r"""(e, token) => {
 }"""
 # The control that follows a non-interactive text in document order (find_by_text_label, #342): an
 # input, select or textarea, or an element of role combobox, textbox, listbox, spinbutton or
-# radiogroup, visible, with no other visible text between the two. It marks that control with
+# radiogroup, visible, with no other visible text between the two (an icon font glyph, U+E000-U+F8FF, is none: #692). It marks that control with
 # NEXT_CONTROL_ATTR = the token it is given (a locator can then find it in its frame) and answers
 # whether there is one. A text that is, or sits inside, an interactive element (INTERACTIVE)
 # answers false.
@@ -694,7 +694,7 @@ NEXT_CONTROL_JS = (
     "for (let n = walker.nextNode(); n; n = walker.nextNode()) { if (e.contains(n)) continue; "
     "if (n.nodeType === 1) { if (n.matches(control) && shown(n)) { "
     "n.setAttribute('" + NEXT_CONTROL_ATTR + "', token); return true; } } "
-    "else if (n.textContent.trim()) { const p = n.parentElement; "
+    "else if (n.textContent.replace(/[\\uE000-\\uF8FF]/g, '').trim()) { const p = n.parentElement; "
     "if (p && !/^(SCRIPT|STYLE|NOSCRIPT)$/.test(p.tagName) && shown(p)) return false; } } "
     "return false; }")
 LIST_FILTER = "Filter"     # the filter box of an open multi-select list (#296, run 20261207-180328)
@@ -1621,6 +1621,10 @@ def parts_of(container: Locator, role: str) -> list[Locator]:
         return []
 
 
+BARE_LABEL_JS = ("e => e.tagName === 'LABEL' && !e.querySelector("
+                 "'input, select, textarea, button, [role=combobox], [role=textbox], [role=radio], [role=checkbox]')")
+
+
 def find_field(page: Page, label: str) -> Locator | None:
     """The element the label belongs to, or a textbox, combobox, checkbox or radio of that name,
     and nothing else. A labelled container that is not a control itself gives way to a control
@@ -1646,6 +1650,8 @@ def find_field(page: Page, label: str) -> Locator | None:
         if composite or controls:
             return one_field(composite or controls)
         textbox = one_field(fields(lambda f: f.get_by_role("textbox", name=label, exact=True)))
+        # A bare <label aria-label> beside an unnamed control (#692) gives way to find_by_text_label.
+        containers = [element for element in containers if not element.evaluate(BARE_LABEL_JS)]
         return textbox or one_field(containers)
     # A radiogroup named as the field but not reached through its label is one too (#657).
     for role in (*FIELD_ROLES, "radiogroup"):
