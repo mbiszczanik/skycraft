@@ -1038,22 +1038,47 @@ def screen_texts(page: Page) -> list[str] | None:
     return texts_of(frame_snapshots(page))
 
 
+# Buttons of the deployment overview, which the text of a failure is never taken from (#706): the
+# heading's own Copilot button comes right after it, the toolbar's buttons right before the banner.
+DEPLOYMENT_OVERVIEW_BUTTONS = re.compile(
+    r"^(?:diagnose with copilot|copilot diagnose button|copilot|delete|redeploy|refresh|cancel|download|"
+    r"give feedback|click here for details|copilot icon|offering icon)$", re.IGNORECASE)
+# The heading's accessible name carries its Copilot button ('Your deployment failed Copilot Diagnose Button').
+DEPLOYMENT_HEADING_BUTTON = re.compile(r"\s+Copilot Diagnose Button$", re.IGNORECASE)
+# Lines of the overview's own page that are no error: its properties ('Deployment name: x', 'Start time: x').
+DEPLOYMENT_PROPERTY = re.compile(r"^(?:deployment name|subscription|resource group|start time|duration|correlation id)\b",
+                                 re.IGNORECASE)
+DEPLOYMENT_BANNER_MIN = 20
+
+
 def deployment_state(texts: list[str]) -> tuple[str | None, list[str]]:
     """What the screen (texts_of) shows of Portal deployments (#328): the text of the first line
     whose whole text starts as DEPLOYMENT_RUNNING_TEXT does, None when there is none; and every
     failure on screen, in tree order, once each: a line that starts as DEPLOYMENT_FAILED_TEXT
-    does, '; ' and the next line with text (the error the Portal gives under it), unless that line
-    is a deployment's status itself (DEPLOYMENT_STATUS_TEXTS: another deployment's, which changes as
-    that one runs and ends, so the failure would not stay the same failure). A failure may be an
-    earlier deployment's, left on screen: Runner.wait_for_deployment tells them apart."""
+    does, '; ' and the error the Portal gives with it (#706): the red banner right before it (the
+    nearest earlier line, when it is neither a button of the overview nor a deployment's status or property and is a sentence of DEPLOYMENT_BANNER_MIN
+    characters or more), else the next line with text that is no button, unless that line is a deployment's
+    status itself (DEPLOYMENT_STATUS_TEXTS: another deployment's, which changes as that one runs and
+    ends, so the failure would not stay the same failure). A failure may be an earlier deployment's,
+    left on screen: Runner.wait_for_deployment tells them apart."""
     running = next((text.strip() for text in texts if DEPLOYMENT_RUNNING_TEXT.match(text.strip())), None)
     failures: list[str] = []
     for index, text in enumerate(texts):
         if DEPLOYMENT_FAILED_TEXT.match(text.strip()):
-            after = next((t.strip() for t in texts[index + 1:] if t.strip()), "")
+            earlier = [t.strip() for t in texts[:index] if t.strip() and t.strip().lower() != "click here for details"]
+            before = earlier[-1] if earlier else ""
+            heading = DEPLOYMENT_HEADING_BUTTON.sub("", text.strip())
+            if DEPLOYMENT_FAILED_TEXT.match(before) and before.startswith(heading):
+                continue    # the heading's own text again, after its name with the button
+            banner = (before if len(before) >= DEPLOYMENT_BANNER_MIN and " " in before
+                      and not DEPLOYMENT_OVERVIEW_BUTTONS.match(before)
+                      and not DEPLOYMENT_PROPERTY.match(before)
+                      and not any(status.match(before) for status in DEPLOYMENT_STATUS_TEXTS) else "")
+            after = banner or next((t.strip() for t in texts[index + 1:]
+                                    if t.strip() and not DEPLOYMENT_OVERVIEW_BUTTONS.match(t.strip())), "")
             if any(status.match(after) for status in DEPLOYMENT_STATUS_TEXTS):
                 after = ""
-            failure = text.strip() + (f"; {after}" if after else "")
+            failure = heading + (f"; {after}" if after else "")
             if failure not in failures:
                 failures.append(failure)
     return running, failures

@@ -4362,6 +4362,30 @@ class DeploymentStateTests(unittest.TestCase):
                                                "Deployment failed", "a"]),
                          (None, ["Deployment failed; a", "Your deployment failed; b"]))
 
+    def test_the_banner_before_the_failure_heading_is_its_error(self) -> None:
+        banner = "The zone(s) 'None' for resource 'x' is not supported. The supported zones are '1,2,3'."
+        for texts in (["Home", "Refresh", banner, "Your deployment failed", "Copilot Diagnose Button", "Deployment details"],
+                      ["Home", banner, "Click here for details", "Your deployment failed", "Diagnose with Copilot"]):
+            with self.subTest(texts=texts):
+                self.assertEqual(run.deployment_state(texts), (None, [f"Your deployment failed; {banner}"]))
+
+    def test_the_real_overview_gives_one_failure_with_its_banner(self) -> None:
+        # Read from a failed deployment's overview in the Portal on 2026-12-10 (#706): the heading comes twice,
+        # once with its Copilot button in its name, and the buttons and icons follow it.
+        banner = "Resource /x/y referenced by resource /x/z was not found. Click here for details"
+        texts = ["Delete", "Cancel", "Redeploy", "Download", "Refresh", banner,
+                 "Your deployment failed Copilot Diagnose Button", "Your deployment failed", "Copilot Diagnose Button",
+                 "Copilot Icon", "Diagnose with Copilot", "Offering icon", "Deployment name : probe-fail Subscription :"]
+        self.assertEqual(run.deployment_state(texts), (None, [f"Your deployment failed; {banner}"]))
+
+    def test_a_failure_without_a_banner_keeps_the_next_line_that_is_no_button(self) -> None:
+        # The toolbar's last button right before the heading is no banner; the Copilot button after it is no error.
+        self.assertEqual(run.deployment_state(["Home", "Refresh", "Your deployment failed", "Copilot Diagnose Button",
+                                               "Diagnose with Copilot", "Conflict: subnet in use"]),
+                         (None, ["Your deployment failed; Conflict: subnet in use"]))
+        self.assertEqual(run.deployment_state(["Your deployment failed", "Copilot Diagnose Button"]),
+                         (None, ["Your deployment failed"]))
+
     def test_a_running_deployment_comes_with_the_failures_on_screen(self) -> None:
         self.assertEqual(run.deployment_state(["Deployment failed", "Deployment is in progress"]),
                          ("Deployment is in progress", ["Deployment failed"]))
