@@ -429,6 +429,19 @@ class ClippedToolbarTests(BrowserTestCase):
         self.assertTrue(run.receives_click(self.page.locator("#create")))
         self.assertIsNone(run.find_exact(self.page, "Delete resource group"))
 
+    def test_a_tab_under_the_blades_sticky_title_is_scrolled_to_and_reached(self) -> None:
+        # Create budget after Next (1.3.17): the content scrolled, and the sticky title covers the tab row.
+        self.show('<div style="height: 300px; overflow-y: auto; position: relative">'
+                  '<div style="position: sticky; top: 0; height: 40px; background: white">Create budget</div>'
+                  '<div style="height: 400px">form</div>'
+                  '<div role=tab id=alerts aria-selected=true style="height: 30px">Set alerts</div>'
+                  '<div style="height: 800px">form</div></div>')
+        self.page.evaluate("document.querySelector('div').scrollTop = 430")     # the tab at 10 px, under the title
+        tab = self.page.locator("#alerts")
+        self.assertFalse(self.page.evaluate(run.HIT_TEST_JS, tab.element_handle()))
+        self.assertTrue(run.receives_click(tab))
+        self.assertEqual(run.find_exact(self.page, "Set alerts").evaluate("e => e.id"), "alerts")
+
     def test_a_transparent_check_box_under_its_label_is_reached(self) -> None:
         # Assign policy's Remediation tab (#675): Fluent UI draws the box in the label, over the input.
         self.show('<div style="position: relative"><input type=checkbox id=fix aria-label="Create a remediation task" '
