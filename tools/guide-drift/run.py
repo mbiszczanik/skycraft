@@ -708,6 +708,8 @@ NEXT_CONTROL_JS = (
     "if (p && !/^(SCRIPT|STYLE|NOSCRIPT)$/.test(p.tagName) && shown(p)) return false; } } "
     "return false; }")
 LIST_FILTER = "Filter"     # the filter box of an open multi-select list (#296, run 20261207-180328)
+# The Cost analysis filter list's box is a text box, not a search box (#718, 1.3.18).
+LIST_FILTER_ITEMS = re.compile(r"^Filter items\b")
 # refresh_again (#677): the Portal's Refresh (REFRESH), clicked again this often while a new resource is missing.
 REFRESH_TRIES = 4
 REFRESH_EVERY_S = 3
@@ -3419,7 +3421,8 @@ class Runner:
         try:
             if unique_visible(self.page, lambda f: f.get_by_role("combobox", expanded=True)) is None:
                 return
-            box = unique_visible(self.page, lambda f: f.get_by_role("searchbox", name=LIST_FILTER, exact=True))
+            box = (unique_visible(self.page, lambda f: f.get_by_role("searchbox", name=LIST_FILTER, exact=True))
+                   or unique_visible(self.page, lambda f: f.get_by_role("textbox", name=LIST_FILTER_ITEMS)))
             if box is not None:
                 box.fill(label, timeout=FIND_TIMEOUT_MS)
                 self.filtered.add(label)

@@ -4047,6 +4047,16 @@ class FindOnScreenTests(RunnerTestCase):
         self.assertEqual((record["outcome"], sweden.clicked, box.filled, r.ask.prompts),
                          ("match", 1, ["Sweden Central"], []))
 
+    def test_the_cost_analysis_filter_list_has_a_text_box_named_filter_items(self) -> None:
+        # 1.3.18 (#718): 'Select a filter property' lists 25 options, 'Tag' below the window's edge,
+        # and a text box 'Filter items...' that narrows them.
+        screen, sweden, _ = self.region_list(filters=0)
+        box = ScreenNode(on_fill=lambda: screen.add(("option", "Sweden Central", sweden)))
+        screen.add(("textbox", "Filter items...", box))
+        with mock.patch("builtins.print"):
+            record, _ = self.act(screen, self.TICK, "Sweden Central")
+        self.assertEqual((record["outcome"], sweden.clicked, box.filled), ("match", 1, ["Sweden Central"]))
+
     def test_no_filter_box_is_guessed_between_two(self) -> None:
         screen, sweden, boxes = self.region_list(filters=2)
         with mock.patch("builtins.print"):
