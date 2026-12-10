@@ -1462,8 +1462,11 @@ def nearest_below(page: Page, place: str, found: list[Locator]) -> Locator | Non
 
 
 # The date range button of Cost analysis, named by the period it shows: 'Dec 2026', 'Sep-Nov 2026',
-# 'Last 30 days' (1.3.18, #716), with the trailing space the Portal leaves in the name.
-PERIOD_BUTTON = re.compile(r"^\s*(?:[A-Z][a-z]{2}(?:-[A-Z][a-z]{2})?\s+\d{4}|Last\s+\d+\s+(?:days|months))\s*$")
+# 'Nov 11-Dec 10' (the Daily costs view), 'Last 30 days' (1.3.18, #716). The name ends in a space and
+# an icon glyph of the private use area (the drop-down arrow).
+PERIOD_BUTTON = re.compile(r"^\s*(?:[A-Z][a-z]{2}(?:-[A-Z][a-z]{2})?\s+\d{4}"
+                           r"|[A-Z][a-z]{2}\s+\d{1,2}(?:,?\s+\d{4})?\s*-\s*[A-Z][a-z]{2}\s+\d{1,2}(?:,?\s+\d{4})?"
+                           r"|Last\s+\d+\s+(?:days|months))[\s-]*$")
 
 
 def within_of(item: dict, label: str) -> str | None:
@@ -2456,7 +2459,8 @@ def option_names(name: str | re.Pattern[str]) -> list[str | re.Pattern[str]]:
     after a region prefix (REGION_PREFIX), then after a group's heading (GROUP_PREFIX) and an
     optional region prefix, in the same case rule; last, for a plain name, `name` followed by a
     remark in parentheses ('dev-skycraft-swc-lb-pip (172.130.76.70)', the load balancer form's
-    list of public IP addresses, #703)."""
+    list of public IP addresses, #703), or followed by the period it stands for ('Last 30 days
+    Nov 11-Dec 10', the Cost analysis date picker, #716)."""
     body, flags = ((literal_pattern(name) + "$", 0) if isinstance(name, str)
                    else (name.pattern.removeprefix("^"), name.flags))
     region = REGION_PREFIX.pattern.removeprefix("^")
@@ -2464,6 +2468,7 @@ def option_names(name: str | re.Pattern[str]) -> list[str | re.Pattern[str]]:
              re.compile("^" + GROUP_PREFIX.pattern.removeprefix("^") + "(?:" + region + ")?" + body, flags)]
     if isinstance(name, str):
         names.append(re.compile("^" + literal_pattern(name) + r"\s+\([^()]*\)$"))
+        names.append(re.compile("^" + literal_pattern(name) + r"\s+(?:[A-Z][a-z]{2}\b[^()]*|\d{4})$"))
     return names
 
 
@@ -3516,6 +3521,7 @@ class Runner:
             if len(buttons) == 1:
                 buttons[0].click(timeout=FIND_TIMEOUT_MS)
                 self.page.wait_for_timeout(SETTLE_MS)
+                self.open_list = buttons[0]      # its options are looked for first: 'Last 30 days Nov 11-Dec 10'
         except PlaywrightError:
             return      # it moved or closed: the item's own lookup tells
 

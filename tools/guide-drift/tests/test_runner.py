@@ -3626,7 +3626,14 @@ class FindOnScreenTests(RunnerTestCase):
         names = ["dev-skycraft-swc-lb-pip (172.130.76.70)", "dev-skycraft-swc-lb-pip", "prod-skycraft-swc-lb-pip (1.2.3.4)",
                  "dev-skycraft-swc-lb-pip-2 (1.2.3.4)"]
         self.assertEqual([[n for n in names if (c.match(n) if hasattr(c, "match") else c == n)] for c in wanted],
-                         [["dev-skycraft-swc-lb-pip"], [], [], ["dev-skycraft-swc-lb-pip (172.130.76.70)"]])
+                         [["dev-skycraft-swc-lb-pip"], [], [], ["dev-skycraft-swc-lb-pip (172.130.76.70)"], []])
+
+    def test_an_option_may_carry_the_period_it_stands_for_after_its_name(self) -> None:
+        # Cost analysis date picker (#716): 'Last 30 days Nov 11-Dec 10', 'This year 2026'.
+        wanted = run.option_names("Last 30 days")[-1]
+        names = ["Last 30 days Nov 11-Dec 10", "Last 3 months Sep-Nov 2026", "Last 30 days", "Last 30 days (x)"]
+        self.assertEqual([n for n in names if wanted.match(n)], ["Last 30 days Nov 11-Dec 10"])
+        self.assertTrue(run.option_names("This year")[-1].match("This year 2026"))
 
     def test_a_remark_after_the_name_is_no_part_of_it_when_the_field_is_read_back(self) -> None:
         self.assertEqual(run.TRAILING_REMARK.sub("", "dev-skycraft-swc-lb-pip (172.130.76.70)"), "dev-skycraft-swc-lb-pip")
@@ -7441,10 +7448,12 @@ class DateRangeButtonTests(RunnerTestCase):
             return self.quietly(lambda: r.act_on_label(step, self.ITEM, "Last 30 days"))
 
     def test_the_button_that_shows_a_period_is_opened_first(self) -> None:
-        for shown in ("Dec 2026 ", "Sep-Nov 2026 "):
+        for shown in ("Dec 2026 ", "Sep-Nov 2026 ", "Nov 11-Dec 10 "):    # the Portal's name ends in an icon glyph
             with self.subTest(shown=shown):
                 screen, last = Screen(), ScreenNode()
-                button = ScreenNode(tag="button", on_click=lambda: screen.add(("button", "Last 30 days", last)))
+                # The picker's options are named with their period: 'Last 30 days Nov 11-Dec 10'.
+                button = ScreenNode(tag="button", on_click=lambda: screen.add(
+                    ("option", "Last 7 days Dec 4-10", ScreenNode()), ("option", "Last 30 days Nov 11-Dec 10", last)))
                 screen.add(("button", shown, button), ("button", "Add filter", ScreenNode(tag="button")))
                 record = self.act(screen)
                 self.assertEqual((record["outcome"], button.clicked, last.clicked), ("match", 1, 1))
