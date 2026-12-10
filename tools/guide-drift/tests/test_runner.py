@@ -3626,7 +3626,14 @@ class FindOnScreenTests(RunnerTestCase):
         names = ["dev-skycraft-swc-lb-pip (172.130.76.70)", "dev-skycraft-swc-lb-pip", "prod-skycraft-swc-lb-pip (1.2.3.4)",
                  "dev-skycraft-swc-lb-pip-2 (1.2.3.4)"]
         self.assertEqual([[n for n in names if (c.match(n) if hasattr(c, "match") else c == n)] for c in wanted],
-                         [["dev-skycraft-swc-lb-pip"], [], [], ["dev-skycraft-swc-lb-pip (172.130.76.70)"]])
+                         [["dev-skycraft-swc-lb-pip"], [], [], ["dev-skycraft-swc-lb-pip (172.130.76.70)"], []])
+
+    def test_an_option_may_carry_the_period_it_stands_for_after_its_name(self) -> None:
+        # Cost analysis date picker (#716): 'Last 30 days Nov 11-Dec 10', 'This year 2026'.
+        wanted = run.option_names("Last 30 days")[-1]
+        names = ["Last 30 days Nov 11-Dec 10", "Last 3 months Sep-Nov 2026", "Last 30 days", "Last 30 days (x)"]
+        self.assertEqual([n for n in names if wanted.match(n)], ["Last 30 days Nov 11-Dec 10"])
+        self.assertTrue(run.option_names("This year")[-1].match("This year 2026"))
 
     def test_a_remark_after_the_name_is_no_part_of_it_when_the_field_is_read_back(self) -> None:
         self.assertEqual(run.TRAILING_REMARK.sub("", "dev-skycraft-swc-lb-pip (172.130.76.70)"), "dev-skycraft-swc-lb-pip")
@@ -7419,6 +7426,43 @@ class ReopenedListTests(RunnerTestCase):
         self.assertEqual(record["outcome"], "unknown")                 # on no screen: the usual lookup failed
         self.assertEqual((self.view.pressed, self.runner.listed), (["Escape"], None))
         self.assertEqual(self.view.clicked, 2)                          # one click to look, none afterwards
+
+
+class DateRangeButtonTests(RunnerTestCase):
+    """'Click the date range button (it shows the current period) and, under Relative dates, click
+    Last 30 days' (#716, 1.3.18): the button has no label, so the runner opens it first."""
+
+    ITEM = {"kind": "action", "labels": ["Last 30 days"], "within": "Relative dates", "opens": "date range", "line": 9}
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.tmp / "guide.md").write_text("# Lab\n", encoding="utf-8")
+        POPUP_RECORD.update(popups=None, made=0)
+
+    def act(self, screen: Screen):
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        step = {"id": "9.9.1", "title": "One", "items": [self.ITEM], "images": []}
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "candidates_on_screen", return_value=[]):
+            return self.quietly(lambda: r.act_on_label(step, self.ITEM, "Last 30 days"))
+
+    def test_the_button_that_shows_a_period_is_opened_first(self) -> None:
+        for shown in ("Dec 2026 ", "Sep-Nov 2026 ", "Nov 11-Dec 10 "):    # the Portal's name ends in an icon glyph
+            with self.subTest(shown=shown):
+                screen, last = Screen(), ScreenNode()
+                # The picker's options are named with their period: 'Last 30 days Nov 11-Dec 10'.
+                button = ScreenNode(tag="button", on_click=lambda: screen.add(
+                    ("option", "Last 7 days Dec 4-10", ScreenNode()), ("option", "Last 30 days Nov 11-Dec 10", last)))
+                screen.add(("button", shown, button), ("button", "Add filter", ScreenNode(tag="button")))
+                record = self.act(screen)
+                self.assertEqual((record["outcome"], button.clicked, last.clicked), ("match", 1, 1))
+
+    def test_without_such_a_button_nothing_is_clicked_and_the_label_is_looked_for_as_before(self) -> None:
+        screen, other = Screen(), ScreenNode(tag="button")
+        screen.add(("button", "Add filter", other))
+        record = self.act(screen)
+        self.assertEqual((record["outcome"], other.clicked), ("unknown", 0))
 
 
 class ListOptionTests(RunnerTestCase):

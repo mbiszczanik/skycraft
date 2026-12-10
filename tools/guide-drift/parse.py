@@ -367,7 +367,10 @@ FROM_ANYWHERE = re.compile(r"^\s*(?:Navigate|Go)\s+to\s+\*\*", re.I)
 # 'Click your subscription's name'. No bold label, so the item names the token recording.Redactor
 # restores to the run's subscription name; a bare 'your resource group' has no such token.
 YOUR_SUBSCRIPTION = re.compile(r"^\s*(?:Click|Select|Open)\s+your\s+subscription(?:['’]s\s+name)?\s*\.?\s*$", re.I)
-SUBSCRIPTION_TOKEN = "[yoursubscription]"     # recording.Redactor.SUBSCRIPTION; parse.py imports nothing of the tool
+# A control the item names only by its role and what it shows (#716): 'Click the date range button
+# (it shows the current period) and, under **Relative dates**, click **Last 30 days**' (1.3.18).
+DATE_RANGE_BUTTON = re.compile(r"^\s*Click\s+the\s+date\s+range\s+button\b", re.I)
+SUBSCRIPTION_TOKEN = "[yoursubscription]"    # recording.Redactor.SUBSCRIPTION; parse.py imports nothing of the tool
 LIST_FIELD = re.compile(r"^\*\*(?P<label>(?:\\\*|[^*])+?)\*\*\s*:\s*(?P<value>.+)$")
 # 'Label: **value**' or 'Label: `value`' with a plain label (#198). The label starts with a
 # letter and holds letters of any script, digits, spaces and '()/&-', never '_' ([^\W_] is a
@@ -1288,6 +1291,8 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     within = [label for at, _, label in spans if at in dropped and UNDER.search(text[:at])]
     if len(within) == 1:
         item["within"] = within[0]
+    if DATE_RANGE_BUTTON.match(text):
+        item["opens"] = "date range"       # the runner opens the toolbar's period button first (#716)
     item["line"] = number
     return item
 
