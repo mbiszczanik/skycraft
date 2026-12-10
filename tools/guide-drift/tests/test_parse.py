@@ -22,6 +22,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import parse  # noqa: E402
 
 
+def without_place(item: dict | None) -> dict | None:
+    """`item` with the 'within' key left out: most tests of 'Under **X**, ...' are about the labels."""
+    return item if item is None else {key: value for key, value in item.items() if key != "within"}
+
+
 class SearchScopeTests(unittest.TestCase):
     def item(self, text: str) -> dict | None:
         return parse.list_item(text, 7)
@@ -1259,7 +1264,7 @@ class StateVerbTests(unittest.TestCase):
                 ("Uncheck **A**, **B** and **C**", ["A", "B", "C"], {"unchecked": [0, 1, 2]}),
                 ("Check **A**, then click **Save**", ["A", "Save"], {"checked": [0]})):
             with self.subTest(text=text):
-                self.assertEqual(self.item(text), self.action(labels, **states))
+                self.assertEqual(without_place(self.item(text)), self.action(labels, **states))
 
     def test_a_stated_label_in_a_chain_is_marked_in_its_place(self) -> None:
         # 4.3.6: the chain's second label is the check box.
@@ -1312,7 +1317,7 @@ class StateVerbTests(unittest.TestCase):
                 ("Switch on **A** and **B**", ["A", "B"], {"checked": [0, 1]})):
             with self.subTest(text=text):
                 only = sorted(sum(states.values(), []))          # set, never clicked
-                self.assertEqual(self.item(text), self.action(labels, **states, stateOnly=only))
+                self.assertEqual(without_place(self.item(text)), self.action(labels, **states, stateOnly=only))
         self.assertEqual(self.item("**Settings** → toggle **Use defaults** to **Off** → **Save**"),
                          {"kind": "navigation", "labels": ["Settings", "Use defaults", "Save"], "unchecked": [1],
                           "stateOnly": [1], "line": 7})
@@ -1348,7 +1353,7 @@ class StateVerbTests(unittest.TestCase):
                 ("Click **Save**. Leave **A** unchecked.", ["Save", "A"], {"unchecked": [1]})):
             with self.subTest(text=text):
                 only = sorted(sum(states.values(), []))          # set, never clicked
-                self.assertEqual(self.item(text), self.action(labels, **states, stateOnly=only))
+                self.assertEqual(without_place(self.item(text)), self.action(labels, **states, stateOnly=only))
 
     def test_leave_and_make_sure_without_a_state_word_state_nothing(self) -> None:
         for text, labels in (("Leave **A** as it is", ["A"]),
@@ -1464,7 +1469,7 @@ class UnderPlaceTests(unittest.TestCase):
                 ("Click **Containers** under **Data storage**", ["Containers"]),                               # 4.2.2
                 ("Click **Containers** under the **Data storage** group.", ["Containers"])):
             with self.subTest(text=text):
-                self.assertEqual(self.item(text), {"kind": "action", "labels": labels, "line": 7})
+                self.assertEqual(without_place(self.item(text)), {"kind": "action", "labels": labels, "line": 7})
 
     def test_an_item_that_names_only_a_place_is_no_item(self) -> None:
         self.assertIsNone(self.item("Under **Blob access tier (default)**, select the desired tier"))   # 4.2.4
@@ -1481,9 +1486,17 @@ class UnderPlaceTests(unittest.TestCase):
                 ("Under **Networking** tab, select **Public endpoint**",
                  {"kind": "action", "labels": ["Networking", "Public endpoint"]}),
                 ("Under the **Basics** tabs, click **Next**", {"kind": "action", "labels": ["Basics", "Next"]}),
-                ("Under **Settings** tabular data, click **Next**", {"kind": "action", "labels": ["Next"]})):
+                ("Under **Settings** tabular data, click **Next**",
+                 {"kind": "action", "labels": ["Next"], "within": "Settings"})):
             with self.subTest(text=text):
                 self.assertEqual(self.item(text), {**item, "line": 7})
+
+    def test_an_action_under_a_place_names_the_place_it_is_below(self) -> None:
+        # Step 2.2.10 item 4: two 'Create new' links are on the form, the one below the public IP wanted (#703).
+        self.assertEqual(self.item("Under **Public IP address (IPv4)**, click **Create new**."),
+                         {"kind": "action", "labels": ["Create new"], "within": "Public IP address (IPv4)",
+                          "line": 7})
+        self.assertNotIn("within", self.item("Click **Create new**."))
 
     def test_other_words_before_a_label_keep_it(self) -> None:
         for text, labels in (("Click **Understand**", ["Understand"]),

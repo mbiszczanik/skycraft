@@ -630,6 +630,25 @@ class TagGridTests(BrowserTestCase):
         self.assertEqual(rows, [["Environment", ":", "Production"], ["Project", ":", "SkyCraft"],
                                 ["CostCenter", ":", "MSDN"], ["", ":", ""]])
 
+    def test_a_grid_of_unnamed_text_boxes_is_filled_row_by_row(self) -> None:
+        # Create a Bastion's Tags tab (2.2.10, #703): 'Name', 'Value' and 'Resource' are plain text
+        # over rows of two unnamed text boxes and a combo box; typing a name adds the next row and
+        # the rows before stay editable.
+        row = '<div class=row><input class=name><input class=value><select><option>4 selected</option></select></div>'
+        self.show(f'<div id=grid><span>Name</span><span>Value</span><span>Resource</span>{row}</div>'
+                  "<script>(() => { const box = document.getElementById('grid');"
+                  "box.addEventListener('input', e => { const last = box.querySelector('.row:last-child');"
+                  f" if (e.target.classList.contains('name') && e.target.closest('.row') === last) box.insertAdjacentHTML('beforeend', '{row}'); }}); }})();"
+                  "</script>")
+        for name, value in [("Project", "SkyCraft"), ("Environment", "Platform"), ("Owner", "Someone")]:
+            self.assertIsNone(run.fill_tag(self.page, name, value))
+        self.assertEqual(run.fill_tag(self.page, "project", "SkyCraft"), run.ALREADY_SET)
+        with self.assertRaisesRegex(LookupError, "listed with the value 'SkyCraft', not 'Other'"):
+            run.fill_tag(self.page, "Project", "Other")
+        rows = self.page.evaluate("[...document.querySelectorAll('.row')].map(r => "
+                                  "[...r.querySelectorAll('input')].map(i => i.value))")
+        self.assertEqual(rows, [["Project", "SkyCraft"], ["Environment", "Platform"], ["Owner", "Someone"], ["", ""]])
+
     def test_a_new_tag_goes_into_the_empty_row(self) -> None:
         self.grid([("Environment", "Development")])
         self.assertIsNone(run.fill_tag(self.page, "Project", "SkyCraft"))
