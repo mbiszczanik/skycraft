@@ -3250,6 +3250,9 @@ class Runner:
         # item that opens one), and whether a later label was looked up in it; reset per item (#342).
         self.open_list: Locator | None = None
         self.list_consulted = False
+        # The control whose list an item left open for the next one to pick from, kept for the
+        # rest of the step so each following pick opens it again (#714); reset per step.
+        self.listed: Locator | None = None
 
     def earlier_results(self) -> list[dict]:
         """The records the stopped parts of this run wrote, scrubbed as write() scrubs them: that
@@ -3967,6 +3970,8 @@ class Runner:
                 if self.open_list is not None and kind in ("navigation", "action") and not open_field:
                     self.list_consulted = True
                     element = find_in_list(self.page, self.open_list, label)
+                elif self.listed is not None and kind in ("navigation", "action") and not open_field:
+                    element = self.find_in_reopened(self.listed, label)
                 if element is None:
                     look = renew()
                     if form_start and not self.recorded(step, item, label):
@@ -4377,6 +4382,7 @@ class Runner:
             raise PageClosed("the browser window was closed")
         entry = self.step_entry(step)
         self.step_changed = False
+        self.listed = None
         self.start_seen = self.check_start(step)
         step_failed = False
         in_form = False     # a field of the item before was acted on: the form is open
@@ -4493,6 +4499,31 @@ class Runner:
         self.write(self.screenshot(step))
         return not step_failed
 
+    def find_in_reopened(self, opener: Locator, label: str) -> Locator | None:
+        """The option `label` of the list `opener` opened for the item before (Runner.listed, #714:
+        1.3.18's 'Open the VIEW menu and explore: Cost by resource, Cost by service, Daily costs' is
+        three picks from one list, which closes after each). The list is opened again when it is
+        closed. None when it does not hold `label`: the picks have ended, the list is closed again
+        and forgotten, and the label is looked for on screen as before. Whether the list is open is
+        told by an option of that name on screen, as a control may name no popup, so an open list
+        is never clicked shut."""
+        reopened = False
+        try:
+            found = find_option(self.page, opener, label)
+            if found is None:
+                click_target(opener).click(timeout=FIND_TIMEOUT_MS)
+                self.page.wait_for_timeout(SETTLE_MS)
+                reopened = True
+                found = find_in_list(self.page, opener, label)
+            if found is None:
+                self.listed = None
+                if reopened:
+                    opener.press("Escape", timeout=FIND_TIMEOUT_MS)
+            return found
+        except (PlaywrightError, Ambiguous):     # the list or the page moved on
+            self.listed = None
+            return None
+
     def close_list(self) -> None:
         """At the end of an item: close the list its first label opened (Runner.open_list) when it
         is still open (it names a popup that is on screen, or says aria-expanded), with Escape on
@@ -4501,6 +4532,8 @@ class Runner:
         label opened it, and the next item picks from it. The reset is the item's start."""
         element, consulted = self.open_list, self.list_consulted
         self.open_list, self.list_consulted = None, False
+        if element is not None and not consulted:
+            self.listed = element
         if element is None or not consulted:
             return
         try:

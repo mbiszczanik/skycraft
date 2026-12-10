@@ -7365,6 +7365,62 @@ class TextLabelTests(RunnerTestCase):
                          ("match", ["budget"], [], [], {}))
 
 
+class ReopenedListTests(RunnerTestCase):
+    """The picks a guide lists after 'Open the VIEW menu and explore: A, B, C' (#714, 1.3.18): the
+    list closes after each pick, so each following item opens it again."""
+
+    NAMES = ("Cost by resource", "Cost by service", "Daily costs")
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.tmp / "guide.md").write_text("# Lab\n", encoding="utf-8")
+        POPUP_RECORD.update(popups=None, made=0)
+        self.screen = Screen()
+        self.picked: list[str] = []
+        self.options = {name: ScreenNode(on_click=lambda name=name: self.pick(name)) for name in self.NAMES}
+        self.view = ScreenNode(attrs={"role": "combobox"}, tag="div", on_click=self.open_list)
+        self.screen.add(("combobox", "VIEW", self.view))
+        self.runner = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+
+    def open_list(self) -> None:
+        self.screen.add(*(("option", name, node) for name, node in self.options.items()))
+
+    def pick(self, name: str) -> None:
+        self.picked.append(name)
+        self.screen.entries = [e for e in self.screen.entries if e[0] != "option"]     # the list closes
+
+    def go(self, label: str, line: int) -> dict:
+        item = {"kind": "action", "labels": [label], "line": line}
+        step = {"id": "9.9.1", "title": "One", "items": [item], "images": []}
+        r = self.runner
+        with mock.patch.object(run, "all_frames", lambda page: [self.screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "candidates_on_screen", return_value=[]):
+            record = self.quietly(lambda: r.act_on_label(step, item, label))
+            self.quietly(r.close_list)
+        return record
+
+    def test_each_pick_opens_the_list_again(self) -> None:
+        records = [self.go("VIEW", 4)] + [self.go(name, 5 + i) for i, name in enumerate(self.NAMES)]
+        self.assertEqual([r["outcome"] for r in records], ["match"] * 4)
+        self.assertEqual(self.picked, list(self.NAMES))
+
+    def test_an_open_list_is_not_clicked_shut(self) -> None:
+        self.go("VIEW", 4)
+        self.go(self.NAMES[0], 5)
+        self.assertEqual(self.view.clicked, 1)      # only the item that opened it: the first pick found it open
+        self.go(self.NAMES[1], 6)
+        self.assertEqual(self.view.clicked, 2)      # closed by the first pick: opened again for the second
+
+    def test_a_label_the_list_does_not_hold_closes_it_and_ends_the_picks(self) -> None:
+        self.go("VIEW", 4)
+        self.go(self.NAMES[0], 5)
+        record = self.go("Last 30 days", 8)
+        self.assertEqual(record["outcome"], "unknown")                 # on no screen: the usual lookup failed
+        self.assertEqual((self.view.pressed, self.runner.listed), (["Escape"], None))
+        self.assertEqual(self.view.clicked, 2)                          # one click to look, none afterwards
+
+
 class ListOptionTests(RunnerTestCase):
     """A list option picked by its name (#342): the roles option and treeitem, a region prefix
     ('(Europe) Sweden Central'), a filter box, a list that scrolls, and the list's tree kept when
