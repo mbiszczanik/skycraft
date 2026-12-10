@@ -648,6 +648,11 @@ HIT_TEST_JS = r"""e => {
   // A Fluent UI check box is a transparent input under its label's drawn box; the label passes the click on (#675).
   return !hit || hit === e || e.contains(hit) || [...(e.labels || [])].some(l => l.contains(hit));
 }"""
+# A tab the blade's sticky title covers after the content scrolled (Create budget's 'Set alerts' after
+# Next, 1.3.17): scrolled to the middle and tested again. Only a tab: scrolling would make a command a
+# toolbar clips (overflow hidden) reachable, which it is not.
+TAB_SCROLL_JS = ("e => { if (e.getAttribute('role') !== 'tab') return false; "
+                 "e.scrollIntoView({block: 'center'}); return (" + HIT_TEST_JS + ")(e); }")
 # What blade_of names a blade that is an iframe in no region (a React blade).
 IFRAME_BLADE = "(iframe)"
 # A combo box whose own box has no width or no height (ng-select's input: Cost analysis' VIEW list,
@@ -1565,7 +1570,8 @@ def receives_click(element: Locator) -> bool:
     element whose centre is outside the window counts, as it is scrolled into view first; so does
     one that cannot be inspected: the click then reports what went wrong."""
     try:
-        return bool(element.evaluate(HIT_TEST_JS, timeout=1000))
+        return bool(element.evaluate(HIT_TEST_JS, timeout=1000)
+                    or element.evaluate(TAB_SCROLL_JS, timeout=1000))
     except PlaywrightError:
         return True
 
