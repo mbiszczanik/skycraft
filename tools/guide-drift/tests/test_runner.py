@@ -4820,6 +4820,45 @@ class DeploymentWaitTests(RunnerTestCase):
         self.assertGreaterEqual(r.page.now, run.RESULT_TIMEOUT_S + 60)
         self.assertLess(r.page.now, run.RESULT_TIMEOUT_S + 60 + run.DEPLOYMENT_POLL_MS / 1000 + 1)
 
+    DENIAL = "has locks applied"
+
+    def bell_check(self, expected: str, bell: bool = True, in_pane: bool = True) -> tuple[dict, list[str]]:
+        """check_result for a step whose Expected Result is `expected` and whose recorded text is DENIAL:
+        the toast is gone; the Notifications button (when `bell`) shows the text (when `in_pane`) and
+        Escape closes the pane. Returns the record and the keys pressed."""
+        screen = Screen(tree=self.TOP_BAR)
+        pressed: list[str] = []
+        page = FakePage()
+        page.keyboard = mock.Mock(press=lambda key: (pressed.append(key), setattr(screen, "tree", self.TOP_BAR)))
+        if bell:
+            screen.add(("button", "Notifications", ScreenNode(
+                on_click=lambda: setattr(screen, "tree", self.TOP_BAR + (f"- text: {self.DENIAL}\n" if in_pane else "")))))
+        step = {**self.STEP, "expected": expected}
+        self.recording["steps"]["9.9.1"]["result"] = {"text": self.DENIAL}
+        r = run.Runner(page, STEPS, self.recording, self.args(), ask=Answers())
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "text_on_screen", lambda page, text: text in screen.tree), \
+                mock.patch("builtins.print"):
+            r.check_result(step, r.step_entry(step))
+        return r.records[-1], pressed
+
+    def test_a_result_the_guide_puts_in_the_notification_bell_is_looked_for_there(self) -> None:
+        record, pressed = self.bell_check("A notification says it (open the notification bell if it is not on screen).")
+        self.assertEqual((record["outcome"], record["observed"]), ("match", "found in the notification bell"))
+        self.assertEqual(pressed, ["Escape"])
+
+    def test_a_result_that_the_bell_does_not_hold_either_is_reported_as_before(self) -> None:
+        for bell, in_pane in ((True, False), (False, False)):
+            with self.subTest(bell=bell):
+                record, _ = self.bell_check("Open the notification bell.", bell=bell, in_pane=in_pane)
+                self.assertEqual((record["outcome"], record["observed"]),
+                                 ("drift", f"text not on screen within {run.RESULT_TIMEOUT_S} s"))
+
+    def test_a_result_the_guide_does_not_put_in_the_bell_is_not_looked_for_there(self) -> None:
+        record, pressed = self.bell_check("A notification says it.")
+        self.assertEqual((record["outcome"], pressed), ("drift", []))
+
     def test_an_expected_result_without_a_deployment_keeps_its_timing(self) -> None:
         record, r, said = self.check(Screen(tree=self.TOP_BAR), FakePage())
         self.assertEqual((record["outcome"], record["severity"], record["observed"]),

@@ -474,6 +474,11 @@ FIND_TIMEOUT_MS = 8000
 CHECK_TIMEOUT_MS = 2000     # set_checked() before the label is tried, and the wait for its effect
 LATE_CLICK_MS = 750         # how long an intercepted set_checked() may take to show, before the label
 RESULT_TIMEOUT_S = 15
+# A text the guide says is in the notification bell ('open the notification bell if it is not on
+# screen', 1.3.12) is looked for in the Notifications pane when its toast is gone (#710).
+BELL_IN_GUIDE = re.compile(r"notification bell", re.IGNORECASE)
+BELL_BUTTON = "Notifications"
+BELL_LOOK_S = 5
 # How much longer a label is looked for while the newest blade is still loading (issue #233): on a
 # slow Portal a blade's frame opens well before its form or list does.
 BLADE_LOAD_TIMEOUT_MS = 60000
@@ -4650,6 +4655,7 @@ class Runner:
             return found
 
         waited: float | None = None
+        in_bell = False
         try:
             found = shown_within(RESULT_TIMEOUT_S)
             if not found:
@@ -4657,6 +4663,8 @@ class Runner:
                 waited, shown = self.wait_for_deployment(
                     "the Expected Result", lambda: True if text_on_screen(self.page, text) else None)
                 found = bool(shown) or (waited is not None and shown_within(RESULT_TIMEOUT_S))
+            if not found and BELL_IN_GUIDE.search(step.get("expected") or ""):
+                found = in_bell = self.look_in_bell(text)
         except PlaywrightError as error:
             record.update(outcome="unknown", observed=error_text(error))
             self.write(record)
@@ -4670,8 +4678,25 @@ class Runner:
             missing += (f", {duration(waited)} of waiting for a deployment, "
                         f"and {RESULT_TIMEOUT_S} s after it ended")
         record.update(outcome="match" if found else "drift", severity=None if found else "misleading",
-                      observed=None if found else missing)
+                      observed=("found in the notification bell" if in_bell else None) if found else missing)
         self.write(record)
+
+    def look_in_bell(self, text: str) -> bool:
+        """Open the Notifications pane, look for `text` in it for BELL_LOOK_S, and close the pane
+        again (Escape); False when the top bar has no such button (#710)."""
+        bell = find_exact(self.page, BELL_BUTTON)
+        if bell is None:
+            return False
+        click_target(bell).click(timeout=FIND_TIMEOUT_MS)
+        try:
+            deadline = time.monotonic() + BELL_LOOK_S
+            found = text_on_screen(self.page, text)
+            while not found and time.monotonic() < deadline:
+                self.page.wait_for_timeout(500)
+                found = text_on_screen(self.page, text)
+            return found
+        finally:
+            self.page.keyboard.press("Escape")
 
     def screenshot(self, step: dict) -> dict:
         path = self.run_dir / f"Step-{step['id']}.png"
