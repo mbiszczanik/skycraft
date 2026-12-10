@@ -5266,6 +5266,31 @@ class UnreadTableRunTests(RunnerTestCase):
                           "the guide's table Type | % of budget is not read"))
 
 
+class AlertRowRunTests(RunnerTestCase):
+    """An 'alert' item enters one alert condition (#680): a match with what was entered, or unknown
+    with the reason when the grid or an empty row is not found."""
+
+    STEP = {"id": "9.9.1", "title": "One", "expected": None, "images": [], "items": [
+        {"kind": "alert", "type": "Actual cost", "percent": "50", "line": 5}]}
+
+    def run_it(self, **fill) -> dict:
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        with mock.patch.object(run, "fill_alert_row", **fill) as fill_row, \
+                mock.patch.object(run.Runner, "check_start", return_value=None):
+            self.quietly(lambda: r.run_step(self.STEP))
+        fill_row.assert_called_once_with(r.page, "Actual cost", "50")
+        return r.records[0]
+
+    def test_a_filled_row_is_a_match_that_says_what_was_entered(self) -> None:
+        record = self.run_it(return_value="Actual cost 50")
+        self.assertEqual((record["kind"], record["label"], record["outcome"], record["observed"]),
+                         ("field", "Actual cost alert", "match", "Actual cost 50"))
+
+    def test_a_grid_or_row_that_is_not_found_is_unknown(self) -> None:
+        record = self.run_it(side_effect=LookupError("no empty row in the alert conditions"))
+        self.assertEqual((record["outcome"], record["observed"]), ("unknown", "LookupError: no empty row in the alert conditions"))
+
+
 class SubmitErrorElement(FakeElement):
     """A submit button whose blade (BLADE_ERRORS_JS) shows `after` once it was clicked: a list of
     error texts, or None for a blade that closed."""

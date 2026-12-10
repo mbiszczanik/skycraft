@@ -442,6 +442,26 @@ class ClippedToolbarTests(BrowserTestCase):
         self.assertTrue(run.receives_click(tab))
         self.assertEqual(run.find_exact(self.page, "Set alerts").evaluate("e => e.id"), "alerts")
 
+    def test_an_alert_condition_goes_in_the_first_empty_row_of_the_grid(self) -> None:
+        # Create budget's Set alerts tab (1.3.16): the first row is the headers, filled rows keep their values.
+        self.show('<div role=grid aria-label="Alert conditions">'
+                  '<div role=row><span role=columnheader>Type</span><span role=columnheader>% of budget</span></div>'
+                  '<div role=row><input role=combobox aria-label=Type value="Actual cost" id=t1>'
+                  '<input aria-label="Please match the numeric format" value=50 id=p1></div>'
+                  '<div role=row><input role=combobox aria-haspopup=listbox aria-label=Type id=t2 readonly '
+                  'onclick="lb.hidden = false">'
+                  '<div role=listbox id=lb hidden><div role=option onclick="t2.value = this.textContent; lb.hidden = true">'
+                  'Actual cost</div><div role=option>Forecasted</div></div>'
+                  '<input aria-label="Please match the numeric format" id=p2></div></div>')
+        self.assertEqual(run.fill_alert_row(self.page, "Actual cost", "80"), "Actual cost 80")
+        self.assertEqual([self.page.locator(i).input_value() for i in ("#t1", "#p1", "#t2", "#p2")],
+                         ["Actual cost", "50", "Actual cost", "80"])
+        with self.assertRaises(LookupError):
+            run.fill_alert_row(self.page, "Actual cost", "100")      # no empty row left
+        self.show("<p>no grid</p>")
+        with self.assertRaises(LookupError):
+            run.fill_alert_row(self.page, "Actual cost", "100")
+
     def test_a_transparent_check_box_under_its_label_is_reached(self) -> None:
         # Assign policy's Remediation tab (#675): Fluent UI draws the box in the label, over the input.
         self.show('<div style="position: relative"><input type=checkbox id=fix aria-label="Create a remediation task" '

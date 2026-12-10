@@ -1609,18 +1609,26 @@ class UnreadTableTests(unittest.TestCase):
         "\n"
         "1. Fill in three rows under **Alert conditions** (leave the Action group column at None):\n"
         "\n"
-        "| Type        | % of budget |\n"
+        "| Level       | Share       |\n"
         "| ----------- | ----------- |\n"
         "| Actual cost | 50          |\n"
         "| Actual cost | 80          |\n"
         "\n"
         "2. Click **Create**\n")
 
+    ALERTS = BUDGET.replace("Level       | Share      ", "Type        | % of budget")
+
     def test_a_table_a_numbered_item_introduces_is_one_unread_item(self) -> None:
         items = step_items(self.BUDGET)
         # 'under **Alert conditions**' names a place, no label (UNDER)
         self.assertEqual([i["kind"] for i in items], ["unread", "action"])
-        self.assertEqual(items[0], {"kind": "unread", "header": "Type | % of budget", "line": 5})
+        self.assertEqual(items[0], {"kind": "unread", "header": "Level | Share", "line": 5})
+
+    def test_the_alert_conditions_table_is_read_as_alert_rows(self) -> None:
+        # 1.3.16 and 1.3.17: one 'alert' item per row; a row without a number is none
+        items = step_items(self.ALERTS.replace("| Actual cost | 80          |", "| Actual cost | many        |"))
+        self.assertEqual([i["kind"] for i in items], ["alert", "action"])
+        self.assertEqual(items[0], {"kind": "alert", "type": "Actual cost", "percent": "50", "line": 7})
 
     def test_other_introductions_are_read_the_same_way(self) -> None:
         for intro in ("5. Add four subnets with **+ Add a subnet**:",
