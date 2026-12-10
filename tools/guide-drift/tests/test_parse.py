@@ -1425,6 +1425,24 @@ class ConditionalItemTests(unittest.TestCase):
                 self.assertNotIn("conditional", parse.list_item(text, 5))
 
 
+class YourSubscriptionTests(unittest.TestCase):
+    """'Click your subscription' names no element, so the item names the run's subscription by the
+    token the redactor restores to its name (#713). Texts from the guides (1.3.18, 1.2.4)."""
+
+    def test_the_item_names_the_subscription_token(self) -> None:
+        for text in ("Click your subscription", "Click your subscription's name", "Select your subscription."):
+            with self.subTest(text=text):
+                self.assertEqual(parse.list_item(text, 7),
+                                 {"kind": "action", "labels": ["[yoursubscription]"], "line": 7})
+
+    def test_other_your_items_and_longer_sentences_are_left_alone(self) -> None:
+        for text in ("Click your task, the newest in the list", "Click your account",
+                     "Click your subscription, then click **Cost analysis**"):
+            with self.subTest(text=text):
+                item = parse.list_item(text, 7)
+                self.assertNotIn("[yoursubscription]", (item or {}).get("labels", []))
+
+
 class InPlaceTests(unittest.TestCase):
     """A bold span between 'in the' and a container's kind (dialog, blade, pane, panel, window) is
     where the next label is, no label (#342): run 20261017-123546 looked for 'Delete confirmation'

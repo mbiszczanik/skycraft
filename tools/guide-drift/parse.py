@@ -363,6 +363,11 @@ BOLD = re.compile(r"\*\*(?P<text>(?:\\\*|[^*])+?)\*\*")   # '\*' inside bold is 
 CONDITIONAL = re.compile(r"^\s*If\b")
 # A chain a learner starts from anywhere through the Portal's search (#689): 'Navigate to **Private DNS zones** -> ...'.
 FROM_ANYWHERE = re.compile(r"^\s*(?:Navigate|Go)\s+to\s+\*\*", re.I)
+# The run's own subscription, opened from the Subscriptions list (#713): 'Click your subscription',
+# 'Click your subscription's name'. No bold label, so the item names the token recording.Redactor
+# restores to the run's subscription name; a bare 'your resource group' has no such token.
+YOUR_SUBSCRIPTION = re.compile(r"^\s*(?:Click|Select|Open)\s+your\s+subscription(?:['’]s\s+name)?\s*\.?\s*$", re.I)
+SUBSCRIPTION_TOKEN = "[yoursubscription]"     # recording.Redactor.SUBSCRIPTION; parse.py imports nothing of the tool
 LIST_FIELD = re.compile(r"^\*\*(?P<label>(?:\\\*|[^*])+?)\*\*\s*:\s*(?P<value>.+)$")
 # 'Label: **value**' or 'Label: `value`' with a plain label (#198). The label starts with a
 # letter and holds letters of any script, digits, spaces and '()/&-', never '_' ([^\W_] is a
@@ -1218,6 +1223,8 @@ def mark_states(item: dict, starts: list[int | None], states: dict[int, tuple[bo
 def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) -> dict | None:
     """The field, search, navigation or action item for the text of one list item; None for
     none. `captions` are the guide's own captions (LAB_CAPTIONS), no UI label in it."""
+    if YOUR_SUBSCRIPTION.match(text):
+        return {"kind": "action", "labels": [SUBSCRIPTION_TOKEN], "line": number}
     s = SEARCH_FOR.match(text.strip())
     if s:
         label = clean_label(unescape(s.group("label")))
