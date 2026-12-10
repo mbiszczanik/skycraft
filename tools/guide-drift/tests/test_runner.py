@@ -830,7 +830,7 @@ class SummaryTests(RunnerTestCase):
         link = FakeElement()
         looked_up = []
 
-        def find_exact(page, label, field=False, decorated=True):
+        def find_exact(page, label, field=False, decorated=True, within=None):
             looked_up.append(label)
             return link if label == "Example Subscription" else None
         with mock.patch.object(run, "find_exact", find_exact):
@@ -3593,6 +3593,53 @@ class FindOnScreenTests(RunnerTestCase):
         self.assertEqual(run.radio_matches(names, "standard"), [0])
         self.assertEqual(run.radio_matches(["Standard lowercase"], "Standard"), [])
         self.assertEqual(run.radio_matches(["Standard Recommended", "Standard"], "Standard"), [1])
+
+    def test_two_links_of_one_name_are_told_apart_by_the_place_the_guide_names(self) -> None:
+        # Step 2.2.10 item 4 (#703): 'Create new' under the resource group and under the public IP.
+        class Box:
+            def __init__(self, y: float | None) -> None:
+                self.y = y
+
+            def bounding_box(self) -> dict | None:
+                return None if self.y is None else {"x": 0, "y": self.y, "width": 80, "height": 20}
+
+        resource_group, public_ip, tags = Box(100), Box(400), Box(900)
+        place = [Box(380)]
+        with mock.patch.object(run, "visible_across_frames", lambda page, make, anywhere=False: place):
+            self.assertIs(run.nearest_below(None, "Public IP address (IPv4)", [resource_group, public_ip]), public_ip)
+            self.assertIs(run.nearest_below(None, "x", [public_ip, resource_group, tags]), public_ip)
+            self.assertIsNone(run.nearest_below(None, "x", [resource_group]))       # nothing below the place
+            self.assertIsNone(run.nearest_below(None, "x", [Box(400), Box(401)]))    # a tie
+            self.assertIsNone(run.nearest_below(None, "x", [Box(None), Box(None)]))
+            choose = run.below_place(None, "x")
+            self.assertIs(choose([resource_group, public_ip], False), public_ip)
+        with mock.patch.object(run, "visible_across_frames", lambda page, make, anywhere=False: []):
+            self.assertIsNone(run.nearest_below(None, "x", [resource_group, public_ip]))      # not on screen
+        for marks, expected in (([Box(380), Box(385)], public_ip),       # a label and its tooltip: both agree
+                                ([Box(10), Box(380)], None)):             # two places that pick different links
+            with mock.patch.object(run, "visible_across_frames", lambda page, make, anywhere=False, m=marks: m):
+                self.assertIs(run.nearest_below(None, "x", [resource_group, public_ip]), expected)
+
+    def test_an_option_may_carry_a_remark_in_parentheses_after_its_name(self) -> None:
+        # Step 2.3.8: the Public IP address list shows 'dev-skycraft-swc-lb-pip (172.130.76.70)'.
+        wanted = run.option_names("dev-skycraft-swc-lb-pip")
+        names = ["dev-skycraft-swc-lb-pip (172.130.76.70)", "dev-skycraft-swc-lb-pip", "prod-skycraft-swc-lb-pip (1.2.3.4)",
+                 "dev-skycraft-swc-lb-pip-2 (1.2.3.4)"]
+        self.assertEqual([[n for n in names if (c.match(n) if hasattr(c, "match") else c == n)] for c in wanted],
+                         [["dev-skycraft-swc-lb-pip"], [], [], ["dev-skycraft-swc-lb-pip (172.130.76.70)"]])
+
+    def test_a_remark_after_the_name_is_no_part_of_it_when_the_field_is_read_back(self) -> None:
+        self.assertEqual(run.TRAILING_REMARK.sub("", "dev-skycraft-swc-lb-pip (172.130.76.70)"), "dev-skycraft-swc-lb-pip")
+        self.assertEqual(run.TRAILING_REMARK.sub("", "Sweden Central"), "Sweden Central")
+
+    def test_a_description_in_parentheses_names_the_radio_too(self) -> None:
+        # Step 2.3.8: the load balancer's SKU radios read 'Standard (Distribute traffic to ...)'.
+        names = ["Standard (Distribute traffic to backend resources)",
+                 "Gateway (Direct traffic to network virtual appliances)"]
+        self.assertEqual(run.radio_matches(names, "Standard"), [0])
+        self.assertEqual(run.radio_matches(names, "gateway"), [1])
+        self.assertEqual(run.radio_matches(["Standard (legacy)", "Standard"], "Standard"), [1])
+        self.assertEqual(run.radio_matches(["Standardized (x)"], "Standard"), [])
 
     def test_an_exact_name_wins_over_a_part_before_a_colon(self) -> None:
         screen, (exact, prefixed) = self.radio_group(self.radio("Standard"), self.radio("Standard: legacy"))

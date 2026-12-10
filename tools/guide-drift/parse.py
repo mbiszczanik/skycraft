@@ -1264,6 +1264,12 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     if len(bold) == 1 and FROM_ANYWHERE.match(text):
         item["fromAnywhere"] = True            # 'Navigate to **Virtual networks**' alone (#689)
     mark_states(item, [at for at, _ in bold], states)
+    # The place 'Under **X**, click **Y**' names: two controls may be called Y ('Create new' under
+    # the resource group and under the public IP address, 2.2.10), so the runner takes the one
+    # below X (#703); the key belongs to the first label.
+    within = [label for at, _, label in spans if at in dropped and UNDER.search(text[:at])]
+    if len(within) == 1:
+        item["within"] = within[0]
     item["line"] = number
     return item
 

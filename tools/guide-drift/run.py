@@ -789,6 +789,7 @@ REGION_PREFIX = re.compile(r"^\([^()]+\)\s+")
 # Region list puts 'Recommended: (Europe) Sweden Central' under 'Recommended' (run 20261017-123546);
 # the action group form's tree drops the colon when a region follows: 'Recommended (Europe) Sweden
 # Central' (run 20261208-124832, 1.3.7).
+TRAILING_REMARK = re.compile(r"\s+\([^()]*\)$")     # 'dev-skycraft-swc-lb-pip (172.130.76.70)': the name, then a remark
 GROUP_PREFIX = re.compile(r"^(?:[^:()]+:\s+|[A-Z][A-Za-z]*\s+(?=\())")
 # A list that scrolls (virtualised: only the entries in view exist) is scrolled a page at a time,
 # this many pages at most, while the option is missing. LIST_SCROLL_JS scrolls the nearest
@@ -1403,6 +1404,43 @@ def newest_blade(found: list[Locator], by_text: bool = False) -> Locator | None:
     return only_one(found, by_text)
 
 
+def nearest_below(page: Page, place: str, found: list[Locator]) -> Locator | None:
+    """The one of `found` that sits closest below the text `place` (text_label), or None when
+    the place is not on screen exactly once, none of `found` is below it, or two tie. The guide's
+    'Under **Public IP address (IPv4)**, click **Create new**' (2.2.10) names a link the form
+    shows twice, once under the resource group and once under that field (#703)."""
+    try:
+        marks = [box for box in (m.bounding_box() for m in visible_across_frames(
+            page, lambda f: f.get_by_text(text_label(place)))) if box]
+        tops = [box and box["y"] for box in (element.bounding_box() for element in found)]
+    except PlaywrightError:     # the form re-rendered while it was read
+        return None
+    picks = set()
+    for mark in marks:         # the place may show twice (a label and its tooltip): every one must agree
+        below = sorted((top - mark["y"], index) for index, top in enumerate(tops)
+                       if top is not None and top >= mark["y"] - 2)
+        if not below or (len(below) > 1 and below[1][0] - below[0][0] <= 2):
+            return None
+        picks.add(below[0][1])
+    print(f"  '{place}' shown {len(marks)} time(s); the controls are at {tops}; taking {sorted(picks)}")
+    return found[picks.pop()] if len(picks) == 1 else None
+
+
+def within_of(item: dict, label: str) -> str | None:
+    """The place the item's first label is under (parse.py's "within"); None for any other label."""
+    labels = item.get("labels") or []
+    return item.get("within") if labels and labels[0] == label else None
+
+
+def below_place(page: Page, place: str) -> Choose:
+    """newest_blade, except that several matches are first told apart by the place the guide
+    names (nearest_below)."""
+    def choose(found: list[Locator], by_text: bool = False) -> Locator | None:
+        picked = nearest_below(page, place, found) if len(found) > 1 else None
+        return picked if picked is not None else newest_blade(found, by_text)
+    return choose
+
+
 def page_left(handle: ElementHandle, blade: list) -> list:
     """`blade` (BLADE_OF_JS of `handle`) with the left edge of its region on the page, which
     bounding_box gives across frames; raises PlaywrightError when the region has no box."""
@@ -1806,7 +1844,8 @@ def find_by_text_label(page: Page, label: str, opens_list: bool = False) -> Loca
     return newest_blade(controls)
 
 
-def find_exact(page: Page, label: str, field: bool = False, decorated: bool = True) -> Locator | None:
+def find_exact(page: Page, label: str, field: bool = False, decorated: bool = True,
+               within: str | None = None) -> Locator | None:
     """The visible element whose accessible name is exactly `label`: for a field, find_field;
     otherwise the interactive roles, then plain text (find_in_roles). When nothing has the name
     and the label starts with '+' ('+ New user'), it is looked up again without the '+': the
@@ -1820,11 +1859,15 @@ def find_exact(page: Page, label: str, field: bool = False, decorated: bool = Tr
     the picker row whose cell names the label (find_row_control, #342); then, for a field, and
     for an action when the control opens a list, the control after the plain text of that label
     (find_by_text_label, #342). The text-label lookup sits here, last, and not in find_field, so
-    every name a control carries itself, plain or decorated, is tried before a text beside one."""
+    every name a control carries itself, plain or decorated, is tried before a text beside one.
+    `within`: the place the guide says the control is under (parse.py's "within", #703); of
+    several controls of the name, the one closest below it is taken (below_place)."""
     bare = LEADING_PLUS.sub("", label, count=1)
     names = [label] + ([bare] if bare and bare != label else [])
     for name in names:
-        element = find_field(page, name) if field else find_in_roles(page, name, ACTION_LOOKUP_ROLES, reachable=True)
+        element = (find_field(page, name) if field else
+                   find_in_roles(page, name, ACTION_LOOKUP_ROLES, reachable=True,
+                                 **({"choose": below_place(page, within)} if within else {})))
         if element is not None:
             return element
     if not decorated or (not field and any(visible_across_frames(page, lambda f, name=name: interactive_text(f, name))
@@ -2350,12 +2393,17 @@ def open_list(page: Page, element: Locator) -> Locator | None:
 def option_names(name: str | re.Pattern[str]) -> list[str | re.Pattern[str]]:
     """What an option may be called, in the order it is looked for: `name` itself, then `name`
     after a region prefix (REGION_PREFIX), then after a group's heading (GROUP_PREFIX) and an
-    optional region prefix, in the same case rule."""
+    optional region prefix, in the same case rule; last, for a plain name, `name` followed by a
+    remark in parentheses ('dev-skycraft-swc-lb-pip (172.130.76.70)', the load balancer form's
+    list of public IP addresses, #703)."""
     body, flags = ((literal_pattern(name) + "$", 0) if isinstance(name, str)
                    else (name.pattern.removeprefix("^"), name.flags))
     region = REGION_PREFIX.pattern.removeprefix("^")
-    return [name, re.compile("^" + region + body, flags),
-            re.compile("^" + GROUP_PREFIX.pattern.removeprefix("^") + "(?:" + region + ")?" + body, flags)]
+    names = [name, re.compile("^" + region + body, flags),
+             re.compile("^" + GROUP_PREFIX.pattern.removeprefix("^") + "(?:" + region + ")?" + body, flags)]
+    if isinstance(name, str):
+        names.append(re.compile("^" + literal_pattern(name) + r"\s+\([^()]*\)$"))
+    return names
 
 
 def options_named(page: Page, container: Locator | None, name: str | re.Pattern[str]) -> list[Locator]:
@@ -2488,7 +2536,8 @@ def pick_option(page: Page, element: Locator, tag: str, value: str, ignore_case:
         # The whole text, or one of its lines: a Region field shows the region on its first line
         # and more text under it (run 20261017-123546, 1.3.6).
         texts = [text.strip()] + [line.strip() for line in text.splitlines() if line.strip()]
-        names = [n for t in texts for n in (t, REGION_PREFIX.sub("", t), REGION_PREFIX.sub("", GROUP_PREFIX.sub("", t)))]
+        names = [n for t in texts for n in (t, REGION_PREFIX.sub("", t), REGION_PREFIX.sub("", GROUP_PREFIX.sub("", t)),
+                                            TRAILING_REMARK.sub("", t))]
         return any(n == value or (ignore_case and n.casefold() == value.casefold()) for n in names)
 
     if shows(current_text(element, tag)):
@@ -2602,7 +2651,9 @@ def radio_matches(names: list[str], value: str) -> list[int]:
     # Recommended for most scenarios (general-purpose v2 account)'.
     for wanted in values:
         if wanted.strip():
-            described = re.compile("(?i:" + re.escape(wanted.strip()) + r")\s+[A-Z]")
+            # A description in parentheses names the option as well ('Standard (Distribute
+            # traffic to backend resources)', the load balancer's SKU in Step 2.3.8).
+            described = re.compile("(?i:" + re.escape(wanted.strip()) + r")(?:\s+[A-Z]|\s*\()")
             found = [index for index, name in enumerate(names) if described.match(name.strip())]
             if found:
                 return found
@@ -2865,7 +2916,45 @@ def fill_tag(page: Page, name: str, value: str) -> str | None:
             values.nth(row).fill(value, timeout=FIND_TIMEOUT_MS)
             page.wait_for_timeout(SETTLE_MS // 2)
             return None
+        try:
+            rows = unnamed_tag_rows(frame)
+            if rows:
+                return fill_unnamed_tag(page, frame, rows, name, value)
+        except PlaywrightError:
+            continue
     raise LookupError("Tags grid not found (no inputs named 'Name' and 'Value')")
+
+
+def unnamed_tag_rows(frame: Frame) -> list[tuple[Locator, Locator]]:
+    """The (name, value) text boxes of a Tags grid whose inputs carry no accessible name: the
+    Bastion form's Tags tab shows 'Name', 'Value' and 'Resource' as plain text over rows of an
+    unnamed text box, another and a combo box (2.2.10, #703). The visible text boxes without a
+    name, taken two by two; [] when there are none or an odd number."""
+    boxes = [box for box in frame.get_by_role("textbox").all() if accessible_name(box) == ""]
+    return list(zip(boxes[::2], boxes[1::2])) if len(boxes) >= 2 and len(boxes) % 2 == 0 else []
+
+
+def fill_unnamed_tag(page: Page, frame: Frame, rows: list[tuple[Locator, Locator]], name: str, value: str) -> str | None:
+    """fill_tag for the grid of unnamed text boxes (unnamed_tag_rows): a tag a row holds already is
+    not typed again (the value the same: ALREADY_SET; another: LookupError), otherwise the last
+    row, which must be empty, gets the name and then the value. The row is found again by the
+    name it holds once typing has added the next one."""
+    for box, other in rows:
+        if box.input_value(timeout=FIND_TIMEOUT_MS).casefold() == name.casefold():
+            shown = other.input_value(timeout=FIND_TIMEOUT_MS)
+            if shown == value:
+                return ALREADY_SET
+            raise LookupError(f"tag '{name}' is listed with the value '{shown}', not '{value}'")
+    names, values = rows[-1]
+    if names.input_value(timeout=FIND_TIMEOUT_MS):
+        raise LookupError("Tags grid has no empty row to type into")
+    names.fill(name, timeout=FIND_TIMEOUT_MS)
+    page.wait_for_timeout(SETTLE_MS // 2)
+    rows = unnamed_tag_rows(frame) or rows
+    values = next((other for box, other in reversed(rows) if box.input_value(timeout=FIND_TIMEOUT_MS) == name), values)
+    values.fill(value, timeout=FIND_TIMEOUT_MS)
+    page.wait_for_timeout(SETTLE_MS // 2)
+    return None
 
 
 def listed_tags(frame: Frame) -> dict[str, str]:
@@ -3207,7 +3296,7 @@ class Runner:
                    and self.redactor.restore(c.name).casefold() == wanted.casefold()]
         return matches[0] if len(matches) == 1 and matches[0].count == 1 else None
 
-    def looking_for(self, label: str, kind: str) -> Callable[[], Locator | None]:
+    def looking_for(self, label: str, kind: str, within: str | None = None) -> Callable[[], Locator | None]:
         """One look for `label` (find_exact), for in_time to repeat. For a navigation or action
         item, once looks have found nothing for SETTLE_MS, the blade menu's collapsed groups are
         opened (expand_menu_groups) and the looks go on to the same deadline, so a label that
@@ -3222,7 +3311,7 @@ class Runner:
 
         def look() -> Locator | None:
             settled = time.monotonic() - started >= SETTLE_MS / 1000
-            element = find_exact(self.page, label, field=(kind == "field"), decorated=settled)
+            element = find_exact(self.page, label, field=(kind == "field"), decorated=settled, within=within)
             if element is None and kind in ("navigation", "action") and settled:
                 self.expand_menu_groups(label)
                 self.open_overflow(label)
@@ -3816,7 +3905,7 @@ class Runner:
                 lookup = "field" if open_field else kind
 
                 def renew() -> Callable[[], Locator | None]:     # a fresh SETTLE_MS for a view just rendered
-                    return self.looking_for(label, lookup)
+                    return self.looking_for(label, lookup, within_of(item, label))
 
                 element = None
                 if self.open_list is not None and kind in ("navigation", "action") and not open_field:
@@ -4263,6 +4352,8 @@ class Runner:
                         record.update(outcome="match", observed=ALREADY_SET if note == ALREADY_SET else value)
                     except (PlaywrightError, LookupError) as error:
                         record.update(outcome="unknown", observed=error_text(error))
+                        if isinstance(error, LookupError) and "Tags grid not found" in str(error):
+                            self.save_blade_outline(step, item, item["name"])   # the grid's shape, for the next fix
                 else:
                     record = self.not_typed(step, item, "tag", item["name"], action, value)
                 records = [record]
@@ -4423,7 +4514,7 @@ class Runner:
         is performed as any other: a missing or renamed label, an ambiguous one or a browser
         error is no evidence about the condition, so the item's own lookup reports it."""
         try:
-            element = in_time(self.page, self.looking_for(label, item["kind"]))
+            element = in_time(self.page, self.looking_for(label, item["kind"], within_of(item, label)))
             if element is None or not stays_disabled(self.page, element):
                 return None
         except (PlaywrightError, LookupError):
