@@ -454,8 +454,8 @@ New-AzPrivateDnsRecordSet -ResourceGroupName 'platform-skycraft-swc-rg' -ZoneNam
 
 ### Step 2.3.8: Create Standard Load Balancer
 
-1. In the Azure Portal, search for **Load balancer** and select it in the results.
-2. Click **+ Create**. It is a menu: choose **Standard Load balancer** (the other entry is **Gateway Load balancer**).
+1. In Azure Portal, search for **Load balancer**
+2. Click **+ Create**. It is a menu: choose **Standard Load balancer** (the other entry is Gateway Load balancer).
 3. On the **Basics** tab, fill in:
 
 | Field              | Value                 |
@@ -470,7 +470,7 @@ New-AzPrivateDnsRecordSet -ResourceGroupName 'platform-skycraft-swc-rg' -ZoneNam
 
 > **Warning**: **Type** starts at **Internal**. Pick **Public**: an internal load balancer has no public IP, and the type cannot be changed after the load balancer is created, so the only fix is to delete it and start again. **Resource group** is empty; pick `dev-skycraft-swc-rg`.
 
-4. Click **Next: Frontend IP configuration**. The later tabs stay locked until you click **Next** on the one before.
+4. Click **Next : Frontend IP configuration >**. The later tabs stay locked until you click Next on the one before.
 5. Click **+ Add a frontend IP configuration**, and in the pane fill in:
 
 | Field                 | Value                                    |
@@ -478,15 +478,15 @@ New-AzPrivateDnsRecordSet -ResourceGroupName 'platform-skycraft-swc-rg' -ZoneNam
 | **Name**              | `dev-skycraft-swc-lb-frontend`           |
 | **IP version**        | IPv4                                     |
 | **IP type**           | IP address                               |
-| **Public IP address** | `dev-skycraft-swc-lb-pip` (use existing) |
+| **Public IP address** | `dev-skycraft-swc-lb-pip`                |
 
-The **Public IP address** list groups the addresses into "Can be associated with this load balancer" and "Cannot be associated"; pick `dev-skycraft-swc-lb-pip` from the first group.
+The **Public IP address** list groups the addresses into "Can be associated with this load balancer" and "Cannot be associated"; pick the existing `dev-skycraft-swc-lb-pip` from the first group (each entry shows the address after its name).
 
 6. Click **Save**.
-7. Click **Next: Backend pools** (skip for now, we'll create them later).
-8. Click **Next: Inbound rules** (skip, we'll create the rules after deployment).
-9. Click **Next: Outbound rule** (leave default).
-10. Click **Next: Tags** and add:
+7. Click **Next : Backend pools >** (skip for now, we'll create them later).
+8. Click **Next : Inbound rules >** (skip, we'll create the rules after deployment).
+9. Click **Next : Outbound rule >** (leave default).
+10. Click **Next : Tags >** and add:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -788,17 +788,17 @@ Repeat the load balancer creation process for production:
 
 > **Warning**: **Type** starts at **Internal** and **Resource group** is empty, as in Step 2.3.8. Pick **Public** and `prod-skycraft-swc-rg`; the type cannot be changed later.
 
-3. Click **Next: Frontend IP configuration**, then **+ Add a frontend IP configuration**, and fill in:
+3. Click **Next : Frontend IP configuration >**, then **+ Add a frontend IP configuration**, and fill in:
 
 | Field                 | Value                                     |
 | --------------------- | ----------------------------------------- |
 | **Name**              | `prod-skycraft-swc-lb-frontend`           |
 | **IP version**        | IPv4                                      |
 | **IP type**           | IP address                                |
-| **Public IP address** | `prod-skycraft-swc-lb-pip` (use existing) |
+| **Public IP address** | `prod-skycraft-swc-lb-pip`                |
 
 4. Click **Save**.
-5. Click **Next: Backend pools**, **Next: Inbound rules**, **Next: Outbound rule** (skip all three: you create them after deployment), then **Next: Tags**, and add:
+5. Click **Next : Backend pools >**, **Next : Inbound rules >**, **Next : Outbound rule >** (skip all three: you create them after deployment), then **Next : Tags >**, and add:
 
 | Name        | Value       |
 | ----------- | ----------- |
