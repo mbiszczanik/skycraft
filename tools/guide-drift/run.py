@@ -1918,6 +1918,26 @@ def find_exact(page: Page, label: str, field: bool = False, decorated: bool = Tr
     return find_row_control(page, label) or find_by_text_label(page, label, opens_list=True)
 
 
+ALERT_GRID = "Alert conditions"
+
+
+def fill_alert_row(page: Page, kind: str, percent: str) -> str:
+    """Enter one alert condition (parse.py's 'alert' item, #680) in the first empty row of the
+    budget form's 'Alert conditions' grid: its Type and its % of budget. The Portal adds an empty
+    row after each one that is filled. What was entered, for the record; LookupError when the grid
+    or an empty row is not found."""
+    grid = next((g for g in (f.get_by_role("grid", name=ALERT_GRID) for f in all_frames(page)) if g.count()), None)
+    if grid is None:
+        raise LookupError(f"the {ALERT_GRID} grid is not found")
+    for row in grid.first.get_by_role("row").all()[1:]:      # the first row is the column headers
+        box = row.get_by_role("textbox")
+        if box.count() == 1 and not box.input_value():
+            fill_field(page, row.get_by_role("combobox", name="Type"), kind)
+            fill_field(page, box, percent)
+            return f"{kind} {percent}"
+    raise LookupError("no empty row in the alert conditions")
+
+
 def find_resource(page: Page, name: str) -> Locator | None:
     """The visible link, grid cell or row (RESOURCE_ROLES) whose accessible name is exactly
     `name`, then plain text of that name that is, or sits inside, an interactive element
@@ -4392,6 +4412,13 @@ class Runner:
                             self.save_blade_outline(step, item, item["name"])   # the grid's shape, for the next fix
                 else:
                     record = self.not_typed(step, item, "tag", item["name"], action, value)
+                records = [record]
+            elif item["kind"] == "alert":
+                record = self.new_record(step, "field", f"{item['type']} alert")
+                try:
+                    record.update(outcome="match", observed=fill_alert_row(self.page, item["type"], item["percent"]))
+                except (PlaywrightError, LookupError, Ambiguous) as error:
+                    record.update(outcome="unknown", observed=error_text(error))
                 records = [record]
             elif item["kind"] == "unread":
                 # Rows the parser cannot read (parse.py, #680): the step is not gone through.

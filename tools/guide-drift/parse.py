@@ -238,8 +238,11 @@ without a browser. Rules (issue #189):
     to be entered (TABLE_INTRO: 'fill in', 'add', 'create', 'enter' or 'with these values', the
     text ending with a colon, and no check list's introduction), once the step's first numbered
     item has come, is one 'unread' item {kind, header, line} at the header's line: the header's
-    cells, markup stripped, joined with ' | ' (#680, 1.3.16's 'Type | % of budget'). The runner
-    cannot enter such rows, so it records the item as unknown and the step does not pass.
+    cells, markup stripped, joined with ' | ' (#680). The runner cannot enter such rows, so it
+    records the item as unknown and the step does not pass.
+  * A table whose header is 'Type | % of budget' (1.3.16, 1.3.17) is a form of alert conditions:
+    each row with a number as its percentage is an 'alert' item {kind, type, percent, line}, and
+    the table is not 'unread'.
     Every other table is informational and is not read, also one before the first numbered
     item, whose numbered items enter the rows themselves (4.2.3).
   * A step whose read body holds no numbered list item (1.3.14 and 2.2.16 explain a concept in
@@ -527,6 +530,7 @@ STATE_LIST = re.compile(r"\s*(?:,\s*(?:and\s+|or\s+)?|(?:and|or)\s+)", re.IGNORE
 # 'Parameter | Value' lists CLI flags and is not a form.
 FIELD_FIRST_HEADERS = {"field", "property", "setting"}   # rows become 'field' items
 TAG_FIRST_HEADERS = {"name", "tag"}                        # rows become 'tag' items
+ALERT_HEADER = ("type", "% of budget")                      # rows become alert conditions (#680, 1.3.16)
 BOX_FIRST_HEADER = "box"                                   # rows become stated check boxes (#680)
 # A Box table's value, remark in parentheses dropped: (checked, stateOnly) as 'Leave **X** checked'
 # (a state to keep, no click) or 'Check **X**' (a state to set) gives it.
@@ -961,7 +965,10 @@ def read_option(body: list[tuple[int, str]], regions: list[str | int], chosen: i
 
 
 def table_form(header: list[str]) -> str | None:
-    """'field' or 'tag' when a table's header row makes it a form; None for any other table."""
+    """'field', 'tag', 'box' or 'alert' when a table's header row makes it a form; None for any
+    other table."""
+    if len(header) >= 2 and tuple(strip_value_markup(c).lower() for c in header[:2]) == ALERT_HEADER:
+        return "alert"
     if len(header) < 2 or strip_value_markup(header[1]).lower() != "value":
         return None
     first = strip_value_markup(header[0]).lower()
@@ -1006,6 +1013,10 @@ def table_row_item(cells: list[str], form: str | None, number: int) -> dict | No
         return None
     if form == "box":
         return box_item(cells, number)
+    if form == "alert":
+        percent = strip_value_markup(cells[1])
+        return ({"kind": "alert", "type": strip_value_markup(cells[0]), "percent": percent, "line": number}
+                if re.fullmatch(r"\d+(?:\.\d+)?", percent) else None)
     key, value = clean_label(strip_value_markup(cells[0])), strip_value_markup(cells[1])
     if form == "field":
         return field_item(key, value, number)
