@@ -7421,6 +7421,41 @@ class ReopenedListTests(RunnerTestCase):
         self.assertEqual(self.view.clicked, 2)                          # one click to look, none afterwards
 
 
+class DateRangeButtonTests(RunnerTestCase):
+    """'Click the date range button (it shows the current period) and, under Relative dates, click
+    Last 30 days' (#716, 1.3.18): the button has no label, so the runner opens it first."""
+
+    ITEM = {"kind": "action", "labels": ["Last 30 days"], "within": "Relative dates", "opens": "date range", "line": 9}
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.tmp / "guide.md").write_text("# Lab\n", encoding="utf-8")
+        POPUP_RECORD.update(popups=None, made=0)
+
+    def act(self, screen: Screen):
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        step = {"id": "9.9.1", "title": "One", "items": [self.ITEM], "images": []}
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "candidates_on_screen", return_value=[]):
+            return self.quietly(lambda: r.act_on_label(step, self.ITEM, "Last 30 days"))
+
+    def test_the_button_that_shows_a_period_is_opened_first(self) -> None:
+        for shown in ("Dec 2026 ", "Sep-Nov 2026 "):
+            with self.subTest(shown=shown):
+                screen, last = Screen(), ScreenNode()
+                button = ScreenNode(tag="button", on_click=lambda: screen.add(("button", "Last 30 days", last)))
+                screen.add(("button", shown, button), ("button", "Add filter", ScreenNode(tag="button")))
+                record = self.act(screen)
+                self.assertEqual((record["outcome"], button.clicked, last.clicked), ("match", 1, 1))
+
+    def test_without_such_a_button_nothing_is_clicked_and_the_label_is_looked_for_as_before(self) -> None:
+        screen, other = Screen(), ScreenNode(tag="button")
+        screen.add(("button", "Add filter", other))
+        record = self.act(screen)
+        self.assertEqual((record["outcome"], other.clicked), ("unknown", 0))
+
+
 class ListOptionTests(RunnerTestCase):
     """A list option picked by its name (#342): the roles option and treeitem, a region prefix
     ('(Europe) Sweden Central'), a filter box, a list that scrolls, and the list's tree kept when

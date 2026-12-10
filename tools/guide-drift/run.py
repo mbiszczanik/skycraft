@@ -1461,6 +1461,11 @@ def nearest_below(page: Page, place: str, found: list[Locator]) -> Locator | Non
     return found[picks.pop()] if len(picks) == 1 else None
 
 
+# The date range button of Cost analysis, named by the period it shows: 'Dec 2026', 'Sep-Nov 2026',
+# 'Last 30 days' (1.3.18, #716), with the trailing space the Portal leaves in the name.
+PERIOD_BUTTON = re.compile(r"^\s*(?:[A-Z][a-z]{2}(?:-[A-Z][a-z]{2})?\s+\d{4}|Last\s+\d+\s+(?:days|months))\s*$")
+
+
 def within_of(item: dict, label: str) -> str | None:
     """The place the item's first label is under (parse.py's "within"); None for any other label."""
     labels = item.get("labels") or []
@@ -3502,6 +3507,18 @@ class Runner:
                           f"and again every {DEPLOYMENT_REFRESH_S} s while it does.")
             self.page.wait_for_timeout(DEPLOYMENT_POLL_MS)
 
+    def open_date_range(self) -> None:
+        """Click the date range button, which the guide names only by what it shows (#716, 1.3.18
+        item 5): the one button on screen whose name is a period (PERIOD_BUTTON). With none or
+        several the item is looked for as before, so the person is asked about its label."""
+        try:
+            buttons = visible_across_frames(self.page, lambda f: f.get_by_role("button", name=PERIOD_BUTTON))
+            if len(buttons) == 1:
+                buttons[0].click(timeout=FIND_TIMEOUT_MS)
+                self.page.wait_for_timeout(SETTLE_MS)
+        except PlaywrightError:
+            return      # it moved or closed: the item's own lookup tells
+
     def refresh_overview(self) -> str | None:
         """Refresh a deployment overview that may lag ARM (#328): click the last visible Refresh
         button of the frame that holds the 'Deployment is in progress' heading (the newest blade's;
@@ -3962,6 +3979,8 @@ class Runner:
                 element = search_portal(self.page, label, diagnose=lambda tree: self.save_search_tree(step, tree))
             else:
                 lookup = "field" if open_field else kind
+                if item.get("opens") == "date range" and label == item["labels"][0]:
+                    self.open_date_range()
 
                 def renew() -> Callable[[], Locator | None]:     # a fresh SETTLE_MS for a view just rendered
                     return self.looking_for(label, lookup, within_of(item, label))

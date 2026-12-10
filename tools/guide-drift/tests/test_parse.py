@@ -1443,6 +1443,21 @@ class YourSubscriptionTests(unittest.TestCase):
                 self.assertNotIn("[yoursubscription]", (item or {}).get("labels", []))
 
 
+class DateRangeButtonTests(unittest.TestCase):
+    """A control the guide names only by its role and what it shows is opened by the runner (#716)."""
+
+    def test_the_date_range_button_of_1_3_18_is_marked(self) -> None:
+        item = parse.list_item("Click the date range button (it shows the current period) and, under "
+                               "**Relative dates**, click **Last 30 days**", 9)
+        self.assertEqual(item, {"kind": "action", "labels": ["Last 30 days"], "within": "Relative dates",
+                                "opens": "date range", "line": 9})
+
+    def test_other_items_are_not(self) -> None:
+        for text in ("Click **Add filter** again, choose **Resource group name**", "Click **Last 30 days**"):
+            with self.subTest(text=text):
+                self.assertNotIn("opens", parse.list_item(text, 9))
+
+
 class InPlaceTests(unittest.TestCase):
     """A bold span between 'in the' and a container's kind (dialog, blade, pane, panel, window) is
     where the next label is, no label (#342): run 20261017-123546 looked for 'Delete confirmation'
