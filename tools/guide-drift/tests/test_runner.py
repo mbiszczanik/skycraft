@@ -2733,6 +2733,9 @@ class Screen:
             return ScreenLocator([node for _, _, node in self.everything() if node.attrs.get("id") == m.group(1)])
         if selector == "body":
             return ScreenLocator([ScreenNode(tree=self.tree)])
+        m = re.match(r'^\[role="(\w+)"\]\[aria-label="([^"]*)"\]$', selector)     # a control named by its aria-label
+        if m:
+            return ScreenLocator([node for r, n, node in self.everything() if r == m.group(1) and n == m.group(2)])
         roles = re.findall(r"\[role=(\w+)\]", selector)
         if roles:
             return ScreenLocator([node for r, _, node in self.everything() if r in roles])
@@ -7473,6 +7476,81 @@ class DateRangeButtonTests(RunnerTestCase):
         screen.add(("button", "Add filter", other))
         record = self.act(screen)
         self.assertEqual((record["outcome"], other.clicked), ("unknown", 0))
+
+
+class ApplyFilterTests(RunnerTestCase):
+    """The rest of 1.3.18's 'Add filter' items (#718): the tag name, the value ticked, and the check
+    mark (no name in the accessibility tree) that applies the filter. The Portal opens each list on
+    its own once the choice before it is made."""
+
+    ITEM = {"kind": "action", "labels": ["Add filter", "Tag"], "filter": {"name": "project", "value": "skycraft"},
+            "line": 11}
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.tmp / "guide.md").write_text("# Lab\n", encoding="utf-8")
+        POPUP_RECORD.update(popups=None, made=0)
+
+    def apply(self, screen: Screen, item: dict | None = None):
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        item = item or self.ITEM
+        step = {"id": "9.9.1", "title": "One", "items": [item], "images": []}
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "candidates_on_screen", return_value=[]):
+            return self.quietly(lambda: r.apply_filter(step, item))
+
+    @staticmethod
+    def filter_screen(opened: str = "true"):
+        """The tag name list (open as the Portal leaves it, or closed), the value list that follows
+        a pick, and the check mark that goes once clicked. Returns the screen and the nodes."""
+        screen, nodes = Screen(), {}
+        nodes["project"] = ScreenNode(tag="div")
+        nodes["skycraft"] = ScreenNode(tag="div")
+        nodes["name"] = ScreenNode(attrs={"role": "combobox", "aria-expanded": opened}, tag="div")
+        nodes["value"] = ScreenNode(attrs={"role": "combobox", "aria-expanded": "true"}, tag="div")
+        nodes["check"] = ScreenNode(tag="div")
+        nodes["check"].on_click = lambda: screen.entries.remove(
+            next(e for e in screen.entries if e[2] is nodes["check"]))
+        nodes["project"].on_click = lambda: screen.add(
+            ("combobox", "Select a filter value", nodes["value"]), ("option", "skycraft", nodes["skycraft"]),
+            ("button", "Select filter", nodes["check"]))
+        nodes["name"].on_click = lambda: screen.add(("option", "project", nodes["project"]))
+        screen.add(("combobox", "Selection", nodes["name"]))
+        if opened == "true":
+            screen.add(("option", "project", nodes["project"]))
+        return screen, nodes
+
+    def test_the_tag_name_and_the_value_are_picked_and_the_check_mark_applies_the_filter(self) -> None:
+        screen, nodes = self.filter_screen()
+        record = self.apply(screen)
+        self.assertEqual((record["outcome"], record["observed"]), ("match", "applied"))
+        self.assertEqual((nodes["project"].clicked, nodes["skycraft"].clicked, nodes["check"].clicked), (1, 1, 1))
+
+    def test_a_list_the_portal_opened_is_not_clicked_shut(self) -> None:
+        screen, nodes = self.filter_screen("true")
+        self.apply(screen)
+        self.assertEqual(nodes["name"].clicked, 0)
+
+    def test_a_list_that_is_closed_is_clicked_open(self) -> None:
+        screen, nodes = self.filter_screen("false")
+        record = self.apply(screen)
+        self.assertEqual((record["outcome"], nodes["name"].clicked), ("match", 1))
+
+    def test_a_filter_without_a_tag_name_picks_only_the_value(self) -> None:
+        screen, nodes = self.filter_screen()
+        screen.entries.clear()
+        screen.add(("combobox", "Select a filter value", nodes["value"]), ("option", "skycraft", nodes["skycraft"]),
+                   ("button", "Select filter", nodes["check"]))
+        record = self.apply(screen, {**self.ITEM, "filter": {"value": "skycraft"}})
+        self.assertEqual((record["outcome"], nodes["skycraft"].clicked, nodes["check"].clicked), ("match", 1, 1))
+
+    def test_without_the_check_mark_the_filter_is_not_applied(self) -> None:
+        screen, nodes = self.filter_screen()
+        screen.entries.clear()
+        screen.add(("combobox", "Select a filter value", nodes["value"]), ("option", "skycraft", nodes["skycraft"]))
+        record = self.apply(screen, {**self.ITEM, "filter": {"value": "skycraft"}})
+        self.assertEqual(record["outcome"], "unknown")
 
 
 class ListOptionTests(RunnerTestCase):

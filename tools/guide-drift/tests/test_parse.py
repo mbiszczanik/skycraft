@@ -1458,6 +1458,29 @@ class DateRangeButtonTests(unittest.TestCase):
                 self.assertNotIn("opens", parse.list_item(text, 9))
 
 
+class FilterItemTests(unittest.TestCase):
+    """'Add filter' items that end with the green check mark carry what the filter picks (#718):
+    1.3.18's items 6 and 7."""
+
+    def test_a_tag_name_and_its_value(self) -> None:
+        item = parse.list_item("Click **Add filter**, choose **Tag**, then pick the tag `project` with the value "
+                               "`skycraft` (Cost analysis shows tag names and values in lower case), and click "
+                               "the green check mark next to the filter to apply it", 11)
+        self.assertEqual(item, {"kind": "action", "labels": ["Add filter", "Tag"],
+                                "filter": {"name": "project", "value": "skycraft"}, "line": 11})
+
+    def test_a_value_alone(self) -> None:
+        item = parse.list_item("Click **Add filter** again, choose **Resource group name**, pick "
+                               "`prod-skycraft-swc-rg` and click the green check mark", 12)
+        self.assertEqual(item["filter"], {"value": "prod-skycraft-swc-rg"})
+        self.assertEqual(item["labels"], ["Add filter", "Resource group name"])
+
+    def test_other_items_carry_none(self) -> None:
+        for text in ("Click **Add filter**, choose **Tag**", "Click **Save** and wait for the green check mark"):
+            with self.subTest(text=text):
+                self.assertNotIn("filter", parse.list_item(text, 9) or {})
+
+
 class InPlaceTests(unittest.TestCase):
     """A bold span between 'in the' and a container's kind (dialog, blade, pane, panel, window) is
     where the next label is, no label (#342): run 20261017-123546 looked for 'Delete confirmation'
