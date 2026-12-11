@@ -337,13 +337,40 @@ else {
             }
 
             Write-Host "Creating Azure Bastion (this will take ~15 minutes)..." -ForegroundColor Yellow
-            $bastion = New-AzBastion `
-                -ResourceGroupName $PlatformResourceGroup `
-                -Name 'platform-skycraft-swc-bas' `
-                -PublicIpAddress $bastionPip `
-                -VirtualNetwork $vnetHub `
-                -Sku Basic `
-                -Tag $PlatformTags
+            # New-AzBastion has no zone parameter, so the Bastion goes through the ARM API with zones 1, 2, 3
+            # (what the Portal form defaults to, and what bicep/main.bicep sets; #695).
+            $bastionBody = @{
+                location   = $Location
+                zones      = @('1', '2', '3')
+                sku        = @{ name = 'Basic' }
+                tags       = $PlatformTags
+                properties = @{
+                    ipConfigurations = @(@{
+                        name       = 'IpConf'
+                        properties = @{
+                            subnet          = @{ id = $bastionSubnet.Id }
+                            publicIPAddress = @{ id = $bastionPip.Id }
+                        }
+                    })
+                }
+            } | ConvertTo-Json -Depth 8
+            $bastionRequest = @{
+                ResourceGroupName    = $PlatformResourceGroup
+                ResourceProviderName = 'Microsoft.Network'
+                ResourceType         = 'bastionHosts'
+                Name                 = 'platform-skycraft-swc-bas'
+                ApiVersion           = '2024-05-01'
+                ErrorAction          = 'Stop'
+            }
+            $put = Invoke-AzRestMethod @bastionRequest -Method PUT -Payload $bastionBody
+            if ($put.StatusCode -notin 200, 201) { throw "Bastion create returned HTTP $($put.StatusCode): $($put.Content)" }
+            do {
+                Start-Sleep -Seconds 30
+                $state = (Invoke-AzRestMethod @bastionRequest -Method GET).Content | ConvertFrom-Json
+            } while ($state.properties.provisioningState -in 'Creating', 'Updating')
+            if ($state.properties.provisioningState -ne 'Succeeded') {
+                throw "Bastion provisioning state is '$($state.properties.provisioningState)' (Expected Succeeded)"
+            }
             Write-Host "  -> Bastion created successfully!" -ForegroundColor Green
         }
         catch {

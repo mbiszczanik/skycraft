@@ -577,7 +577,7 @@ This step makes no change, so it has no PowerShell block. ASGs group VM network 
 | Virtual network        | `platform-skycraft-swc-vnet`                                           |
 | Subnet                 | `AzureBastionSubnet - 10.0.0.0/26`                                     |
 
-> **Warning**: **SKU** defaults to **Premium**. Pick **Basic** first: it greys out **Instance count** and leaves **Availability zone** at **Zones 1, 2, 3**. The list has no **None**; a Basic Bastion can be zone-redundant (Sweden Central supports it, at no extra cost), and it needs the zone-redundant public IP of item 4. `Deploy-Security.ps1` and `bicep/main.bicep` create the Bastion without zones (`New-AzBastion` has no zone parameter, the Bicep module defaults to none); nothing in the later labs depends on the zones.
+> **Warning**: **SKU** defaults to **Premium**. Pick **Basic** first: it greys out **Instance count** and leaves **Availability zone** at **Zones 1, 2, 3**. The list has no **None**; a Basic Bastion can be zone-redundant (Sweden Central supports it, at no extra cost), and it needs the zone-redundant public IP of item 4. `Deploy-Security.ps1`, `bicep/main.bicep` and the Az PowerShell block below create the same Bastion, in zones 1, 2 and 3. Read the zones back with `az network bastion show --resource-group platform-skycraft-swc-rg --name platform-skycraft-swc-bas --query zones`.
 
 > **Warning**: **Resource group** opens with the group you used last (probably `dev-skycraft-swc-rg`), and **Virtual network** opens with a new network, `(new) vnet-swedencentral-1`. Change both. Leaving the pre-filled network creates a second, empty VNet next to the hub; after you pick `platform-skycraft-swc-vnet`, the **Subnet** field fills in `AzureBastionSubnet`.
 
@@ -623,10 +623,27 @@ $tags = @{ Project = 'SkyCraft'; Environment = 'Platform'; CostCenter = 'MSDN'; 
 $pip = New-AzPublicIpAddress -ResourceGroupName 'platform-skycraft-swc-rg' -Name 'platform-skycraft-swc-bas-pip' `
     -Location 'swedencentral' -Sku Standard -AllocationMethod Static -Zone '1', '2', '3' -Tag $tags
 $vnet = Get-AzVirtualNetwork -ResourceGroupName 'platform-skycraft-swc-rg' -Name 'platform-skycraft-swc-vnet'
-# Takes about 10 minutes.
-New-AzBastion -ResourceGroupName 'platform-skycraft-swc-rg' -Name 'platform-skycraft-swc-bas' `
-    -PublicIpAddress $pip -VirtualNetwork $vnet -Sku Basic -Tag $tags |
-    Select-Object Name, ProvisioningState
+# New-AzBastion has no zone parameter, so the Bastion goes through the ARM API with zones 1, 2, 3 (the form's default).
+$body = @{
+    location   = 'swedencentral'
+    zones      = @('1', '2', '3')
+    sku        = @{ name = 'Basic' }
+    tags       = $tags
+    properties = @{
+        ipConfigurations = @(@{
+            name       = 'IpConf'
+            properties = @{
+                subnet          = @{ id = ($vnet.Subnets | Where-Object Name -eq 'AzureBastionSubnet').Id }
+                publicIPAddress = @{ id = $pip.Id }
+            }
+        })
+    }
+} | ConvertTo-Json -Depth 8
+$bastion = @{ ResourceGroupName = 'platform-skycraft-swc-rg'; ResourceProviderName = 'Microsoft.Network'
+              ResourceType = 'bastionHosts'; Name = 'platform-skycraft-swc-bas'; ApiVersion = '2024-05-01' }
+Invoke-AzRestMethod @bastion -Method PUT -Payload $body | Select-Object StatusCode
+# Takes about 10 minutes. Run again until ProvisioningState reads Succeeded.
+((Invoke-AzRestMethod @bastion -Method GET).Content | ConvertFrom-Json).properties.provisioningState
 ```
 
 ### Step 2.2.11: Verify Bastion Deployment
