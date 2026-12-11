@@ -710,6 +710,11 @@ NEXT_CONTROL_JS = (
 LIST_FILTER = "Filter"     # the filter box of an open multi-select list (#296, run 20261207-180328)
 # The Cost analysis filter list's box is a text box, not a search box (#718, 1.3.18).
 LIST_FILTER_ITEMS = re.compile(r"^Filter items\b")
+# The two combo boxes under Cost analysis's 'Add filter' once its property is chosen (#718): the
+# tag name ('Selection') and the values ('Select a filter value', a list of check boxes).
+FILTER_NAME_BOX = re.compile(r"^Selection$")
+FILTER_VALUE_BOX = re.compile(r"^Select a filter value$")
+FILTER_APPLY = '[role="button"][aria-label="Select filter"]'     # the check mark: no name in the accessibility tree
 # refresh_again (#677): the Portal's Refresh (REFRESH), clicked again this often while a new resource is missing.
 REFRESH_TRIES = 4
 REFRESH_EVERY_S = 3
@@ -2534,7 +2539,7 @@ def scroll_list(page: Page, element: Locator) -> bool:
 def list_tree(page: Page, element: Locator) -> str:
     """The accessibility tree of the open list, for a run's diagnosis (list-<step>-<line>.aria.txt):
     the list the combo box names; else the popups on screen; else the frames' bodies."""
-    container = open_list(page, element)
+    container = open_list(page, element) if element is not None else None
     if container is not None:
         targets, what = [container], "the open list"
     else:
@@ -4496,6 +4501,9 @@ class Runner:
                         break
                     if label == REFRESH:
                         self.refreshes = [time.monotonic()]
+                if (item.get("filter") and labels and records[-1]["outcome"] != "unknown"
+                        and records[-1].get("severity") != "blocking"):
+                    records.append(self.apply_filter(step, item))
             self.close_list()
             if item["kind"] != "field":
                 in_form = False
@@ -4526,6 +4534,64 @@ class Runner:
             self.record_view(step)
         self.write(self.screenshot(step))
         return not step_failed
+
+    def apply_filter(self, step: dict, item: dict) -> dict:
+        """The rest of Cost analysis's 'Add filter' item (parse.py's "filter", #718), after its
+        property was chosen: the tag name from the 'Selection' list (when the guide names one), the
+        value ticked in the 'Select a filter value' list, then the check mark that applies the
+        filter. The Portal opens each list on its own once the choice before it is made, so a combo
+        box that says it is expanded is not clicked (that would close it); each pick is an item
+        label looked for in the list (act_on_label)."""
+        wanted = item["filter"]
+        record = self.new_record(step, "action", f"filter {wanted['value']}")
+        try:
+            for box, label in ((FILTER_NAME_BOX, wanted.get("name")), (FILTER_VALUE_BOX, wanted["value"])):
+                if label is None:
+                    continue
+                def look(expanded: bool, box=box) -> Locator | None:
+                    return unique_visible(self.page, lambda f: f.get_by_role("combobox", name=box, expanded=expanded))
+
+                combo = in_time(self.page, lambda: look(True), SETTLE_MS)
+                if combo is None:       # not opened by itself: the combo box is clicked open
+                    combo = in_time(self.page, lambda: look(False))
+                    if combo is not None:
+                        click_target(combo).click(timeout=FIND_TIMEOUT_MS)
+                        self.page.wait_for_timeout(SETTLE_MS // 2)
+                if combo is None:
+                    self.save_list_tree(step, item, list_tree(self.page, None))
+                    record.update(outcome="unknown", observed=f"no combo box named '{box.pattern}' on screen")
+                    return record
+                self.open_list, self.list_consulted = combo, True
+                # No state: a ticked option is renamed (' skycraft'), so reading its state back loses it.
+                picked = self.act_on_label(step, item, label)
+                if picked["outcome"] == "unknown":
+                    return picked
+                if box is FILTER_NAME_BOX:
+                    self.close_list()
+            # The list of ticked values stays open; the check mark beside the filter applies it.
+            self.open_list, self.list_consulted = None, False
+            apply = unique_visible(self.page, lambda f: f.locator(FILTER_APPLY))
+            if apply is None:
+                self.save_list_tree(step, item, list_tree(self.page, None))
+                record.update(outcome="unknown", observed="the check mark that applies the filter is not on screen")
+                return record
+            # The first click may only close the list of values (the Portal answers late), so the
+            # check mark is clicked until it is gone: the filter is applied when its pill closes.
+            for _ in range(3):
+                self.page.wait_for_timeout(SETTLE_MS // 2)
+                apply = unique_visible(self.page, lambda f: f.locator(FILTER_APPLY))
+                if apply is None:
+                    break
+                click_target(apply).click(timeout=FIND_TIMEOUT_MS)
+                self.page.wait_for_timeout(SETTLE_MS // 2)
+            else:
+                record.update(outcome="unknown", observed="the filter was not applied: its check mark is still on screen")
+                return record
+            self.step_changed = True
+            record.update(outcome="match", observed="applied")
+        except (PlaywrightError, Ambiguous) as error:
+            record.update(outcome="unknown", observed=error_text(error))
+        return record
 
     def find_in_reopened(self, opener: Locator, label: str) -> Locator | None:
         """The option `label` of the list `opener` opened for the item before (Runner.listed, #714:

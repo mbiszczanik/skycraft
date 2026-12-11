@@ -371,6 +371,7 @@ YOUR_SUBSCRIPTION = re.compile(r"^\s*(?:Click|Select|Open)\s+your\s+subscription
 # (it shows the current period) and, under **Relative dates**, click **Last 30 days**' (1.3.18).
 DATE_RANGE_BUTTON = re.compile(r"^\s*Click\s+the\s+date\s+range\s+button\b", re.I)
 SUBSCRIPTION_TOKEN = "[yoursubscription]"    # recording.Redactor.SUBSCRIPTION; parse.py imports nothing of the tool
+FILTER_CHECK = re.compile(r"\bclick\s+the\s+green\s+check\s+mark\b", re.I)
 LIST_FIELD = re.compile(r"^\*\*(?P<label>(?:\\\*|[^*])+?)\*\*\s*:\s*(?P<value>.+)$")
 # 'Label: **value**' or 'Label: `value`' with a plain label (#198). The label starts with a
 # letter and holds letters of any script, digits, spaces and '()/&-', never '_' ([^\W_] is a
@@ -1293,6 +1294,10 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
         item["within"] = within[0]
     if DATE_RANGE_BUTTON.match(text):
         item["opens"] = "date range"       # the runner opens the toolbar's period button first (#716)
+    if FILTER_CHECK.search(text):
+        codes = [c.group("text").strip() for c in CODE.finditer(text)]
+        if codes[-2:]:     # `tag` with the value `value`, or the one value of 'Resource group name' (#718)
+            item["filter"] = {"value": codes[-1], **({"name": codes[-2]} if len(codes) > 1 else {})}
     item["line"] = number
     return item
 
