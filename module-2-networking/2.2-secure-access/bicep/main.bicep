@@ -363,11 +363,14 @@ module modBastion 'br/public:avm/res/network/bastion-host:0.8.2' = if (parDeploy
     location: parLocation
     tags: varTagsPlatform
     skuName: 'Basic'
+    // Zones 1, 2, 3 are what the Portal form defaults to; Deploy-Security.ps1 and the guide's Az PowerShell block set the same (#695).
+    availabilityZones: [1, 2, 3]
     virtualNetworkResourceId: resVnetHub.id
     publicIPAddressObject: {
       name: varBastionPipName
       skuName: 'Standard'
       publicIPAllocationMethod: 'Static'
+      availabilityZones: [1, 2, 3]
       tags: varTagsPlatform
     }
   }
