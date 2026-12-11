@@ -513,8 +513,8 @@ The list is a multi-select with a filter box; with both regions ticked, the fiel
 
 ### Step 1.3.10: View Policy Compliance
 
-1. In **Policy** service, click **Compliance** in left menu
-2. Review the compliance dashboard
+1. In Azure Portal, search for **Policy**
+2. In the left menu, click **Compliance** and review the compliance dashboard
 
 **Expected View**:
 
@@ -548,7 +548,7 @@ The **New remediation task** page opens with that assignment already selected, s
 
 A task can finish as succeeded without remediating anything, so check its result a few minutes later:
 
-10. In the left menu, click **Remediation**
+10. In the breadcrumb at the top of the page, click **Policy | Compliance**, then in the left menu, click **Remediation**
 11. Click the **Remediation tasks** tab
 12. Click your task, the newest in the list. In the list, its Remediated Resources column reads `1 out of 1`; its details page shows the status Complete and lists the resource it remediated, `advisor-cost-recommendations`. A task that reads `0 out of 0` remediated nothing, even when its status says Complete
 13. In Azure Portal, search for **Resource groups**
