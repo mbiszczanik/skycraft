@@ -275,9 +275,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The job always starts (a required check never waits), but on a pull request it checks only
+      # when a cost input changed, #687. A push, another event or an unreadable diff runs the check.
+      - name: Decide whether the lab cost inputs changed
+        id: scope
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != 'pull_request' ]; then
+            echo "Event $EVENT: running the lab cost check."
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ] || ! changed=$(git -c core.quotePath=false diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA"); then
+            echo '::warning::The changed files could not be listed; running the lab cost check.'
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          status=0
+          # A path git still quotes (a quote, backslash or control character) cannot be matched, so it runs the check.
+          printf '%s\n' "$changed" | grep -Eq '^"|^(tools/(lab-prices\.json|lab-cost-allowlist\.psd1|lab-cycle-manifest\.psd1|LabCostEstimate\.psm1|Test-LabCost\.ps1)|\.github/workflows/lint\.yml|module-[^/]*/.*\.(bicep|bicepparam))$' || status=$?
+          case $status in
+            0) echo 'A lab cost input changed: running the lab cost check.'; echo 'run=true' >> "$GITHUB_OUTPUT" ;;
+            1) echo 'No lab cost input changed: skipping the lab cost check.'; echo 'run=false' >> "$GITHUB_OUTPUT" ;;
+            *) echo '::warning::The changed files could not be matched; running the lab cost check.'; echo 'run=true' >> "$GITHUB_OUTPUT" ;;
+          esac
 
       # Same standalone install as the bicep job (#144); PSRule expands the parameter files with it.
       - name: Install Bicep CLI
+        if: steps.scope.outputs.run != 'false'
         run: |
           curl -fsSLo bicep https://github.com/Azure/bicep/releases/latest/download/bicep-linux-x64
           chmod +x ./bicep
@@ -285,6 +317,7 @@ jobs:
           bicep --version
 
       - name: Install PSRule for Azure
+        if: steps.scope.outputs.run != 'false'
         shell: pwsh
         run: ./tools/Install-GalleryModule.ps1 -Name PSRule.Rules.Azure -MinimumVersion 1.47.0 -MaximumVersion 1.47.99
 
@@ -292,6 +325,7 @@ jobs:
       # Cost its manifest phase states, margin 25 percent, #528. Exceeds, an unknown row outside
       # tools/lab-cost-allowlist.psd1 and a stale entry fail.
       - name: Compare each lab's estimated cost with the cost its guide states
+        if: steps.scope.outputs.run != 'false'
         shell: pwsh
         run: |
           ./tools/Test-LabCost.ps1
