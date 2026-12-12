@@ -665,6 +665,22 @@ TAB_SCROLL_JS = ("e => { const r = e.getBoundingClientRect(), y = r.top + r.heig
                  "e.scrollIntoView({block: 'center'}); return (" + HIT_TEST_JS + ")(e); }")
 # What blade_of names a blade that is an iframe in no region (a React blade).
 IFRAME_BLADE = "(iframe)"
+# A field the Portal fixes and draws as plain text, with no control to fill (Add a subnet's 'Name' for
+# Azure Bastion, 2.1.2, #730): the label and the value, as leaf text, in one row (at most four
+# ancestors up) that holds no control.
+SHOWN_TEXT_JS = r"""([label, value]) => {
+  const clean = s => (s || '').replace(/[*-]/g, '').replace(/\s+/g, ' ').trim();
+  const leaves = root => [...root.querySelectorAll('*')].filter(n => !n.children.length && n.getClientRects().length);
+  const controls = 'input, select, textarea, [role=combobox], [role=textbox], [role=checkbox], [role=radio], [role=switch]';
+  const named = [...document.querySelectorAll('*')].filter(n => n.getClientRects().length && clean(n.textContent) === label);
+  return named.some(n => {
+    for (let i = 0, row = n.parentElement; row && i < 4; i++, row = row.parentElement) {
+      if (row.querySelector(controls)) return false;
+      if (leaves(row).some(x => !n.contains(x) && clean(x.textContent) === value)) return true;
+    }
+    return false;
+  });
+}"""
 # A combo box whose own box has no width or no height (ng-select's input: Cost analysis' VIEW list,
 # run 20261017-003656, a zero-width input inside a 150 px container): the nearest ancestor, at most
 # four up, whose box has both, when it is visible and holds no other control; it may be fully
@@ -2024,6 +2040,17 @@ def fill_alert_row(page: Page, kind: str, percent: str) -> str:
             fill_field(page, box, percent)
             return f"{kind} {percent}"
     raise LookupError("no empty row in the alert conditions")
+
+
+def shown_as_text(page: Page, label: str, value: str) -> bool:
+    """Whether the field `label` shows `value` as plain text in some frame (SHOWN_TEXT_JS)."""
+    for frame in all_frames(page):
+        try:
+            if frame.evaluate(SHOWN_TEXT_JS, [label, value]):
+                return True
+        except PlaywrightError:
+            continue
+    return False
 
 
 def find_resource(page: Page, name: str) -> Locator | None:
@@ -4103,6 +4130,9 @@ class Runner:
             return record
         except (PlaywrightError, LookupError) as error:     # the search box is missing or cannot be typed in
             record.update(outcome="unknown", observed=error_text(error))
+            return record
+        if element is None and kind == "field" and value and shown_as_text(self.page, label, value):
+            record.update(outcome="match", observed=ALREADY_SET)
             return record
         decision = Decision(kind="use", name=label, decided_by="exact") if element is not None else None
         pending = None     # a person's use/drift decision, recorded only once the action succeeded

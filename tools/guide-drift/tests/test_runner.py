@@ -2755,6 +2755,8 @@ class Screen:
             POPUP_RECORD["made"] += 1
         elif script == run.UNMARK_POPUPS_JS:
             POPUP_RECORD["popups"] = None
+        elif script == run.SHOWN_TEXT_JS:     # no field drawn as text here (test_browser_js has it)
+            return False
         else:
             raise NotImplementedError(script)
 

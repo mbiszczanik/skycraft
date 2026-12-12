@@ -451,6 +451,14 @@ class ClippedToolbarTests(BrowserTestCase):
         self.assertFalse(self.page.evaluate(run.HIT_TEST_JS, add.element_handle()))
         self.assertEqual(self.id_of(run.find_exact(self.page, "+ Add a subnet")), "add")
 
+    def test_a_field_the_portal_draws_as_text_is_read_from_its_row(self) -> None:
+        # Add a subnet with purpose Azure Bastion (2.1.2, #730): 'Name' has no control.
+        self.show('<div><div><label>Name <span>*</span></label><div><span>AzureBastionSubnet</span></div></div>'
+                  '<div><label>Size</label><div><input value=/26><span>/26</span></div></div></div>')
+        self.assertTrue(run.shown_as_text(self.page, "Name", "AzureBastionSubnet"))
+        self.assertFalse(run.shown_as_text(self.page, "Name", "GatewaySubnet"))
+        self.assertFalse(run.shown_as_text(self.page, "Size", "/26"))     # a control takes the value
+
     def test_an_alert_condition_goes_in_the_first_empty_row_of_the_grid(self) -> None:
         # Create budget's Set alerts tab (1.3.16): the first row is the headers, filled rows keep their values.
         self.show('<div role=grid aria-label="Alert conditions">'
