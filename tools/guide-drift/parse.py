@@ -677,6 +677,16 @@ def strip_value_markup(text: str) -> str:
     return text.replace("`", "").strip()      # code spans anywhere, not only around the value
 
 
+# '**Zone-redundant** (default)': a bold value is what the Portal shows, the remark after it is the guide's.
+REMARKED = re.compile(r"(\*\*[^*]+\*\*)\s+\([^()]*\)")
+
+
+def field_value(text: str) -> str:
+    """The value of a field cell or line: its markup stripped, and a remark after a bold value left out."""
+    m = REMARKED.fullmatch(text.strip())
+    return strip_value_markup(m.group(1) if m else text)
+
+
 def value_is_literal(value: str) -> bool:
     """Whether a field value is text to type or pick as written (#202). False when it starts with
     an instruction verb (VALUE_INSTRUCTION) or with 'Your', ends with a colon, or holds a bracket
@@ -1035,7 +1045,7 @@ def table_row_item(cells: list[str], form: str | None, number: int) -> dict | No
                 if re.fullmatch(r"\d+(?:\.\d+)?", percent) else None)
     key, value = clean_label(strip_value_markup(cells[0])), strip_value_markup(cells[1])
     if form == "field":
-        return field_item(key, value, number)
+        return field_item(key, field_value(cells[1]), number)
     return {"kind": "tag", "name": key, "value": value, "line": number}
 
 

@@ -1789,5 +1789,11 @@ class TickedValueTests(unittest.TestCase):
         self.assertIs(checkbox_state("Unticked"), False)
 
 
+class RemarkedValueTests(unittest.TestCase):
+    def test_a_remark_after_a_bold_value_is_no_part_of_it(self):
+        self.assertEqual(parse.field_value("**Zone-redundant** (default)"), "Zone-redundant")
+        self.assertEqual(parse.field_value("`/27` (32 addresses)"), "/27 (32 addresses)")
+
+
 if __name__ == "__main__":
     unittest.main()
