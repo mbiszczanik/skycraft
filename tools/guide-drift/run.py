@@ -653,10 +653,15 @@ HIT_TEST_JS = r"""e => {
   // A Fluent UI check box is a transparent input under its label's drawn box; the label passes the click on (#675).
   return !hit || hit === e || e.contains(hit) || [...(e.labels || [])].some(l => l.contains(hit));
 }"""
-# A tab the blade's sticky title covers after the content scrolled (Create budget's 'Set alerts' after
-# Next, 1.3.17): scrolled to the middle and tested again. Only a tab: scrolling would make a command a
-# toolbar clips (overflow hidden) reachable, which it is not.
-TAB_SCROLL_JS = ("e => { if (e.getAttribute('role') !== 'tab') return false; "
+# Two things a scroll does reach, so they are scrolled to the middle and tested again: a tab the blade's
+# sticky title covers (Create budget's 'Set alerts' after Next, 1.3.17), and any element scrolled out of
+# its vertically scrolling pane (Create virtual network's '+ Add a subnet', 2.1.2, #730). Nothing else:
+# scrolling would make a command a toolbar clips (overflow hidden) reachable, which it is not.
+TAB_SCROLL_JS = ("e => { const r = e.getBoundingClientRect(), y = r.top + r.height / 2; let out = false; "
+                 "for (let n = e.parentElement; n; n = n.parentElement) { "
+                 "if (n.scrollHeight <= n.clientHeight || !/auto|scroll/.test(getComputedStyle(n).overflowY)) continue; "
+                 "const b = n.getBoundingClientRect(); out = out || y < b.top || y > b.bottom; } "
+                 "if (!out && e.getAttribute('role') !== 'tab') return false; "
                  "e.scrollIntoView({block: 'center'}); return (" + HIT_TEST_JS + ")(e); }")
 # What blade_of names a blade that is an iframe in no region (a React blade).
 IFRAME_BLADE = "(iframe)"
