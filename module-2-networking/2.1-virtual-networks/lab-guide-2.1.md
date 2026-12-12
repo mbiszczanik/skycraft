@@ -687,7 +687,7 @@ Leave **Idle timeout (minutes)** at `4` and **DNS name label** empty.
 
 > **Warning**: A Standard static IPv4 address costs about 0.0044 EUR per hour, about 3.21 EUR per month for each of the two addresses (retail price of 2026-10-22, Sweden Central), for as long as it exists, attached or not. Delete both when you finish the course (see What This Lab Leaves Behind).
 
-4. Click **Next** to open the **DDoS Protection** tab. Leave the protection type at **Network** (the default; it costs nothing without a DDoS protection plan). Do not pick **IP**: it is billed per protected address.
+4. Click **Next** to open the **DDoS Protection** tab. Leave the protection type at the default, Network (it costs nothing without a DDoS protection plan). Do not pick **IP**: it is billed per protected address.
 5. Click **Next** to open the **Tags** tab (use "Click here to set required tags" if it is shown) and add the tags:
 
 | Name        | Value       |
