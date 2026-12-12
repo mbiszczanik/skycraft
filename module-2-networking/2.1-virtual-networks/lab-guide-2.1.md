@@ -676,7 +676,7 @@ Create public IPs for future load balancers (used in Lab 2.3).
 | **SKU**                    | **Standard**                    |
 | **Availability zone**      | **Zone-redundant** (default)    |
 | **Tier**                   | **Regional**                    |
-| **IP address assignment**  | Static (fixed text, not a choice) |
+| **IP address assignment**  | **Static** (fixed text, not a choice) |
 | **Routing preference**     | **Microsoft network**           |
 
 Leave **Idle timeout (minutes)** at `4` and **DNS name label** empty.
@@ -716,7 +716,7 @@ Leave **Idle timeout (minutes)** at `4` and **DNS name label** empty.
 | **SKU**                    | **Standard**                      |
 | **Availability zone**      | **Zone-redundant** (default)      |
 | **Tier**                   | **Regional**                      |
-| **IP address assignment**  | Static (fixed text, not a choice) |
+| **IP address assignment**  | **Static** (fixed text, not a choice) |
 | **Routing preference**     | **Microsoft network**             |
 
 4. Click **Next** to open the **DDoS Protection** tab and leave it as it is.
