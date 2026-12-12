@@ -293,13 +293,14 @@ jobs:
             echo 'run=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ] || ! changed=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA"); then
+          if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ] || ! changed=$(git -c core.quotePath=false diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA"); then
             echo '::warning::The changed files could not be listed; running the lab cost check.'
             echo 'run=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           status=0
-          printf '%s\n' "$changed" | grep -Eq '^(tools/(lab-prices\.json|lab-cost-allowlist\.psd1|lab-cycle-manifest\.psd1|LabCostEstimate\.psm1|Test-LabCost\.ps1)|\.github/workflows/lint\.yml|module-[^/]*/.*\.(bicep|bicepparam))$' || status=$?
+          # A path git still quotes (a quote, backslash or control character) cannot be matched, so it runs the check.
+          printf '%s\n' "$changed" | grep -Eq '^"|^(tools/(lab-prices\.json|lab-cost-allowlist\.psd1|lab-cycle-manifest\.psd1|LabCostEstimate\.psm1|Test-LabCost\.ps1)|\.github/workflows/lint\.yml|module-[^/]*/.*\.(bicep|bicepparam))$' || status=$?
           case $status in
             0) echo 'A lab cost input changed: running the lab cost check.'; echo 'run=true' >> "$GITHUB_OUTPUT" ;;
             1) echo 'No lab cost input changed: skipping the lab cost check.'; echo 'run=false' >> "$GITHUB_OUTPUT" ;;
