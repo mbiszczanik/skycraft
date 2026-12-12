@@ -1777,6 +1777,8 @@ class AbsentControlTests(unittest.TestCase):
     def test_a_control_the_item_says_is_absent_is_no_click(self):
         item = parse.list_item("Click **Add IPv4 address space**; there is no text box and no **Add** button.", 1)
         self.assertEqual(item["labels"], ["Add IPv4 address space"])
+        item = parse.list_item("Leave **Protection type** at **Network**. Do not pick **IP**: it is billed.", 1)
+        self.assertEqual(item["labels"], ["Protection type", "Network"])
 
 
 class TickedValueTests(unittest.TestCase):
