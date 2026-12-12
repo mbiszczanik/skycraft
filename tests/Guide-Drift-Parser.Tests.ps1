@@ -1504,6 +1504,15 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
             "2.1.9/Allow 'platform-skycraft-swc-vnet' to access 'dev-skycraft-swc-vnet'/checked=0"
             "2.1.9/Allow 'platform-skycraft-swc-vnet' to access 'dev-skycraft-swc-vnet'/stateOnly=0"
             "2.1.9/Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'dev-skycraft-swc-vnet'/checked=0"
+            # 2.1.6 has the same shape as 2.1.8 (#680).
+            "2.1.6/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/stateOnly=0"
             # 2.1.8's four subnets each end with 'Leave the private subnet box ticked and click Add' (#680).
             "2.1.8/Enable private subnet (no default outbound access) | Add/checked=0"
             "2.1.8/Enable private subnet (no default outbound access) | Add/stateOnly=0"

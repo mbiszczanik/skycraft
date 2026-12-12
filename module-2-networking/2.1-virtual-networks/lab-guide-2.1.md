@@ -277,9 +277,12 @@ The Az PowerShell block for Steps 2.1.5 to 2.1.7 is under Step 2.1.7.
 
 ### Step 2.1.6: Create Dev Subnets
 
-Create four subnets for the development environment. For each one, click **+ Add a subnet**, leave **Subnet purpose** at **Default**, fill in the fields below, leave **Enable private subnet (no default outbound access)** ticked, and click **Add**.
+Create four subnets for the development environment, one after the other:
 
 **Subnet 1: AuthSubnet**
+
+1. Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+2. Fill in the fields:
 
 | Field                | Value        |
 | -------------------- | ------------ |
@@ -287,7 +290,12 @@ Create four subnets for the development environment. For each one, click **+ Add
 | **Starting address** | `10.1.1.0`   |
 | **Size**             | `/24` (256 addresses) |
 
+3. Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
+
 **Subnet 2: WorldSubnet**
+
+1. Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+2. Fill in the fields:
 
 | Field                | Value         |
 | -------------------- | ------------- |
@@ -295,7 +303,12 @@ Create four subnets for the development environment. For each one, click **+ Add
 | **Starting address** | `10.1.2.0`    |
 | **Size**             | `/24`         |
 
+3. Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
+
 **Subnet 3: DatabaseSubnet**
+
+1. Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+2. Fill in the fields:
 
 | Field                | Value            |
 | -------------------- | ---------------- |
@@ -303,7 +316,12 @@ Create four subnets for the development environment. For each one, click **+ Add
 | **Starting address** | `10.1.3.0`       |
 | **Size**             | `/24`            |
 
+3. Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
+
 **Subnet 4: AppServiceSubnet**
+
+1. Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+2. Fill in the fields:
 
 | Field                        | Value                       |
 | ---------------------------- | --------------------------- |
@@ -311,6 +329,8 @@ Create four subnets for the development environment. For each one, click **+ Add
 | **Starting address**         | `10.1.4.0`                  |
 | **Size**                     | `/24`                       |
 | **Delegate subnet to a service** | `Microsoft.Web/serverFarms` |
+
+3. Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
 
 **Delegate subnet to a service** is in the **Subnet Delegation** section at the bottom of the pane: scroll down, open the list, type `serverFarms` in its filter box and pick `Microsoft.Web/serverFarms`. The delegation reserves the subnet for App Service: Lab 3.4 connects the web app to it (VNet integration), and the lab's Bicep template creates the subnet the same way. Leave **Network Policy for Private Endpoints** at **Disabled** and the **Service Endpoints** section empty.
 
