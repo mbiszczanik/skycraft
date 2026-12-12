@@ -1744,5 +1744,21 @@ class TableSectionTests(unittest.TestCase):
         self.assertEqual([i.get("section") for i in items], [None, None])
 
 
+class SearchBoxTests(unittest.TestCase):
+    """'In the search box at the top ..., type **X**' is one global search (#730, Lab 2.1 Step 2.1.1)."""
+
+    def test_the_sentence_is_one_global_search_for_the_typed_name(self) -> None:
+        for text in ("In the search box at the top of the Azure Portal, type **Virtual network**. If it is not listed, "
+                     "click **See more** in **Services**. Click **Virtual network** (service **Network foundation**).",
+                     "In the search box at the top, type **Virtual network** and click the result."):
+            with self.subTest(text=text[:40]):
+                self.assertEqual(parse.list_item(text, 7), {"kind": "search", "labels": ["Virtual network"],
+                                                            "scope": "global", "line": 7})
+
+    def test_a_search_box_named_later_in_an_item_is_read_as_before(self) -> None:
+        item = parse.list_item("Add the tags. In the search box at the top, type **Resource groups**.", 7)
+        self.assertNotEqual(item and item["kind"], "search")
+
+
 if __name__ == "__main__":
     unittest.main()

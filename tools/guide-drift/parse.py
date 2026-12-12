@@ -472,6 +472,9 @@ SEARCH_FOR = re.compile(
     r"\s*\.?\s*$", re.IGNORECASE)
 # What makes a search the Portal's global one rather than the open blade's own search box.
 GLOBAL_SEARCH = re.compile(r"search\s+bar|top\s+search|global\s+search", re.IGNORECASE)
+# 'In the search box at the top ..., type **X**. ... click **X** (service **Y**).' is one search (#730):
+# the rest of the sentence says how to pick the result, which search_portal does.
+SEARCH_BOX = re.compile(r"^in the search box at the top(?: of the [\w ]+?)?, type \*\*(?P<label>[^*]+)\*\*", re.IGNORECASE)
 # Where a verb that states a state may stand (#296): at the item's start, after a comma or a
 # semicolon, after a full stop that ends a sentence, after 'and', 'then' or 'or', or at the start
 # of a chain's step.
@@ -1231,6 +1234,10 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     none. `captions` are the guide's own captions (LAB_CAPTIONS), no UI label in it."""
     if YOUR_SUBSCRIPTION.match(text):
         return {"kind": "action", "labels": [SUBSCRIPTION_TOKEN], "line": number}
+    box = SEARCH_BOX.match(text.strip())
+    if box:
+        return {"kind": "search", "labels": [clean_label(unescape(box.group("label")))], "scope": "global",
+                "line": number}
     s = SEARCH_FOR.match(text.strip())
     if s:
         label = clean_label(unescape(s.group("label")))

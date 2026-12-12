@@ -4258,7 +4258,8 @@ class Runner:
         label with no result is searched once more in the singular, as the Portal names most
         services ('Load balancers' is the service 'Load balancer', 2.3.20)."""
         print(f"'{label}' is not on screen: looking it up in the Portal's search.")
-        for name in (label, label[:-1]) if label.endswith("s") else (label,):
+        page_name = label.rsplit(" | ", 1)[-1]     # 'Network foundation | Virtual networks' is the service's page (#730)
+        for name in (page_name, page_name[:-1]) if page_name.endswith("s") else (page_name,):
             try:
                 element = search_portal(self.page, name, services_only=True,
                                         diagnose=lambda tree: self.save_search_tree(step, tree))
@@ -4572,7 +4573,8 @@ class Runner:
                                        if index in resources
                                        else self.act_on_label(step, item, label, state=states.get(index),
                                                               state_only=index in state_only,
-                                                              from_anywhere=index == 0 and item.get("fromAnywhere", False)))
+                                                              from_anywhere=index == 0 and (item.get("fromAnywhere", False)
+                                                                                           or " | " in label)))
                     if records[-1]["outcome"] == "unknown" or records[-1].get("severity") == "blocking":
                         break
                     if label == REFRESH:
