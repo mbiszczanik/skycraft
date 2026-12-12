@@ -1181,8 +1181,8 @@ def stated_states(text: str, spans: list[tuple[int, int, str]]
     dropped: set[int] = set()
     previous: tuple[int, tuple[bool, bool]] | None = None   # (end, state) of the last label with one
     for index, (start, end, _) in enumerate(spans):
-        if start in dropped:
-            continue                               # a switch's value, read with its label
+        if start in dropped or start in states:
+            continue                  # a switch's value read with its label, or a label of a 'Leave' list
         # What stands before the label is looked for from the end of the span before it on, so
         # an item of n spans is read in linear time, not in time n squared.
         since = spans[index - 1][1] if index else 0
@@ -1192,6 +1192,18 @@ def stated_states(text: str, spans: list[tuple[int, int, str]]
             dropped.add(start)
             previous = None
             continue
+        leave = WORDED_BEFORE.search(masked, since, start)
+        if leave and leave.group("leave"):
+            # 'Leave **A**, **B** and **C** unticked': one state word after the list is every label's (#730).
+            last = index
+            while last + 1 < len(spans) and STATE_LIST.fullmatch(masked, spans[last][1], spans[last + 1][0]):
+                last += 1
+            word = LEAVE_AFTER.match(masked, spans[last][1]) if last > index else None
+            if word:
+                state = (STATE_WORDS[word.group("state").lower()], True)
+                states.update({at: state for at, _, _ in spans[index:last + 1]})
+                previous = (spans[last][1], state)
+                continue
         toggled = toggled_state(masked, spans, index, since) or worded_state(masked, start, end, since)
         if toggled:
             checked, after, value = toggled

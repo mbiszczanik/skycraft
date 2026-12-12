@@ -1760,5 +1760,18 @@ class SearchBoxTests(unittest.TestCase):
         self.assertNotEqual(item and item["kind"], "search")
 
 
+class LeaveListTests(unittest.TestCase):
+    """'Leave **A**, **B** and **C** unticked' states every box of the list (#730, Lab 2.1 Step 2.1.1)."""
+
+    def test_the_state_word_after_the_list_reaches_every_label(self) -> None:
+        item = parse.list_item("Click **Next**. Leave **Alpha**, **Beta** and **Gamma** unticked (see Lab 2.2).", 7)
+        self.assertEqual(item["labels"], ["Next", "Alpha", "Beta", "Gamma"])
+        self.assertEqual((item["unchecked"], item["stateOnly"]), ([1, 2, 3], [1, 2, 3]))
+
+    def test_a_list_without_a_state_word_is_clicked_as_before(self) -> None:
+        item = parse.list_item("Leave **Alpha** and **Beta** as they are.", 7)
+        self.assertNotIn("unchecked", item)
+
+
 if __name__ == "__main__":
     unittest.main()
