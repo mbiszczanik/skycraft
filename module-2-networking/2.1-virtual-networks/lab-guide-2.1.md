@@ -376,16 +376,44 @@ Repeat the process for production:
 
 3. **Security** tab: leave all four boxes unticked.
 4. **Address space** tab: click **Delete address space**, then **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` and warns that it overlaps `platform-skycraft-swc-vnet`; change **Starting address** to `10.2.0.0` and leave **Size** at `/16`.
-5. Add four subnets with **+ Add a subnet**, **Subnet purpose** **Default**, and **Enable private subnet (no default outbound access)** ticked on every one:
+5. Add four subnets, as in Step 2.1.6.
 
-| Subnet Name      | Starting Address | Size |
-| ---------------- | ---------------- | ---- |
-| AuthSubnet       | 10.2.1.0         | /24  |
-| WorldSubnet      | 10.2.2.0         | /24  |
-| DatabaseSubnet   | 10.2.3.0         | /24  |
-| AppServiceSubnet | 10.2.4.0         | /24  |
+For each one, click **+ Add a subnet**, leave **Subnet purpose** at **Default**, fill in the fields below, leave **Enable private subnet (no default outbound access)** ticked, and click **Add**.
 
-For `AppServiceSubnet`, also set **Delegate subnet to a service** to `Microsoft.Web/serverFarms` (**Subnet Delegation**, bottom of the pane), as in Step 2.1.6.
+**Subnet 1: AuthSubnet**
+
+| Field                | Value        |
+| -------------------- | ------------ |
+| **Name**             | `AuthSubnet` |
+| **Starting address** | `10.2.1.0` |
+| **Size**             | `/24`        |
+
+**Subnet 2: WorldSubnet**
+
+| Field                | Value        |
+| -------------------- | ------------ |
+| **Name**             | `WorldSubnet` |
+| **Starting address** | `10.2.2.0` |
+| **Size**             | `/24`        |
+
+**Subnet 3: DatabaseSubnet**
+
+| Field                | Value        |
+| -------------------- | ------------ |
+| **Name**             | `DatabaseSubnet` |
+| **Starting address** | `10.2.3.0` |
+| **Size**             | `/24`        |
+
+**Subnet 4: AppServiceSubnet**
+
+| Field                            | Value                       |
+| -------------------------------- | --------------------------- |
+| **Name**                         | `AppServiceSubnet`          |
+| **Starting address**             | `10.2.4.0`                  |
+| **Size**                         | `/24`                       |
+| **Delegate subnet to a service** | `Microsoft.Web/serverFarms` |
+
+**Delegate subnet to a service** is in **Subnet Delegation** at the bottom of the pane, as in Step 2.1.6.
 
 ![Prod Subnets](./images/step-2.1.8.png)
 
@@ -501,15 +529,32 @@ Add-AzVirtualNetworkPeering -Name 'dev-to-hub' -VirtualNetwork $dev -RemoteVirtu
 
 Fill in the same four sections as in Step 2.1.9, with these values:
 
-| Section                                    | Field or box                                                                                      | Value                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------ |
-| Remote virtual network summary             | **Peering link name**                                                                             | `prod-to-hub`            |
-| Remote virtual network summary             | **Virtual network**                                                                               | `prod-skycraft-swc-vnet` |
-| Remote virtual network peering settings    | **Allow 'prod-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'**                         | Ticked (default)         |
-| Remote virtual network peering settings    | **Allow 'prod-skycraft-swc-vnet' to receive forwarded traffic from 'platform-skycraft-swc-vnet'** | **Tick it**              |
-| Local virtual network summary              | **Peering link name**                                                                             | `hub-to-prod`            |
-| Local virtual network peering settings     | **Allow 'platform-skycraft-swc-vnet' to access 'prod-skycraft-swc-vnet'**                         | Ticked (default)         |
-| Local virtual network peering settings     | **Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'prod-skycraft-swc-vnet'** | **Tick it**              |
+**Remote virtual network summary** (the spoke):
+
+| Field                 | Value                    |
+| --------------------- | ------------------------ |
+| **Peering link name** | `prod-to-hub`            |
+| **Virtual network**   | `prod-skycraft-swc-vnet` |
+
+**Remote virtual network peering settings**:
+
+| Box                                                                                               | Value            |
+| ------------------------------------------------------------------------------------------------- | ---------------- |
+| **Allow 'prod-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'**                         | Ticked (default) |
+| **Allow 'prod-skycraft-swc-vnet' to receive forwarded traffic from 'platform-skycraft-swc-vnet'** | **Tick it**      |
+
+**Local virtual network summary** (the hub):
+
+| Field                 | Value         |
+| --------------------- | ------------- |
+| **Peering link name** | `hub-to-prod` |
+
+**Local virtual network peering settings**:
+
+| Box                                                                                               | Value            |
+| ------------------------------------------------------------------------------------------------- | ---------------- |
+| **Allow 'platform-skycraft-swc-vnet' to access 'prod-skycraft-swc-vnet'**                         | Ticked (default) |
+| **Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'prod-skycraft-swc-vnet'** | **Tick it**      |
 
 Leave **Peering type** at **Virtual network**, the IPv6 box unticked, and the gateway and route server boxes clear. The warning in Step 2.1.9 about the forwarded traffic box applies here too.
 

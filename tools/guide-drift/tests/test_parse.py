@@ -1713,6 +1713,15 @@ class UnreadTableTests(unittest.TestCase):
         items = step_items("### Step 9.9.1: X\n\n1. Fill in:\n\n| Field | Value |\n|---|---|\n| Name | `a` |\n")
         self.assertEqual([i["kind"] for i in items], ["field"])
 
+    def test_no_lab_guide_holds_a_table_the_parser_cannot_read(self) -> None:
+        # 2.1.8, 2.1.10 and 3.2.30 had grid tables (#680); they are form tables per subnet, section and rule now.
+        root = Path(__file__).resolve().parents[3]
+        for guide in sorted(root.glob("module-*/*/lab-guide-*.md")):
+            with self.subTest(guide=guide.name):
+                unread = [(s["id"], i["header"]) for s in parse.parse_guide(guide, root)["steps"]
+                          for i in s["items"] if i["kind"] == "unread"]
+                self.assertEqual(unread, [])
+
 
 if __name__ == "__main__":
     unittest.main()

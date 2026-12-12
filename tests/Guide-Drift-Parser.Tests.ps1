@@ -1504,6 +1504,13 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
             "2.1.9/Allow 'platform-skycraft-swc-vnet' to access 'dev-skycraft-swc-vnet'/checked=0"
             "2.1.9/Allow 'platform-skycraft-swc-vnet' to access 'dev-skycraft-swc-vnet'/stateOnly=0"
             "2.1.9/Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'dev-skycraft-swc-vnet'/checked=0"
+            # 2.1.10 has the same four sections for prod (the grid table became Box tables, #680).
+            "2.1.10/Allow 'prod-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'/checked=0"
+            "2.1.10/Allow 'prod-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'/stateOnly=0"
+            "2.1.10/Allow 'prod-skycraft-swc-vnet' to receive forwarded traffic from 'platform-skycraft-swc-vnet'/checked=0"
+            "2.1.10/Allow 'platform-skycraft-swc-vnet' to access 'prod-skycraft-swc-vnet'/checked=0"
+            "2.1.10/Allow 'platform-skycraft-swc-vnet' to access 'prod-skycraft-swc-vnet'/stateOnly=0"
+            "2.1.10/Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'prod-skycraft-swc-vnet'/checked=0"
             '2.3.11/Enable TCP Reset/checked=0'
             '2.3.12/Enable TCP Reset/checked=0'
             # One per production load balancing rule (world, auth).

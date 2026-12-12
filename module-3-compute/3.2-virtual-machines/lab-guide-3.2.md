@@ -1470,16 +1470,29 @@ Get-AzVmssVM -ResourceGroupName dev-skycraft-swc-rg -VMScaleSetName dev-skycraft
 | Maximum | **4** |
 | Default | **2** |
 
-6. Click **+ Add a rule** and add the scale-out rule; then add the scale-in rule the same way:
+6. Click **+ Add a rule** and add the scale-out rule; then click **+ Add a rule** again and add the scale-in rule the same way:
 
-| Field                    | Scale out           | Scale in            |
-| ------------------------ | ------------------- | ------------------- |
-| Metric name              | Percentage CPU      | Percentage CPU      |
-| Operator                 | Greater than        | Less than           |
-| Metric threshold         | **70**              | **30**              |
-| Duration (minutes)       | **5**               | **5**               |
-| Operation                | Increase count by   | Decrease count by   |
-| Instance count           | **1**               | **1**               |
+**Scale-out rule**
+
+| Field              | Value             |
+| ------------------ | ----------------- |
+| Metric name        | Percentage CPU    |
+| Operator           | Greater than      |
+| Metric threshold   | **70**            |
+| Duration (minutes) | **5**             |
+| Operation          | Increase count by |
+| Instance count     | **1**             |
+
+**Scale-in rule**
+
+| Field              | Value             |
+| ------------------ | ----------------- |
+| Metric name        | Percentage CPU    |
+| Operator           | Less than         |
+| Metric threshold   | **30**            |
+| Duration (minutes) | **5**             |
+| Operation          | Decrease count by |
+| Instance count     | **1**             |
 
 7. Click **Save** at the top
 
