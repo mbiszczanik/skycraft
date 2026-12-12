@@ -627,7 +627,7 @@ Add-AzVirtualNetworkPeering -Name 'prod-to-hub' -VirtualNetwork $prod -RemoteVir
 
 ### Step 2.1.11: Verify Peering Configuration
 
-1. Navigate to **platform-skycraft-swc-vnet**, then under **Settings** (expand it if it is collapsed), click **Peerings**. A new peering can be missing from the list until you click **Refresh**.
+1. Navigate to `platform-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) → **Peerings**. A new peering can be missing from the list until you click **Refresh**.
 2. Verify both peerings are listed (columns **Name**, **Peering sync status**, **Peering state**, **Remote virtual network name**, **Virtual network gateway**, **Cross-tenant**):
 
 | Peering Name | Peering sync status | Peering state | Remote virtual network name |
