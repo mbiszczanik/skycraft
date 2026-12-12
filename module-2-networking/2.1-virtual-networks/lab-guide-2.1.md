@@ -376,35 +376,51 @@ Repeat the process for production:
 
 3. **Security** tab: leave all four boxes unticked.
 4. **Address space** tab: click **Delete address space**, then **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` and warns that it overlaps `platform-skycraft-swc-vnet`; change **Starting address** to `10.2.0.0` and leave **Size** at `/16`.
-5. Add four subnets, as in Step 2.1.6.
-
-For each one, click **+ Add a subnet**, leave **Subnet purpose** at **Default**, fill in the fields below, leave **Enable private subnet (no default outbound access)** ticked, and click **Add**.
+5. Add four subnets, one after the other, as in Step 2.1.6:
 
 **Subnet 1: AuthSubnet**
+
+- Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+- Fill in the fields:
 
 | Field                | Value        |
 | -------------------- | ------------ |
 | **Name**             | `AuthSubnet` |
-| **Starting address** | `10.2.1.0` |
+| **Starting address** | `10.2.1.0`   |
 | **Size**             | `/24`        |
+
+- Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
 
 **Subnet 2: WorldSubnet**
 
-| Field                | Value        |
-| -------------------- | ------------ |
+- Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+- Fill in the fields:
+
+| Field                | Value         |
+| -------------------- | ------------- |
 | **Name**             | `WorldSubnet` |
-| **Starting address** | `10.2.2.0` |
-| **Size**             | `/24`        |
+| **Starting address** | `10.2.2.0`    |
+| **Size**             | `/24`         |
+
+- Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
 
 **Subnet 3: DatabaseSubnet**
 
-| Field                | Value        |
-| -------------------- | ------------ |
+- Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+- Fill in the fields:
+
+| Field                | Value            |
+| -------------------- | ---------------- |
 | **Name**             | `DatabaseSubnet` |
-| **Starting address** | `10.2.3.0` |
-| **Size**             | `/24`        |
+| **Starting address** | `10.2.3.0`       |
+| **Size**             | `/24`            |
+
+- Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
 
 **Subnet 4: AppServiceSubnet**
+
+- Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+- Fill in the fields:
 
 | Field                            | Value                       |
 | -------------------------------- | --------------------------- |
@@ -413,7 +429,8 @@ For each one, click **+ Add a subnet**, leave **Subnet purpose** at **Default**,
 | **Size**                         | `/24`                       |
 | **Delegate subnet to a service** | `Microsoft.Web/serverFarms` |
 
-**Delegate subnet to a service** is in **Subnet Delegation** at the bottom of the pane, as in Step 2.1.6.
+- **Delegate subnet to a service** is in **Subnet Delegation** at the bottom of the pane, as in Step 2.1.6.
+- Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
 
 ![Prod Subnets](./images/step-2.1.8.png)
 
