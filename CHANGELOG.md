@@ -9,6 +9,69 @@ ADR-0007). Sections up to 0.9.0 were written by hand in
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form. Versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.0](https://github.com/mbiszczanik/skycraft/compare/v0.26.0...v0.27.0) (2026-12-12)
+
+
+### Features
+
+* **cost:** compare each manifest Cost with the cost its guide's Leaves Behind section states ([#644](https://github.com/mbiszczanik/skycraft/issues/644)) ([335150d](https://github.com/mbiszczanik/skycraft/commit/335150de4d6dfc6aa6109d8f8b28adb35faedde8))
+* **cost:** price container groups by their vCPU and memory meters ([#628](https://github.com/mbiszczanik/skycraft/issues/628)) ([1c3c448](https://github.com/mbiszczanik/skycraft/commit/1c3c448ca2a51262182d2c4272a317072d66fb67))
+* **guide-drift:** operate the Portal controls Lab 1.3 runs stopped at, rebased onto chain G (Refs [#342](https://github.com/mbiszczanik/skycraft/issues/342)) ([#611](https://github.com/mbiszczanik/skycraft/issues/611)) ([eacb2ff](https://github.com/mbiszczanik/skycraft/commit/eacb2ff4a87222948a82869266c4820437eeb557))
+* **guide-drift:** read and answer a run through files with -ConsoleDirectory ([#632](https://github.com/mbiszczanik/skycraft/issues/632)) ([755dc71](https://github.com/mbiszczanik/skycraft/commit/755dc714df8a63755b11c295b1703b1cc1e4fa02))
+* **guide-drift:** the alert conditions table of Lab 1.3 is entered row by row (Refs [#680](https://github.com/mbiszczanik/skycraft/issues/680)) ([#712](https://github.com/mbiszczanik/skycraft/issues/712)) ([6c7b47e](https://github.com/mbiszczanik/skycraft/commit/6c7b47e12d4d84eb937b8ef7560c9c47c0ccb796))
+* **lab-cycle:** a NotIdempotent lab fails the cycle ([#630](https://github.com/mbiszczanik/skycraft/issues/630)) ([9621270](https://github.com/mbiszczanik/skycraft/commit/962127095bc199fde551155e9e1ba12dce4cbff4))
+
+
+### Bug Fixes
+
+* **ci:** unroll the code scanning API arrays the CodeQL gate reads ([#645](https://github.com/mbiszczanik/skycraft/issues/645)) ([a1162b7](https://github.com/mbiszczanik/skycraft/commit/a1162b76ab8909a33142d576e0a2488f41f97ac3))
+* **guide-drift:** 'Click your subscription' opens the run's subscription in the replay ([#713](https://github.com/mbiszczanik/skycraft/issues/713)) ([#715](https://github.com/mbiszczanik/skycraft/issues/715)) ([8eefc65](https://github.com/mbiszczanik/skycraft/commit/8eefc65b7a0019e41625c0b51527fecfa9fdf98d))
+* **guide-drift:** a bare label named by aria-label gives way to the control beside it ([#697](https://github.com/mbiszczanik/skycraft/issues/697)) ([902bf78](https://github.com/mbiszczanik/skycraft/commit/902bf7816d092e6f419293f5aa4e99c427a3e1fe))
+* **guide-drift:** a failed deployment is reported with the error banner above its heading ([#706](https://github.com/mbiszczanik/skycraft/issues/706)) ([#707](https://github.com/mbiszczanik/skycraft/issues/707)) ([d835557](https://github.com/mbiszczanik/skycraft/commit/d83555700cd66a961d9f461bdfb0a3e8e95605db))
+* **guide-drift:** a greyed-out box already in a field row's state is already set ([#663](https://github.com/mbiszczanik/skycraft/issues/663)) ([7c42dfe](https://github.com/mbiszczanik/skycraft/commit/7c42dfeeda7d63ae7631ad7e6e7cf6d58f00147c))
+* **guide-drift:** a menu group the guide says to expand is a place, not a step ([#653](https://github.com/mbiszczanik/skycraft/issues/653)) ([2bacbad](https://github.com/mbiszczanik/skycraft/commit/2bacbade79e064edcac6c67713b14dd1a2eb79f8))
+* **guide-drift:** a refusal the step expects is a match, and an icon glyph no longer hides the error text ([#699](https://github.com/mbiszczanik/skycraft/issues/699)) ([a099b3f](https://github.com/mbiszczanik/skycraft/commit/a099b3f9ef012494210f7d4b0add296605a66309))
+* **guide-drift:** a search result is named by its own name, not with the resource type after it ([#685](https://github.com/mbiszczanik/skycraft/issues/685)) ([fa8cd13](https://github.com/mbiszczanik/skycraft/commit/fa8cd139f53d9d2a80f206d3d22a813287b1a8f6))
+* **guide-drift:** a tab the blade's sticky title covers is scrolled to and found ([#708](https://github.com/mbiszczanik/skycraft/issues/708)) ([#709](https://github.com/mbiszczanik/skycraft/issues/709)) ([a89fde0](https://github.com/mbiszczanik/skycraft/commit/a89fde010adc42b5b7dc9a93d0f38d9531fe8390))
+* **guide-drift:** a tag's value goes into the row of its name when typing commits the row before ([#671](https://github.com/mbiszczanik/skycraft/issues/671)) ([e7e6593](https://github.com/mbiszczanik/skycraft/commit/e7e6593befd68ff048ed9801ddb6067b572eed8c))
+* **guide-drift:** an Expected Result the guide puts in the notification bell is looked for there ([#710](https://github.com/mbiszczanik/skycraft/issues/710)) ([#711](https://github.com/mbiszczanik/skycraft/issues/711)) ([854c32d](https://github.com/mbiszczanik/skycraft/commit/854c32dcc397f5e335e7807c968a9cb0cbf69d6e))
+* **guide-drift:** click Refresh again while the resource named after it is not listed yet ([#681](https://github.com/mbiszczanik/skycraft/issues/681)) ([420c9d3](https://github.com/mbiszczanik/skycraft/commit/420c9d349fa77e29782813b4952b48c9dd0be49d))
+* **guide-drift:** close a callout the Portal opens over a form before asking ([#661](https://github.com/mbiszczanik/skycraft/issues/661)) ([0a07549](https://github.com/mbiszczanik/skycraft/commit/0a075499873390c34ccbc31ee24dba1be9d897c0))
+* **guide-drift:** fill a radio group reached by its role, and name a radio before its description ([#662](https://github.com/mbiszczanik/skycraft/issues/662)) ([e1d70c9](https://github.com/mbiszczanik/skycraft/commit/e1d70c91d9ddfd211db4139d835976b262f8dfb0))
+* **guide-drift:** find a field beside its visible label and a label with the billing currency ([#676](https://github.com/mbiszczanik/skycraft/issues/676)) ([16e3b97](https://github.com/mbiszczanik/skycraft/commit/16e3b976b0f12ea287d8d4f6e00b95d0a6019fb0))
+* **guide-drift:** keep a check text the guide itself holds, and say which words matched a seen name ([#667](https://github.com/mbiszczanik/skycraft/issues/667)) ([415cad2](https://github.com/mbiszczanik/skycraft/commit/415cad204c9e2743e612ba064c8b458fd7f46dc1))
+* **guide-drift:** keep one recorded decision per occurrence of a label a step names twice ([#636](https://github.com/mbiszczanik/skycraft/issues/636)) ([6160512](https://github.com/mbiszczanik/skycraft/commit/6160512acaddc659c4401183ae3d6130778e4a15))
+* **guide-drift:** open a resource named in a chain from the Portal's search ([#652](https://github.com/mbiszczanik/skycraft/issues/652)) ([5537d56](https://github.com/mbiszczanik/skycraft/commit/5537d568f83831dd80d2039730e82e1ade94aacb))
+* **guide-drift:** open the service a Navigate to item names by the Portal's search when it is not on screen ([#690](https://github.com/mbiszczanik/skycraft/issues/690)) ([cee0004](https://github.com/mbiszczanik/skycraft/commit/cee000403cd4bc4b1b93f50fa6ccc435a7355d58))
+* **guide-drift:** read 'In the Azure Portal, search for' as a Portal search ([#648](https://github.com/mbiszczanik/skycraft/issues/648)) ([805b85a](https://github.com/mbiszczanik/skycraft/commit/805b85abf3b75e25f2f53b2b7429b33db75211ad))
+* **guide-drift:** read Box tables, flag tables the parser cannot read, and catch a refused submit ([#688](https://github.com/mbiszczanik/skycraft/issues/688)) ([68bf71d](https://github.com/mbiszczanik/skycraft/commit/68bf71d169bdeef5280e2c3a7e7d2bb451bb53c6))
+* **guide-drift:** read the subscription's current name from Azure for the Subscription field ([#666](https://github.com/mbiszczanik/skycraft/issues/666)) ([5f4cfd0](https://github.com/mbiszczanik/skycraft/commit/5f4cfd098b32bc23bd98f536cb5a35c7a7435d97))
+* **guide-drift:** redact a subscription name that holds the tenant name whole, and refuse a lateLabels key that names no label ([#694](https://github.com/mbiszczanik/skycraft/issues/694)) ([09b5e52](https://github.com/mbiszczanik/skycraft/commit/09b5e52f72d10add5010662853e725ab94ef535a))
+* **guide-drift:** replay a recorded control shown once per list row through the row lookup ([#642](https://github.com/mbiszczanik/skycraft/issues/642)) ([93cdf02](https://github.com/mbiszczanik/skycraft/commit/93cdf025f161bc47863dd0891a35c2dd4bdbb035))
+* **guide-drift:** replay Lab 1.3 step 1.3.9 live: state-verb pins, frame reload, row pick, list filter ([#608](https://github.com/mbiszczanik/skycraft/issues/608)) ([a522157](https://github.com/mbiszczanik/skycraft/commit/a52215731215edb45374c0ea9a294995c2040261))
+* **guide-drift:** take the command bar's button when an empty list repeats it in its content ([#668](https://github.com/mbiszczanik/skycraft/issues/668)) ([acc9129](https://github.com/mbiszczanik/skycraft/commit/acc9129fab5f405e9401f8de6ab3d4bbbdbdbb5a))
+* **guide-drift:** the Add filter items of Lab 1.3 pick the tag name and value and apply the filter ([#721](https://github.com/mbiszczanik/skycraft/issues/721)) ([44f6bdc](https://github.com/mbiszczanik/skycraft/commit/44f6bdcb159fb2b324afa41aaea7778eba2bb744))
+* **guide-drift:** the Bastion and load balancer create forms go through the replay ([#705](https://github.com/mbiszczanik/skycraft/issues/705)) ([ab30813](https://github.com/mbiszczanik/skycraft/commit/ab30813ef4969e9eee496dd1e65521fa37434ed7))
+* **guide-drift:** the Cost analysis filter list is narrowed through its text box (Refs [#718](https://github.com/mbiszczanik/skycraft/issues/718)) ([#720](https://github.com/mbiszczanik/skycraft/issues/720)) ([afdd65a](https://github.com/mbiszczanik/skycraft/commit/afdd65aae5d6a40d4bcf2fefb208d2132ecf7a68))
+* **guide-drift:** the date range button of Lab 1.3 Step 1.3.18 is opened before its option is picked ([#716](https://github.com/mbiszczanik/skycraft/issues/716)) ([#719](https://github.com/mbiszczanik/skycraft/issues/719)) ([689eca9](https://github.com/mbiszczanik/skycraft/commit/689eca90dcc10c519e34c702f2add17cbbba63f1))
+* **guide-drift:** the VIEW options of Lab 1.3 Step 1.3.18 are picked from a list opened again for each ([#714](https://github.com/mbiszczanik/skycraft/issues/714)) ([#717](https://github.com/mbiszczanik/skycraft/issues/717)) ([39ee993](https://github.com/mbiszczanik/skycraft/commit/39ee993adb610101ee14ae9ea78d529cde2ffa06))
+* **guide-drift:** type a tag's value into the row of its name ([#664](https://github.com/mbiszczanik/skycraft/issues/664)) ([c50ff71](https://github.com/mbiszczanik/skycraft/commit/c50ff7104b915c693bad7d0d7a8a438c5a2c7c72))
+* **guide-drift:** wait for the Portal's template validation before a greyed-out Create counts as disabled ([#665](https://github.com/mbiszczanik/skycraft/issues/665)) ([cc632bf](https://github.com/mbiszczanik/skycraft/commit/cc632bf37bbd3276c4362e83f823e174175d6fad))
+* **lab-2.2:** the Bastion is created in zones 1, 2, 3 by the guide, the script and Bicep ([#695](https://github.com/mbiszczanik/skycraft/issues/695)) ([#725](https://github.com/mbiszczanik/skycraft/issues/725)) ([62f9c28](https://github.com/mbiszczanik/skycraft/commit/62f9c28a2be7cc95dbf182008f7028bbbc857c37))
+* **lab-3.2:** Deploy-Bicep.ps1 stops before the deployment when the size's family has no free cores ([#726](https://github.com/mbiszczanik/skycraft/issues/726)) ([#727](https://github.com/mbiszczanik/skycraft/issues/727)) ([1a04459](https://github.com/mbiszczanik/skycraft/commit/1a04459a5311b6be9c6451097b862764ea165868))
+* **lab-3.2:** the lab cycle deploys Lab 3.2 with Standard_D2als_v6, the 4 GB size with quota (Refs [#726](https://github.com/mbiszczanik/skycraft/issues/726)) ([#728](https://github.com/mbiszczanik/skycraft/issues/728)) ([5d2607f](https://github.com/mbiszczanik/skycraft/commit/5d2607f6ff2228ff9adc422f3c4c8516da678de2))
+
+
+### Documentation
+
+* **guides:** open each resource by search before acting in it (Labs 1.3, 2.1, 3.2, 5.2) ([#686](https://github.com/mbiszczanik/skycraft/issues/686)) ([e9649fb](https://github.com/mbiszczanik/skycraft/commit/e9649fbf57bc053d3a65f6341f753134e626b05e))
+* **guides:** open each resource group and the prod load balancer by the Portal's search ([#696](https://github.com/mbiszczanik/skycraft/issues/696)) ([def4876](https://github.com/mbiszczanik/skycraft/commit/def4876e64fe52619ea96b4dc674b35583b0c4c5))
+* **lab-1.3:** Step 1.3.10 searches for Policy before it clicks Compliance ([#682](https://github.com/mbiszczanik/skycraft/issues/682)) ([c968258](https://github.com/mbiszczanik/skycraft/commit/c9682580d19d24e8eeb461e0a3a37a9523005347))
+* **lab-1.3:** Step 1.3.10 starts from the Portal's search and returns to Policy by the breadcrumb before Remediation ([#724](https://github.com/mbiszczanik/skycraft/issues/724)) ([44f4c0b](https://github.com/mbiszczanik/skycraft/commit/44f4c0b32bbb7eb96aec905494cc8b000e35d957))
+* **lab-1.3:** Step 1.3.6 opens the resource group list by searching instead of closing an unnamed pane ([#678](https://github.com/mbiszczanik/skycraft/issues/678)) ([38575dc](https://github.com/mbiszczanik/skycraft/commit/38575dccf44da697d81f2b8add9d39f7c7f0cd29))
+* **module-1:** Step 1.3.14 names the confirm button of the lock deletion ([#702](https://github.com/mbiszczanik/skycraft/issues/702)) ([e89131d](https://github.com/mbiszczanik/skycraft/commit/e89131daf172e08f18b83e467a044279bd1ac749))
+* **module-2:** Steps 2.2.10, 2.2.11 and 2.3.8 follow the Bastion and load balancer forms ([#704](https://github.com/mbiszczanik/skycraft/issues/704)) ([eef9921](https://github.com/mbiszczanik/skycraft/commit/eef9921f26e96efcf963696e4130079ea1e5b7b9))
+
 ## [0.26.0](https://github.com/mbiszczanik/skycraft/compare/v0.25.0...v0.26.0) (2026-12-06)
 
 
