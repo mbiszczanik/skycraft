@@ -642,8 +642,8 @@ def resource_name(recording: dict, name: str) -> str | None:
 
 # Checkbox and toggle states as the guides write them: '✅ Checked', '❌ Unchecked', '☐',
 # 'Enabled', `Uncheck`, 'leave unchecked'. Matched per word, not as the whole value.
-CHECKED_WORDS = {"✅", "✔", "checked", "check", "enabled", "yes", "on", "true"}
-UNCHECKED_WORDS = {"☐", "❌", "✗", "unchecked", "uncheck", "disabled", "no", "off", "false"}
+CHECKED_WORDS = {"✅", "✔", "checked", "check", "ticked", "tick", "enabled", "yes", "on", "true"}
+UNCHECKED_WORDS = {"☐", "❌", "✗", "unchecked", "uncheck", "unticked", "untick", "disabled", "no", "off", "false"}
 
 
 # A remark after a state: '✅ Checked (or uncheck if already have Defender)' (3.2.5).

@@ -1779,5 +1779,13 @@ class AbsentControlTests(unittest.TestCase):
         self.assertEqual(item["labels"], ["Add IPv4 address space"])
 
 
+class TickedValueTests(unittest.TestCase):
+    def test_ticked_is_a_check_box_state(self):
+        from recording import checkbox_state
+
+        self.assertIs(checkbox_state("Ticked (leave as it is)"), True)
+        self.assertIs(checkbox_state("Unticked"), False)
+
+
 if __name__ == "__main__":
     unittest.main()
