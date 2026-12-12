@@ -276,7 +276,12 @@
             # Deploy-Bicep.ps1 without -SkipEncryption (about 2 hours; the script waits up to 180
             # minutes) and give the phase a 4 hour limit.
             # 30 minutes: the 2.2-minute measurement below is this unencrypted path.
-            Deploy       = @{ Force = $true; SkipEncryption = $true }
+            # -VmSize Standard_D2als_v6 (2 vCPU, 4 GB, AMD): the test subscription has no cores in the Bsv2 and
+            # Basv2 families in Sweden Central (#726), and B v1 and D v3 are not offered there (#615). The v6 sizes
+            # cannot use Azure Disk Encryption, which this phase skips anyway. The Cost below is the guide's figure
+            # for the default size (the cost check compares it with the guide); Standard_D2als_v6 costs about twice
+            # as much (about 1.85 EUR per VM per day).
+            Deploy       = @{ Force = $true; SkipEncryption = $true; VmSize = 'Standard_D2als_v6' }
             PostDeploy   = $null
             Test         = @{}
             DependsOn    = @('2.2', '2.3')

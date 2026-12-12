@@ -19,6 +19,7 @@
 
 .PARAMETER VmSize
     Azure VM size (B-series v2 or D-series v6; B v1 and D v3 are not offered in Sweden Central on this subscription, #615). Default: Standard_B2ls_v2
+    Standard_D2als_v6 (2 vCPU, 4 GB) is the 4 GB size to use when the B v2 families have no quota (#726).
     The D v6 sizes do not support Azure Disk Encryption: with -EncryptionStrategy AzureDiskEncryption they need -SkipEncryption.
 
 .PARAMETER EncryptionStrategy
@@ -81,7 +82,7 @@ param(
     [string]$Environment = 'dev',
 
     [Parameter()]
-    [ValidateSet('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2s_v6', 'Standard_D4s_v6')]
+    [ValidateSet('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2als_v6', 'Standard_D2s_v6', 'Standard_D4s_v6')]
     [string]$VmSize = 'Standard_B2ls_v2',
 
     [Parameter()]
@@ -202,6 +203,7 @@ $sizeQuota = [ordered]@{
     Standard_B2s_v2   = @{ Family = 'standardBsv2Family';  Cores = 2 }
     Standard_B2als_v2 = @{ Family = 'standardBasv2Family'; Cores = 2 }
     Standard_B2as_v2  = @{ Family = 'standardBasv2Family'; Cores = 2 }
+    Standard_D2als_v6 = @{ Family = 'standardDalv6Family'; Cores = 2 }
     Standard_D2s_v6   = @{ Family = 'StandardDsv6Family';  Cores = 2 }
     Standard_D4s_v6   = @{ Family = 'StandardDsv6Family';  Cores = 4 }
 }
