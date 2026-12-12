@@ -573,7 +573,7 @@ Add-AzVirtualNetworkPeering -Name 'dev-to-hub' -VirtualNetwork $dev -RemoteVirtu
 
 ### Step 2.1.10: Peer Hub to Prod (Hub Side)
 
-1. Still in **platform-skycraft-swc-vnet**, under **Settings** (expand it if it is collapsed), click **Peerings**.
+1. Still in `platform-skycraft-swc-vnet`, under **Settings** (expand it if it is collapsed), click **Peerings**.
 2. Click **+ Add**.
 
 Fill in the same four sections as in Step 2.1.9, with these values:
