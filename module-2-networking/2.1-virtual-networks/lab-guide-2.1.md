@@ -461,7 +461,7 @@ Repeat the process for production:
 | **Size**                         | `/24`                       |
 | **Delegate subnet to a service** | `Microsoft.Web/serverFarms` |
 
-- **Delegate subnet to a service** is in **Subnet Delegation** at the bottom of the pane, as in Step 2.1.6.
+**Delegate subnet to a service** is in **Subnet Delegation** at the bottom of the pane, as in Step 2.1.6.
 - Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
 
 ![Prod Subnets](./images/step-2.1.8.png)
