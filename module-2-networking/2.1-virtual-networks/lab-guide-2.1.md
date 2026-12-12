@@ -664,7 +664,7 @@ Create public IPs for future load balancers (used in Lab 2.3).
 **Dev Load Balancer Public IP**:
 
 1. In the search box at the top, type **Public IP address** and click **Public IP address** (service **Network foundation**).
-2. Click **+ Create**. The tabs are **Basics**, **DDoS Protection**, **Tags** and **Review + create**.
+2. Click **+ Create**. The tabs are Basics, DDoS Protection, Tags and Review + create.
 3. On the **Basics** tab, fill in:
 
 | Field                      | Value                           |
@@ -703,14 +703,33 @@ Leave **Idle timeout (minutes)** at `4` and **DNS name label** empty.
 
 **Prod Load Balancer Public IP**:
 
-1. Repeat items 1 to 6 with these differences:
+1. In the search box at the top, type **Public IP address** and click **Public IP address** (service **Network foundation**).
+2. Click **+ Create**.
+3. On the **Basics** tab, fill in:
 
-| Field                      | Value                      |
-| -------------------------- | -------------------------- |
-| **Resource group**         | `prod-skycraft-swc-rg`     |
-| **Region**                 | **Sweden Central**         |
-| **Name**                   | `prod-skycraft-swc-lb-pip` |
-| Tag **Environment**        | Production                 |
+| Field                      | Value                             |
+| -------------------------- | --------------------------------- |
+| **Subscription**           | Your subscription                 |
+| **Resource group**         | `prod-skycraft-swc-rg`            |
+| **Region**                 | **Sweden Central**                |
+| **Name**                   | `prod-skycraft-swc-lb-pip`        |
+| **SKU**                    | **Standard**                      |
+| **Availability zone**      | **Zone-redundant** (default)      |
+| **Tier**                   | **Regional**                      |
+| **IP address assignment**  | Static (fixed text, not a choice) |
+| **Routing preference**     | **Microsoft network**             |
+
+4. Click **Next** to open the **DDoS Protection** tab and leave it as it is.
+5. Click **Next** to open the **Tags** tab and add the tags:
+
+| Name        | Value      |
+| ----------- | ---------- |
+| Project     | SkyCraft   |
+| Environment | Production |
+| CostCenter  | MSDN       |
+| Owner       | mbiszczanik |
+
+6. Click **Review + create**, then **Create**.
 
 > **Warning**: **Resource group** is pre-filled with the group you used last (`dev-skycraft-swc-rg`). Change it to `prod-skycraft-swc-rg`.
 
