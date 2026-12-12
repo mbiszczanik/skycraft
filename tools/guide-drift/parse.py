@@ -551,6 +551,8 @@ BOX_STATES = {"ticked": (True, True), "tick it": (True, False),
 # A line that asks for a table's rows to be entered: 'Fill in three rows ...:', 'Add four subnets
 # ...:', '... with these values:' (#680). Its text, markup stripped, ends with a colon.
 TABLE_INTRO = re.compile(r"\b(?:fill in|add|create|enter|with these values)\b", re.IGNORECASE)
+# 'there is no text box and no **Add** button' names a control that is absent, nothing to click (#730).
+NEGATED = re.compile(r"\bno\s+$", re.IGNORECASE)
 # A line that only captions the table after it: '**Remote virtual network summary** (the spoke):' (#730).
 TABLE_CAPTION = re.compile(r"^\*\*(?P<caption>[^*]+?)\*\*\s*(?:\([^)]*\))?\s*:?\s*$")
 
@@ -1188,7 +1190,8 @@ def stated_states(text: str, spans: list[tuple[int, int, str]]
         since = spans[index - 1][1] if index else 0
         if ((UNDER.search(masked, since, start) and not UNDER_TAB.match(masked, end))
                 or (IN_PLACE.search(masked, since, start) and PLACE_KIND.match(masked, end))
-                or EXPAND_GROUP.match(masked, end)):
+                or EXPAND_GROUP.match(masked, end)
+                or NEGATED.search(masked, since, start)):
             dropped.add(start)
             previous = None
             continue
