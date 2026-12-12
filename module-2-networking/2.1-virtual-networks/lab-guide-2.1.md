@@ -269,7 +269,13 @@ New-AzVirtualNetwork -ResourceGroupName 'platform-skycraft-swc-rg' -Name 'platfo
 
 3. Click **Next** to open the **Security** tab and leave all four boxes unticked, as in Step 2.1.1.
 4. Click **Next** to open the **Address space** tab and click **Delete address space** (this removes the range and the `default` subnet).
-5. Click **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` again and warns "This address prefix overlaps with virtual network 'platform-skycraft-swc-vnet'. If you intend to peer these virtual networks, change the address space." Change **Starting address** to `10.1.0.0` and leave **Size** at `/16`.
+5. Click **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` again and warns "This address prefix overlaps with virtual network 'platform-skycraft-swc-vnet'. If you intend to peer these virtual networks, change the address space."
+6. Change the address range:
+
+| Field                | Value      |
+| -------------------- | ---------- |
+| **Starting address** | `10.1.0.0` |
+| **Size**             | `/16`      |
 
 **Expected Result**: The **Address space** tab lists `10.1.0.0/16` and no subnet.
 
@@ -395,7 +401,13 @@ Repeat the process for production:
 > **Warning**: **Resource group** is pre-filled with the group you used last, which is now `dev-skycraft-swc-rg`. Change it to `prod-skycraft-swc-rg`. A production network in the dev group means deleting it and building it again, and `Test-Lab.ps1` would not find it.
 
 3. **Security** tab: leave all four boxes unticked.
-4. **Address space** tab: click **Delete address space**, then **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` and warns that it overlaps `platform-skycraft-swc-vnet`; change **Starting address** to `10.2.0.0` and leave **Size** at `/16`.
+4. **Address space** tab: click **Delete address space**, then **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` and warns that it overlaps `platform-skycraft-swc-vnet`. Change the address range:
+
+| Field                | Value      |
+| -------------------- | ---------- |
+| **Starting address** | `10.2.0.0` |
+| **Size**             | `/16`      |
+
 5. Add four subnets, one after the other, as in Step 2.1.6:
 
 **Subnet 1: AuthSubnet**
