@@ -548,6 +548,8 @@ BOX_STATES = {"ticked": (True, True), "tick it": (True, False),
 # A line that asks for a table's rows to be entered: 'Fill in three rows ...:', 'Add four subnets
 # ...:', '... with these values:' (#680). Its text, markup stripped, ends with a colon.
 TABLE_INTRO = re.compile(r"\b(?:fill in|add|create|enter|with these values)\b", re.IGNORECASE)
+# A line that only captions the table after it: '**Remote virtual network summary** (the spoke):' (#730).
+TABLE_CAPTION = re.compile(r"^\*\*(?P<caption>[^*]+?)\*\*\s*(?:\([^)]*\))?\s*:?\s*$")
 
 NON_UI_BOLD = {
     "Expected Result", "Note", "Tip", "Important", "Warning", "Why", "SkyCraft Choice",
@@ -1310,6 +1312,7 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
     images: list[str] = []
     in_table = False
     form: str | None = None               # "field", "tag", "box" or None (informational) for this table
+    caption: str | None = None            # the bold caption line right before this table (#730)
     before = ""                           # the last line with text before a table
     numbered = False                      # a numbered item came before: the step's lists have begun
     for number, line in lines:
@@ -1324,12 +1327,16 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
                 continue
             if not in_table:
                 in_table, form = True, table_form(cells)   # the header row
+                caption_match = TABLE_CAPTION.match(before.strip())
+                caption = strip_value_markup(caption_match.group("caption")) if caption_match else None
                 if form is None and len(filled) >= 2 and numbered and introduces_table(before):
                     # Rows to enter that no rule reads: the runner must not pass the step (#680).
                     items.append({"kind": "unread", "header": " | ".join(strip_value_markup(c) for c in cells),
                                   "line": number})
                 continue
             item = table_row_item(cells, form, number)
+            if item and item["kind"] == "field" and caption:
+                item["caption"] = caption          # kept as 'section' only where it tells equal labels apart
         else:
             in_table = False
             if line.strip():
@@ -1339,7 +1346,23 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
             item = list_item(li.group("text"), number, captions) if li else None
         if item:
             items.append(item)
-    return items, images
+    return name_sections(items), images
+
+
+def name_sections(items: list[dict]) -> list[dict]:
+    """A field that comes more than once under different table captions gets the caption as its
+    'section' (#730: 2.1.9's 'Peering link name' under 'Remote virtual network summary' and under
+    'Local virtual network summary'): the runner looks it up under the heading of that name. The
+    caption of any other field is dropped."""
+    captions: dict[str, set[str]] = {}
+    for item in items:
+        if "caption" in item:
+            captions.setdefault(item["label"], set()).add(item["caption"])
+    for item in items:
+        caption = item.pop("caption", None)
+        if caption and len(captions[item["label"]]) > 1:
+            item["section"] = caption
+    return items
 
 
 def parse_guide(guide: Path, repo_root: Path | None = None) -> dict:

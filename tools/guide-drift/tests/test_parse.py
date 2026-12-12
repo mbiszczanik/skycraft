@@ -1714,5 +1714,35 @@ class UnreadTableTests(unittest.TestCase):
         self.assertEqual([i["kind"] for i in items], ["field"])
 
 
+class TableSectionTests(unittest.TestCase):
+    """A field that comes under two table captions gets the caption as its 'section' (#730);
+    the shape is Lab 2.1 Step 2.1.9."""
+
+    PEERING = (
+        "### Step 9.9.1: Peer\n\n1. Click **+ Add**.\n\n"
+        "**Remote virtual network summary** (the spoke):\n\n"
+        "| Field | Value |\n|---|---|\n| **Peering link name** | `a-to-b` |\n| **Virtual network** | `b` |\n\n"
+        "**Local virtual network summary** (the hub):\n\n"
+        "| Field | Value |\n|---|---|\n| **Peering link name** | `b-to-a` |\n")
+
+    def test_a_label_under_two_captions_gets_each_caption_as_its_section(self) -> None:
+        items = [i for i in step_items(self.PEERING) if i["kind"] == "field"]
+        self.assertEqual([(i["label"], i.get("section")) for i in items],
+                         [("Peering link name", "Remote virtual network summary"),
+                          ("Virtual network", None),
+                          ("Peering link name", "Local virtual network summary")])
+        self.assertNotIn("caption", items[0])
+
+    def test_a_label_under_one_caption_only_keeps_no_section(self) -> None:
+        items = step_items("### Step 9.9.1: X\n\n1. Fill in:\n\n**Basics**:\n\n"
+                           "| Field | Value |\n|---|---|\n| **Name** | `a` |\n")
+        self.assertEqual([i.get("section") for i in items], [None])
+
+    def test_a_table_without_a_caption_line_gives_no_section(self) -> None:
+        items = step_items("### Step 9.9.1: X\n\n1. Fill in the first:\n\n| Field | Value |\n|---|---|\n| Name | `a` |\n\n"
+                           "2. Fill in the second:\n\n| Field | Value |\n|---|---|\n| Name | `b` |\n")
+        self.assertEqual([i.get("section") for i in items], [None, None])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1668,14 +1668,22 @@ def field_kind(element: Locator) -> tuple[str, str | None]:
     return what, None
 
 
-def one_field(found: list[Locator]) -> Locator | None:
+RADIO_KINDS = ("radio", "input[type=radio]")     # a check box named like a text box stays ambiguous (#730)
+FRAME_URL_JS = "() => location.href"
+
+
+def one_field(found: list[Locator], prefer_frame: str | None = None) -> Locator | None:
     """The field among the elements a label matches: the only one, or else the only one that
     takes a value, or else the only button that opens a list (field_kind), or else the only
     radiogroup holding radios (Policy enforcement: a <label>, a wrapper <div> and the radiogroup
     all carry the name). Fluent UI forms put more than the field under a label ('Group
     description' and its info icon). Raises Ambiguous naming what matched ('textarea, button'),
     so a live run shows what collided, and whenever one of them could not be inspected: it may
-    be the field, and dropping it would be a guess."""
+    be the field, and dropping it would be a guess. When that is still several, the only one that
+    is no radio wins (#730: Peering type's radio and the remote network's combo box
+    are both named 'Virtual network'), then the only one in the frame `prefer_frame` names, the
+    blade the previous field was filled in (#730: the Add a subnet pane over the Create virtual
+    network form, both with a 'Starting address')."""
     if len(found) <= 1:
         return found[0] if found else None
     kinds = [field_kind(element) for element in found]
@@ -1690,6 +1698,17 @@ def one_field(found: list[Locator]) -> Locator | None:
             return picked[0]
         if picked:
             break
+    if inspected:
+        unchecked = [element for element, (what, _) in zip(found, kinds) if what not in RADIO_KINDS]
+        if len(unchecked) == 1:
+            return unchecked[0]
+        if prefer_frame:
+            try:
+                here = [element for element in found if element.evaluate(FRAME_URL_JS, timeout=1000) == prefer_frame]
+            except PlaywrightError:
+                here = []
+            if len(here) == 1:
+                return here[0]
     raise Ambiguous(f"{len(found)} visible elements match ({', '.join(what for what, _ in kinds)})")
 
 
@@ -1714,7 +1733,48 @@ BARE_LABEL_JS = ("e => e.tagName === 'LABEL' && !e.querySelector("
                  "'input, select, textarea, button, [role=combobox], [role=textbox], [role=radio], [role=checkbox]')")
 
 
-def find_field(page: Page, label: str) -> Locator | None:
+SECTION_CONTROLS = "input,textarea,select,[role=combobox],[role=radiogroup],[role=spinbutton],[role=switch]"
+
+# The controls between the heading of `section` and the next heading of its level whose name is the
+# label, or ends with it ('Remote peering link name' for 'Peering link name'): indexes into
+# SECTION_CONTROLS' matches (#730). Radios and check boxes give way when one other control matches.
+SECTION_JS = """([section, label, controls]) => {
+  const norm = s => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  const want = norm(section), name = norm(label);
+  const heads = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]')];
+  const all = [...document.querySelectorAll(controls)];
+  const hits = [];
+  heads.forEach((h, i) => {
+    if (!norm(h.textContent).startsWith(want)) return;
+    const next = heads.slice(i + 1).find(x => x.tagName === h.tagName);
+    all.forEach((c, j) => {
+      if (!(h.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+      if (next && !(c.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+      const n = norm(c.getAttribute('aria-label') || (c.labels && c.labels[0] ? c.labels[0].textContent : ''));
+      if (n === name || n.endsWith(' ' + name)) hits.push([j, c.getAttribute('type') || c.getAttribute('role') || '']);
+    });
+  });
+  const plain = hits.filter(([, kind]) => !['radio', 'checkbox', 'switch'].includes(kind));
+  return (plain.length === 1 ? plain : hits).map(([j]) => j);
+}"""
+
+
+def find_in_section(page: Page, label: str, section: str) -> Locator | None:
+    """The one control named `label` (or ending with it) under the heading that starts with
+    `section`, in any frame (parse.py's 'section', #730); None when no heading or no such control
+    is there, or when several are."""
+    found: list[Locator] = []
+    for frame in all_frames(page):
+        try:
+            indexes = frame.evaluate(SECTION_JS, [section, label, SECTION_CONTROLS])
+            controls = frame.locator(SECTION_CONTROLS)
+            found += [controls.nth(index) for index in indexes if controls.nth(index).is_visible()]
+        except PlaywrightError:     # the frame detached or navigated
+            continue
+    return found[0] if len(found) == 1 else None
+
+
+def find_field(page: Page, label: str, section: str | None = None, prefer_frame: str | None = None) -> Locator | None:
     """The element the label belongs to, or a textbox, combobox, checkbox or radio of that name,
     and nothing else. A labelled container that is not a control itself gives way to a control
     of the label (another labelled element, or a text box of that name), unless it holds a combo
@@ -1727,9 +1787,16 @@ def find_field(page: Page, label: str) -> Locator | None:
     a wrapper <div> and the radiogroup). An ambiguous match raises Ambiguous. A field whose label is
     plain text beside an unnamed control is not looked for here: find_exact asks find_by_text_label
     for it, after the decorated names (find_decorated), so a field of the label's own name, plain
-    or decorated, always wins."""
+    or decorated, always wins. With a `section` (the table's caption, #730), the control
+    of that name under the heading of the section is taken first (find_in_section); the frame
+    `prefer_frame` is the blade the previous field was filled in (one_field)."""
     def fields(make_locator: Callable[[Frame], Locator]) -> list[Locator]:
         return visible_across_frames(page, make_locator, keep_js=FIELD_CANDIDATES_JS)
+
+    if section:
+        in_section = find_in_section(page, label, section)
+        if in_section is not None:
+            return in_section
 
     labelled = fields(lambda f: f.get_by_label(label, exact=True))
     if labelled:
@@ -1737,8 +1804,8 @@ def find_field(page: Page, label: str) -> Locator | None:
         containers = [element for element in labelled if not any(element is c for c in controls)]
         composite = [element for element in containers if parts_of(element, "combobox")]
         if composite or controls:
-            return one_field(composite or controls)
-        textbox = one_field(fields(lambda f: f.get_by_role("textbox", name=label, exact=True)))
+            return one_field(composite or controls, prefer_frame)
+        textbox = one_field(fields(lambda f: f.get_by_role("textbox", name=label, exact=True)), prefer_frame)
         # A bare <label aria-label> beside an unnamed control (#692) gives way to find_by_text_label.
         containers = [element for element in containers if not element.evaluate(BARE_LABEL_JS)]
         return textbox or one_field(containers)
@@ -1896,7 +1963,8 @@ def find_by_text_label(page: Page, label: str, opens_list: bool = False) -> Loca
 
 
 def find_exact(page: Page, label: str, field: bool = False, decorated: bool = True,
-               within: str | None = None) -> Locator | None:
+               within: str | None = None, section: str | None = None,
+               prefer_frame: str | None = None) -> Locator | None:
     """The visible element whose accessible name is exactly `label`: for a field, find_field;
     otherwise the interactive roles, then plain text (find_in_roles). When nothing has the name
     and the label starts with '+' ('+ New user'), it is looked up again without the '+': the
@@ -1916,7 +1984,7 @@ def find_exact(page: Page, label: str, field: bool = False, decorated: bool = Tr
     bare = LEADING_PLUS.sub("", label, count=1)
     names = [label] + ([bare] if bare and bare != label else [])
     for name in names:
-        element = (find_field(page, name) if field else
+        element = (find_field(page, name, section, prefer_frame) if field else
                    find_in_roles(page, name, ACTION_LOOKUP_ROLES, reachable=True,
                                  **({"choose": below_place(page, within)} if within else {})))
         if element is not None:
@@ -3267,6 +3335,7 @@ class Runner:
         # item that opens one), and whether a later label was looked up in it; reset per item (#342).
         self.open_list: Locator | None = None
         self.list_consulted = False
+        self.field_frame: str | None = None     # the frame the last field was filled in (one_field, #730)
         # The control whose list an item left open for the next one to pick from, kept for the
         # rest of the step so each following pick opens it again (#714); reset per step.
         self.listed: Locator | None = None
@@ -3372,7 +3441,8 @@ class Runner:
                    and self.redactor.restore(c.name).casefold() == wanted.casefold()]
         return matches[0] if len(matches) == 1 and matches[0].count == 1 else None
 
-    def looking_for(self, label: str, kind: str, within: str | None = None) -> Callable[[], Locator | None]:
+    def looking_for(self, label: str, kind: str, within: str | None = None,
+                    section: str | None = None) -> Callable[[], Locator | None]:
         """One look for `label` (find_exact), for in_time to repeat. For a navigation or action
         item, once looks have found nothing for SETTLE_MS, the blade menu's collapsed groups are
         opened (expand_menu_groups) and the looks go on to the same deadline, so a label that
@@ -3387,7 +3457,8 @@ class Runner:
 
         def look() -> Locator | None:
             settled = time.monotonic() - started >= SETTLE_MS / 1000
-            element = find_exact(self.page, label, field=(kind == "field"), decorated=settled, within=within)
+            element = find_exact(self.page, label, field=(kind == "field"), decorated=settled, within=within,
+                                 section=section, prefer_frame=self.field_frame)
             if element is None and kind in ("navigation", "action") and settled:
                 self.expand_menu_groups(label)
                 self.open_overflow(label)
@@ -3997,7 +4068,8 @@ class Runner:
                     self.open_date_range()
 
                 def renew() -> Callable[[], Locator | None]:     # a fresh SETTLE_MS for a view just rendered
-                    return self.looking_for(label, lookup, within_of(item, label))
+                    return self.looking_for(label, lookup, within_of(item, label),
+                                            item.get("section") if kind == "field" else None)
 
                 element = None
                 if self.open_list is not None and kind in ("navigation", "action") and not open_field:
@@ -4124,6 +4196,10 @@ class Runner:
                 acted = True
                 note = fill_field(self.page, element, value or "",
                                   diagnose=lambda tree: self.save_list_tree(step, item, tree))
+                try:
+                    self.field_frame = element.evaluate(FRAME_URL_JS, timeout=1000)
+                except PlaywrightError:
+                    self.field_frame = None
             elif toggle:
                 acted = True
                 note = set_state(self.page, element, state, toggle)

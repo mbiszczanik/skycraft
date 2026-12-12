@@ -830,7 +830,7 @@ class SummaryTests(RunnerTestCase):
         link = FakeElement()
         looked_up = []
 
-        def find_exact(page, label, field=False, decorated=True, within=None):
+        def find_exact(page, label, field=False, decorated=True, within=None, section=None, prefer_frame=None):
             looked_up.append(label)
             return link if label == "Example Subscription" else None
         with mock.patch.object(run, "find_exact", find_exact):
@@ -2554,6 +2554,8 @@ class ScreenNode(FakeElement):
             return True
         if script == run.IN_TOP_BAR_JS:
             return self.in_top_bar
+        if script == run.FRAME_URL_JS:
+            return self.attrs.get("frame-url", "")
         if script == run.ZERO_SIZE_COMBOBOX_JS:       # a box of its own (test_browser_js has the rest)
             return None
         if script == run.HIT_TEST_JS:                  # a click reaches it (test_browser_js has the rest)
@@ -3313,6 +3315,36 @@ class FindOnScreenTests(RunnerTestCase):
         with mock.patch.object(run, "all_frames", lambda page: [Screen(("label", "Group type", dropdown),
                                                                      ("label", "Group type", icon))]):
             self.assertIs(run.find_exact(FakePage(), "Group type", field=True), dropdown)
+
+    def test_a_radio_and_a_combo_box_of_one_name_are_resolved_to_the_combo_box(self) -> None:
+        # Step 2.1.10, Add peering: Peering type's radio and the remote network's combo box are both
+        # named 'Virtual network' (#730).
+        radio = ScreenNode(tag="input", attrs={"type": "radio"})
+        combo = ScreenNode(attrs={"role": "combobox"})
+        with mock.patch.object(run, "all_frames", lambda page: [Screen(("label", "Virtual network", radio),
+                                                                     ("label", "Virtual network", combo))]):
+            self.assertIs(run.find_exact(FakePage(), "Virtual network", field=True), combo)
+
+    def test_two_radios_of_one_name_stay_ambiguous(self) -> None:
+        screen = Screen(("label", "Peering type", ScreenNode(tag="input", attrs={"type": "radio"})),
+                        ("label", "Peering type", ScreenNode(tag="input", attrs={"type": "radio"})))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            with self.assertRaises(run.Ambiguous):
+                run.find_exact(FakePage(), "Peering type", field=True)
+
+    def test_of_two_equal_fields_the_one_in_the_frame_of_the_last_field_wins(self) -> None:
+        # Step 2.1.8: the Add a subnet pane and the Create virtual network form behind it each have
+        # a 'Starting address' (#730).
+        behind = ScreenNode(tag="input", attrs={"type": "text", "frame-url": "https://sandbox-1/x"})
+        pane = ScreenNode(tag="input", attrs={"type": "text", "frame-url": "https://sandbox-2/x"})
+        screen = Screen(("label", "Starting address", behind), ("label", "Starting address", pane))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIs(run.find_exact(FakePage(), "Starting address", field=True,
+                                         prefer_frame="https://sandbox-2/x"), pane)
+            with self.assertRaises(run.Ambiguous):
+                run.find_exact(FakePage(), "Starting address", field=True)
+            with self.assertRaises(run.Ambiguous):      # both in the preferred frame: still a guess
+                run.find_exact(FakePage(), "Starting address", field=True, prefer_frame="https://sandbox-3/x")
 
     def test_two_fields_of_one_label_stay_ambiguous_and_say_what_they_are(self) -> None:
         screen = Screen(("label", "Group description", ScreenNode(tag="textarea")),
