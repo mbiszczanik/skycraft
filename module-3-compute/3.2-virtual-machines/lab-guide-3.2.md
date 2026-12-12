@@ -1916,11 +1916,12 @@ Test your understanding with these questions:
 
 ### Issue 1: VM creation fails with quota error
 
-**Symptom**: Error: "Operation could not be completed as it results in exceeding approved cores quota"
+**Symptom**: Error: "Operation could not be completed as it results in exceeding approved cores quota", or `QuotaExceeded` ... "exceeding approved standardBsv2Family Cores quota ... Current Limit: 0". A subscription can have no cores at all for the family of the default size (`Standard_B2ls_v2`), although it has them for others. `scripts/Deploy-Bicep.ps1` reads the quota first and stops with the family, the free cores and the sizes that fit.
 
 **Solution**:
 
-- Check current quota: `Get-AzVMUsage -Location swedencentral | Where-Object CurrentValue -gt 0`
+- Check the quota of the three families the allowed sizes use (`Limit` 0 means no cores): `Get-AzVMUsage -Location swedencentral | Where-Object { $_.Name.Value -in 'standardBsv2Family', 'standardBasv2Family', 'StandardDsv6Family' } | Select-Object @{ n = 'Family'; e = { $_.Name.Value } }, CurrentValue, Limit`
+- Deploy a size whose family has room: `.\Deploy-Bicep.ps1 -VmSize Standard_D2s_v6 -SkipEncryption` (the v6 sizes cannot use Azure Disk Encryption, see Issue 4)
 - Request quota increase: Azure Portal → Subscriptions → your subscription → **Settings** (expand it if it is collapsed) → Usage + quotas → Request increase
 - Alternatively, use smaller VM size or different region
 - MSDN subscriptions have limited quotas (~20 cores)

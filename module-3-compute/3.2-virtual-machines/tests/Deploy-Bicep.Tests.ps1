@@ -40,6 +40,7 @@ BeforeAll {
         'Get-AzResource'
         'New-AzSubscriptionDeployment'
         'Get-AzSubscriptionDeploymentWhatIfResult'
+        'Get-AzVMUsage'
     )
 
     # Every prerequisite exists and the key vault is already the lab's, so no name check runs; deployments are logged to SKYCRAFT_STUB_LOG.
@@ -58,6 +59,16 @@ function New-AzSubscriptionDeployment {
     [pscustomobject]@{ ProvisioningState = 'Succeeded'; Outputs = @{} }
 }
 function Get-AzSubscriptionDeploymentWhatIfResult { [CmdletBinding()] param() }
+# SKYCRAFT_STUB_QUOTA: 'room' (10 cores in every family), 'bs0' (the Bsv2 family has limit 0) or 'unlisted' (no family listed).
+function Get-AzVMUsage {
+    [CmdletBinding()]
+    param([string]$Location)
+    if ($env:SKYCRAFT_STUB_QUOTA -eq 'unlisted') { return }
+    foreach ($family in 'standardBsv2Family', 'standardBasv2Family', 'StandardDsv6Family') {
+        $limit = if ($env:SKYCRAFT_STUB_QUOTA -eq 'bs0' -and $family -eq 'standardBsv2Family') { 0 } else { 10 }
+        [pscustomobject]@{ Name = [pscustomobject]@{ Value = $family }; CurrentValue = 0; Limit = $limit }
+    }
+}
 '@
 
     $script:Stub = Initialize-LabScriptStub -Name 'SkyCraftLab32DeployStub' -Command $script:StubCommands `
@@ -66,10 +77,10 @@ function Get-AzSubscriptionDeploymentWhatIfResult { [CmdletBinding()] param() }
     Set-Content -LiteralPath $script:SshKey -Value 'ssh-rsa AAAAstub stub@example'
 
     function Invoke-DeployScript {
-        param([string[]]$ArgumentList)
+        param([string[]]$ArgumentList, [string]$Quota = 'room')
         $log = Join-Path $script:Stub.Directory ('calls-' + [guid]::NewGuid().ToString('N') + '.log')
         $run = Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $script:ScriptPath `
-            -ArgumentList (@('-Force', '-SshKeyPath', "'$($script:SshKey)'") + $ArgumentList) -Environment @{ SKYCRAFT_STUB_LOG = $log }
+            -ArgumentList (@('-Force', '-SshKeyPath', "'$($script:SshKey)'") + $ArgumentList) -Environment @{ SKYCRAFT_STUB_LOG = $log; SKYCRAFT_STUB_QUOTA = $Quota }
         $calls = if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() }
         [pscustomobject]@{ ExitCode = $run.ExitCode; Refused = $run.Refused; Output = $run.Output; Calls = $calls }
     }
@@ -77,7 +88,10 @@ function Get-AzSubscriptionDeploymentWhatIfResult { [CmdletBinding()] param() }
     $script:V6Ade      = Invoke-DeployScript -ArgumentList '-VmSize', 'Standard_D2s_v6'
     $script:V6Skip     = Invoke-DeployScript -ArgumentList '-VmSize', 'Standard_D4s_v6', '-SkipEncryption'
     $script:V6AtHost   = Invoke-DeployScript -ArgumentList '-VmSize', 'Standard_D2s_v6', '-EncryptionStrategy', 'EncryptionAtHost'
-    $script:AllRuns    = @($script:V6Ade, $script:V6Skip, $script:V6AtHost)
+    $script:NoBsv2     = Invoke-DeployScript -ArgumentList '-SkipEncryption' -Quota 'bs0'
+    $script:NoBsv2D    = Invoke-DeployScript -ArgumentList '-SkipEncryption', '-VmSize', 'Standard_D2s_v6' -Quota 'bs0'
+    $script:Unlisted   = Invoke-DeployScript -ArgumentList '-SkipEncryption' -Quota 'unlisted'
+    $script:AllRuns    = @($script:V6Ade, $script:V6Skip, $script:V6AtHost, $script:NoBsv2, $script:NoBsv2D, $script:Unlisted)
 }
 
 AfterAll {
@@ -110,5 +124,29 @@ Describe 'Lab 3.2 Deploy-Bicep.ps1 - D v6 sizes and Azure Disk Encryption (#615)
         $run = $script:V6AtHost
         $run.ExitCode | Should -Be 0 -Because "output was:`n$($run.Output)"
         $run.Calls | Should -Be @('New-AzSubscriptionDeployment:Standard_D2s_v6:EncryptionAtHost')
+    }
+}
+
+Describe 'Lab 3.2 Deploy-Bicep.ps1 - the vCPU quota of the size family (#726)' {
+    It 'stops with exit 1 before any deployment when the default size has no cores, and names the family and the sizes that fit' {
+        $run = $script:NoBsv2
+        $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match "needs 4 cores of 'standardBsv2Family'.*0 free"
+        $run.Output | Should -Match 'Standard_D2s_v6, Standard_D4s_v6'
+        $run.Output | Should -Not -Match 'Standard_B2ls_v2,|Standard_B2s_v2,'
+        $run.Calls | Should -BeNullOrEmpty
+    }
+
+    It 'deploys a size of a family that has room, although another family has none' {
+        $run = $script:NoBsv2D
+        $run.ExitCode | Should -Be 0 -Because "output was:`n$($run.Output)"
+        $run.Calls | Should -Be @('New-AzSubscriptionDeployment:Standard_D2s_v6:AzureDiskEncryption')
+    }
+
+    It 'warns and leaves the decision to the deployment when the region lists no quota for the family' {
+        $run = $script:Unlisted
+        $run.ExitCode | Should -Be 0 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match "No vCPU quota is listed for 'standardBsv2Family'"
+        $run.Calls | Should -Be @('New-AzSubscriptionDeployment:Standard_B2ls_v2:AzureDiskEncryption')
     }
 }

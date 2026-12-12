@@ -195,6 +195,29 @@ if ($EncryptionStrategy -eq 'AzureDiskEncryption') {
     }
 }
 
+# A family with no cores otherwise fails the template preflight as QuotaExceeded and the deployment shows only
+# "See inner errors for details" (#726). Each environment deploys two VMs of the chosen size.
+$sizeQuota = [ordered]@{
+    Standard_B2ls_v2  = @{ Family = 'standardBsv2Family';  Cores = 2 }
+    Standard_B2s_v2   = @{ Family = 'standardBsv2Family';  Cores = 2 }
+    Standard_B2als_v2 = @{ Family = 'standardBasv2Family'; Cores = 2 }
+    Standard_B2as_v2  = @{ Family = 'standardBasv2Family'; Cores = 2 }
+    Standard_D2s_v6   = @{ Family = 'StandardDsv6Family';  Cores = 2 }
+    Standard_D4s_v6   = @{ Family = 'StandardDsv6Family';  Cores = 4 }
+}
+$usage = @(Get-AzVMUsage -Location $location -ErrorAction Stop)
+$freeCores = { param($size) $u = $usage | Where-Object { $_.Name.Value -eq $sizeQuota[$size].Family }; if ($u) { [int]$u.Limit - [int]$u.CurrentValue } else { $null } }
+$free = & $freeCores $VmSize
+$needed = 2 * $sizeQuota[$VmSize].Cores
+if ($null -ne $free -and $free -lt $needed) {
+    $fits = @($sizeQuota.Keys | Where-Object { $free2 = & $freeCores $_; $null -ne $free2 -and $free2 -ge 2 * $sizeQuota[$_].Cores })
+    Write-Host "[ERROR] $VmSize needs $needed cores of '$($sizeQuota[$VmSize].Family)' in $location for the two VMs, and the subscription has $free free. Choose a size whose family has room ($(if ($fits) { $fits -join ', ' } else { 'none of the allowed sizes has' })), or ask for a quota increase." -ForegroundColor Red
+    Exit-Lab -FailureCount 1
+}
+if ($null -eq $free) {
+    Write-Host "  [WARN] No vCPU quota is listed for '$($sizeQuota[$VmSize].Family)' in $location; the deployment decides." -ForegroundColor Yellow
+}
+
 # Display deployment configuration
 Write-Host "`n[3/5] Deployment Configuration:" -ForegroundColor Yellow
 Write-Host "  Environment:          $Environment"
