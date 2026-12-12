@@ -513,7 +513,7 @@ New-AzVirtualNetwork -ResourceGroupName 'prod-skycraft-swc-rg' -Name 'prod-skycr
 1. Navigate to **Virtual networks**.
 2. Click **platform-skycraft-swc-vnet**.
 3. In the left menu, under **Settings** (expand it if it is collapsed), click **Peerings**.
-4. Click **+ Add**. The **Add peering** page has four sections, and one **Add** click creates both peering links (the one on the hub and the one on the spoke).
+4. Click **+ Add**. The page that opens has four sections, and one click on its Add button creates both peering links (the one on the hub and the one on the spoke).
 
 **Remote virtual network summary** (the spoke):
 
