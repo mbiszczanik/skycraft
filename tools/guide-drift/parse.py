@@ -552,7 +552,7 @@ BOX_STATES = {"ticked": (True, True), "tick it": (True, False),
 # ...:', '... with these values:' (#680). Its text, markup stripped, ends with a colon.
 TABLE_INTRO = re.compile(r"\b(?:fill in|add|create|enter|with these values)\b", re.IGNORECASE)
 # 'there is no text box and no **Add** button' names a control that is absent, nothing to click (#730).
-NEGATED = re.compile(r"\b(?:no|(?:do not|don't) (?:pick|select|click|choose))\s+$", re.IGNORECASE)
+NEGATED = re.compile(r"\b(?:no|(?:do not|don't) (?:pick|select|choose))\s+$", re.IGNORECASE)
 # A line that only captions the table after it: '**Remote virtual network summary** (the spoke):' (#730).
 TABLE_CAPTION = re.compile(r"^\*\*(?P<caption>[^*]+?)\*\*\s*(?:\([^)]*\))?\s*:?\s*$")
 
