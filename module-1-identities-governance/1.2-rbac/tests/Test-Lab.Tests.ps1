@@ -384,7 +384,7 @@ Describe 'Lab 1.2 Test-Lab.ps1 - role assignments without Microsoft Graph (#397)
         # Get-RoleAssignment is logged by the ARM fake's callback: Invoke-AzRestMethod, not the
         # Az role cmdlets (which the stub does not define, so a call to them would reach the real
         # module and fail the harness check).
-        @($script:AllPass.Calls | Where-Object { $_ -eq 'Get-RoleAssignment' }).Count | Should -Be 6
+        @($script:AllPass.Calls | Where-Object { $_ -eq 'Get-RoleAssignment' }).Count | Should -Be 5
     }
 
     It 'looks each principal up once, by the names Lab 1.1 gives them' {

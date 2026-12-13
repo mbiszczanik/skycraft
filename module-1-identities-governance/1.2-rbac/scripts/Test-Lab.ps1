@@ -267,11 +267,12 @@ else {
         # says why, not an empty scope.
         try {
             $roleId = Get-LabBuiltInRoleId -Name $check.Role
-            # One id, or every guest's: the check passes when one of them holds the assignment.
-            $found = @(foreach ($id in @($principalId)) {
-                    Get-LabArmRoleAssignment -Scope $check.Scope -PrincipalId $id |
-                        Where-Object { $_.RoleDefinitionId -eq $roleId -and $_.Scope -eq $check.Scope }
-                })
+            # Any guest: one read of the scope, matched against every guest id, so no read per guest
+            # can fail a check another guest already passes (#738).
+            $assigned = if ($check.Principal -eq $anyGuest) { Get-LabArmRoleAssignment -Scope $check.Scope }
+                else { Get-LabArmRoleAssignment -Scope $check.Scope -PrincipalId $principalId }
+            $found = @($assigned | Where-Object {
+                    $_.PrincipalId -in @($principalId) -and $_.RoleDefinitionId -eq $roleId -and $_.Scope -eq $check.Scope })
 
             # Owner without a condition is what the Bicep and New-LabRoleAssignment.ps1 create and
             # what guide step 1.2.4 selects ("Allow user to assign all roles"). Any other option on
