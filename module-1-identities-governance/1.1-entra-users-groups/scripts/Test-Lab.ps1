@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     This script verifies that the required Warcraft-themed users (Malfurion, Khadgar, Chromie)
-    and Guest user (Illidan) exist in the tenant, and that Malfurion's profile holds the Company
+    and at least one guest user exist in the tenant, and that Malfurion's profile holds the Company
     name and Office location of step 1.1.10. It also checks that the security groups
     (Admins, Developers, Testers) exist and have the correct members assigned.
 
@@ -27,9 +27,9 @@
     account's home tenant, which for a personal Microsoft account is not the lab tenant.
 
 .PARAMETER GuestEmail
-    The address of the guest Lab 1.1 invites in step 1.1.5. When omitted, the script reads
-    SKYCRAFT_GUEST_EMAIL, and without that it uses the guide's address (istormrage@illidari.com).
-    Pass an address you control to run the lab with a guest who can accept the invitation.
+    The address of one guest to check. When omitted, the script reads SKYCRAFT_GUEST_EMAIL, and
+    without that the check passes when the tenant holds any guest user, so a learner who invited
+    someone other than the guide's istormrage@illidari.com passes too.
 
 .EXAMPLE
     .\Test-Lab.ps1
@@ -46,15 +46,15 @@
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $false, HelpMessage = "Address of the guest Lab 1.1 invites (default: SKYCRAFT_GUEST_EMAIL, else the guide's address).")]
+    [Parameter(Mandatory = $false, HelpMessage = "Address of the guest to check (default: SKYCRAFT_GUEST_EMAIL, else any guest user).")]
     [ValidatePattern('^[^@\s'']+@[^@\s'']+\.[^@\s'']+$')]
     [string]$GuestEmail
 )
 
-# The guest of step 1.1.5: -GuestEmail, else SKYCRAFT_GUEST_EMAIL, else the guide's address (#343).
+# The guest of step 1.1.5: -GuestEmail, else SKYCRAFT_GUEST_EMAIL (#343), else any guest (#738).
 # The assignment keeps the parameter's pattern, so a bad environment value stops here.
-if (-not $PSBoundParameters.ContainsKey('GuestEmail')) {
-    $GuestEmail = if ($env:SKYCRAFT_GUEST_EMAIL) { $env:SKYCRAFT_GUEST_EMAIL } else { 'istormrage@illidari.com' }
+if (-not $PSBoundParameters.ContainsKey('GuestEmail') -and $env:SKYCRAFT_GUEST_EMAIL) {
+    $GuestEmail = $env:SKYCRAFT_GUEST_EMAIL
 }
 
 # --- Microsoft Graph sign-in (issue #76) ---------------------------------------------------
@@ -538,15 +538,11 @@ catch {
     Exit-Lab -FailureCount 1 -PassCount 0
 }
 
-# The guest New-LabUser.ps1 invites (step 1.1.5): the guide's address unless -GuestEmail says otherwise.
-$guestEmail = $GuestEmail
-
 # Define Expected Users (Warcraft Theme)
 $expectedUsers = @(
     "malfurion.stormrage@$domain"
     "khadgar.archmage@$domain"
     "chromie.timewalker@$domain"
-    $guestEmail
 )
 
 # Every check below ends in exactly one [OK] or [FAIL], and each is counted here: the summary
@@ -559,15 +555,8 @@ $failCount = 0
 # Validate Users
 Write-Host "`n=== Validating Users ===" -ForegroundColor Cyan
 foreach ($upn in $expectedUsers) {
-    # A guest's user principal name is rewritten on invitation, so the guest is found by mail.
-    if ($upn -eq $guestEmail) {
-         $filter = "Mail eq '$upn'"
-    } else {
-         $filter = "UserPrincipalName eq '$upn'"
-    }
-
     try {
-        $user = Get-MgUser -Filter $filter -ErrorAction Stop
+        $user = Get-MgUser -Filter "UserPrincipalName eq '$upn'" -ErrorAction Stop
         if ($user) {
             Write-Host "[OK] User found: $($user.DisplayName) ($upn)" -ForegroundColor Green
             $passCount++
@@ -581,6 +570,26 @@ foreach ($upn in $expectedUsers) {
         Write-Host "[FAIL] Error checking user $($upn): $_" -ForegroundColor Red
         $failCount++
     }
+}
+
+# The guest of step 1.1.5. A guest's user principal name is rewritten on invitation, so a given
+# address is matched by mail; without one, any guest passes (#738).
+$guestFilter = if ($GuestEmail) { "Mail eq '$GuestEmail'" } else { "userType eq 'Guest'" }
+$guestLabel = if ($GuestEmail) { $GuestEmail } else { 'any guest user' }
+try {
+    $guest = Get-MgUser -Filter $guestFilter -ErrorAction Stop | Select-Object -First 1
+    if ($guest) {
+        Write-Host "[OK] Guest user found: $($guest.DisplayName) ($guestLabel)" -ForegroundColor Green
+        $passCount++
+    }
+    else {
+        Write-Host "[FAIL] Guest user missing: $guestLabel" -ForegroundColor Red
+        $failCount++
+    }
+}
+catch {
+    Write-Host "[FAIL] Error checking the guest ($guestLabel): $_" -ForegroundColor Red
+    $failCount++
 }
 
 # Malfurion's Company name and Office location (guide step 1.1.10, #737). Both are asked for by name:

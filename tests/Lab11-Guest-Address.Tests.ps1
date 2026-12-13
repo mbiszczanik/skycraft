@@ -67,14 +67,15 @@ Describe 'Lab 1.1 guest address - one address everywhere (#193)' {
         $text | Should -Match ("['""]" + [regex]::Escape($script:Guest) + "['""]")
     }
 
-    It 'Lab 1.2 Test-Lab.ps1 looks for the External Partner by the guide''s guest' {
-        # The validator finds the guest in Entra ID by mail (a guest's userPrincipalName is
-        # rewritten to <alias>_<domain>#EXT#@<tenant>) and then reads its role assignments by
-        # object id through the ARM API (#397), so the check names the guide's address itself.
-        $text = Get-FileText (Join-Path $script:Lab12 'scripts' 'Test-Lab.ps1')
-        # The address is the -GuestEmail parameter (#343); its default is the guide's guest, which the
-        # test above already requires in the script.
-        $text | Should -Match 'Name="External Partner";\s*Principal=\$GuestEmail'
-        $text | Should -Match ([regex]::Escape('Get-AzADUser -Filter "mail eq ''$Name''"'))
+    It 'Lab <lab> Test-Lab.ps1 asks for no particular guest unless one is given (#738)' -ForEach @(
+        @{ lab = '1.1' }
+        @{ lab = '1.2' }
+    ) {
+        # A learner invites someone who can accept, not the guide's address, so the validators
+        # accept any guest; the scripts that create and delete still name the guide's (above).
+        $dir = if ($lab -eq '1.1') { $script:Lab11 } else { $script:Lab12 }
+        $text = Get-FileText (Join-Path $dir 'scripts' 'Test-Lab.ps1')
+        $text | Should -Match ([regex]::Escape("userType eq 'Guest'"))
+        $text | Should -Not -Match ([regex]::Escape("else { '$($script:Guest)' }"))
     }
 }
