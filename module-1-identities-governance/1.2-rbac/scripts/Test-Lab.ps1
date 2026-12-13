@@ -7,7 +7,7 @@
     - Malfurion -> Owner (Subscription), without a condition
     - SkyCraft-Developers -> Contributor (dev-rg)
     - SkyCraft-Testers -> Reader (dev-rg, prod-rg)
-    - Illidan -> Reader (platform-rg)
+    - A guest user -> Reader (platform-rg)
 
     Every check prints [OK] or [FAIL] and is counted. The summary states how many passed and how
     many failed, and the script exits 0 only when none failed. It exits 1 when any check failed,
@@ -16,7 +16,7 @@
     The role assignments are read through the Azure Resource Manager role assignments API
     (Get-LabArmRoleAssignment in tools/LabCommon.psm1), filtered by principal and matched on the
     exact scope and the role's id. Finding the four principals by name - Malfurion by his
-    userPrincipalName, the two groups by display name, Illidan by his mail - needs Microsoft
+    userPrincipalName, the two groups by display name, the guests by user type or mail - needs Microsoft
     Graph, through the Az sign-in's Graph token (Get-AzADUser, Get-AzADGroup). Where the tenant
     asks for interaction before it issues that token, sign in with
     'Connect-AzAccount -AuthScope MicrosoftGraphEndpointResourceId'; a principal that cannot be
@@ -29,9 +29,8 @@
     the assignments those checks look for are not the cycle's to create.
 
 .PARAMETER GuestEmail
-    The address of the guest Lab 1.1 invites in step 1.1.5. When omitted, the script reads
-    SKYCRAFT_GUEST_EMAIL, and without that it uses the guide's address (istormrage@illidari.com).
-    Pass an address you control to run the lab with a guest who can accept the invitation.
+    The address of one guest to check. When omitted, the script reads SKYCRAFT_GUEST_EMAIL, and
+    without that the External Partner check passes when any guest user holds the assignment.
 
 .EXAMPLE
     .\Test-Lab.ps1
@@ -53,16 +52,20 @@
 param(
     [switch]$SkipRoleAssignments,
 
-    [Parameter(Mandatory = $false, HelpMessage = "Address of the guest Lab 1.1 invites (default: SKYCRAFT_GUEST_EMAIL, else the guide's address).")]
+    [Parameter(Mandatory = $false, HelpMessage = "Address of the guest to check (default: SKYCRAFT_GUEST_EMAIL, else any guest user).")]
     [ValidatePattern('^[^@\s'']+@[^@\s'']+\.[^@\s'']+$')]
     [string]$GuestEmail
 )
 
-# The guest of step 1.1.5: -GuestEmail, else SKYCRAFT_GUEST_EMAIL, else the guide's address (#343).
+# The guest of step 1.1.5: -GuestEmail, else SKYCRAFT_GUEST_EMAIL (#343), else any guest (#738).
 # The assignment keeps the parameter's pattern, so a bad environment value stops here.
-if (-not $PSBoundParameters.ContainsKey('GuestEmail')) {
-    $GuestEmail = if ($env:SKYCRAFT_GUEST_EMAIL) { $env:SKYCRAFT_GUEST_EMAIL } else { 'istormrage@illidari.com' }
+if (-not $PSBoundParameters.ContainsKey('GuestEmail') -and $env:SKYCRAFT_GUEST_EMAIL) {
+    $GuestEmail = $env:SKYCRAFT_GUEST_EMAIL
 }
+
+# The External Partner when no address is given: whichever guests the tenant holds (#738).
+$anyGuest = 'any guest user'
+$partner = if ($GuestEmail) { $GuestEmail } else { $anyGuest }
 
 $ErrorActionPreference = "Stop"
 # Exit-Lab ends the script with exit code 0 or 1 and leaves an interactive session open (#257).
@@ -120,7 +123,7 @@ $checks = @(
     @{ Name="Developers Group";  Principal="SkyCraft-Developers";  Role="Contributor"; Scope="/subscriptions/$subId/resourceGroups/dev-skycraft-swc-rg" }
     @{ Name="Testers Group (Dev)"; Principal="SkyCraft-Testers";   Role="Reader";      Scope="/subscriptions/$subId/resourceGroups/dev-skycraft-swc-rg" }
     @{ Name="Testers Group (Prod)"; Principal="SkyCraft-Testers";  Role="Reader";      Scope="/subscriptions/$subId/resourceGroups/prod-skycraft-swc-rg" }
-    @{ Name="External Partner";  Principal=$GuestEmail; Role="Reader";   Scope="/subscriptions/$subId/resourceGroups/platform-skycraft-swc-rg" }
+    @{ Name="External Partner";  Principal=$partner; Role="Reader";   Scope="/subscriptions/$subId/resourceGroups/platform-skycraft-swc-rg" }
 )
 
 # The tenant's domains, as Microsoft Graph lists them (GET /v1.0/domains: id, isInitial, ...).
@@ -201,6 +204,19 @@ function Find-LabPrincipalId {
     return [string]$found[0].Id
 }
 
+# The object ids of every guest user. Throws when the lookup fails; none is an empty result.
+function Find-LabGuestId {
+    [CmdletBinding()]
+    param()
+
+    try {
+        Get-AzADUser -Filter "userType eq 'Guest'" -ErrorAction Stop | Where-Object { $_ } | ForEach-Object { [string]$_.Id }
+    }
+    catch {
+        throw "Could not look up 'any guest user' in Entra ID: $($_.Exception.Message) $(Get-LabGraphSignInHint -Client Az)"
+    }
+}
+
 if ($SkipRoleAssignments) {
     Write-Host "[SKIP] $($checks.Count) role-assignment checks not run (-SkipRoleAssignments) and not counted." -ForegroundColor Yellow
 }
@@ -223,10 +239,11 @@ else {
 
     foreach ($name in @($checks | ForEach-Object { $_.Principal } | Select-Object -Unique)) {
         try {
-            $principalIds[$name] = Find-LabPrincipalId -Name $name -InitialDomain $initialDomain
+            $principalIds[$name] = if ($name -eq $anyGuest) { Find-LabGuestId }
+                else { Find-LabPrincipalId -Name $name -InitialDomain $initialDomain }
         }
         catch {
-            $principalErrors[$name] = if ($domainError -and -not $initialDomain -and $name -notlike 'SkyCraft-*' -and $name -notlike '*@*') { $domainError } else { $_.Exception.Message }
+            $principalErrors[$name] = if ($domainError -and -not $initialDomain -and $name -notlike 'SkyCraft-*' -and $name -notlike '*@*' -and $name -ne $anyGuest) { $domainError } else { $_.Exception.Message }
         }
     }
 
@@ -250,8 +267,11 @@ else {
         # says why, not an empty scope.
         try {
             $roleId = Get-LabBuiltInRoleId -Name $check.Role
-            $found = @(Get-LabArmRoleAssignment -Scope $check.Scope -PrincipalId $principalId |
-                Where-Object { $_.RoleDefinitionId -eq $roleId -and $_.Scope -eq $check.Scope })
+            # One id, or every guest's: the check passes when one of them holds the assignment.
+            $found = @(foreach ($id in @($principalId)) {
+                    Get-LabArmRoleAssignment -Scope $check.Scope -PrincipalId $id |
+                        Where-Object { $_.RoleDefinitionId -eq $roleId -and $_.Scope -eq $check.Scope }
+                })
 
             # Owner without a condition is what the Bicep and New-LabRoleAssignment.ps1 create and
             # what guide step 1.2.4 selects ("Allow user to assign all roles"). Any other option on

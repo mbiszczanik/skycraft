@@ -84,6 +84,7 @@ BeforeAll {
     #                                 Conditions-tab option but "Allow user to assign all roles"
     #                                 does in the Portal (#325)
     #   SKYCRAFT_STUB_DUPLICATEPRINCIPAL  principals (by name) the directory holds twice
+    #   SKYCRAFT_STUB_NOGUEST         '1' leaves the directory without any guest user (#738)
     #   SKYCRAFT_STUB_DOMAIN_FAIL / SKYCRAFT_STUB_NOINITIAL  the tenant's domain list (issue #380) is
     #                                 refused, or holds no initial domain
     $script:StubBody = @'
@@ -149,6 +150,13 @@ function Get-AzADUser {
     switch ($Filter) {
         "userPrincipalName eq 'malfurion.stormrage@contoso.onmicrosoft.com'" { Find-StubPrincipal -Name 'malfurion.stormrage' }
         "mail eq 'istormrage@illidari.com'" { Find-StubPrincipal -Name 'istormrage@illidari.com' }
+        # Two guests, and only the second holds the Reader assignment: one of them is enough (#738).
+        "userType eq 'Guest'" {
+            if ($env:SKYCRAFT_STUB_NOGUEST -ne '1') {
+                [pscustomobject]@{ Id = 'dddddddd-0000-0000-0000-000000000001'; DisplayName = 'other guest' }
+                Find-StubPrincipal -Name 'istormrage@illidari.com'
+            }
+        }
         default {
             if ($Filter -match "^mail eq '(?<m>[^']+)'$") { Find-StubPrincipal -Name $Matches['m'] }
             else { throw "stub: unexpected Get-AzADUser filter '$Filter'" }
@@ -219,6 +227,7 @@ function Get-StubRoleAssignment {
             [switch]$DomainFail,
             [switch]$NoInitial,
             [string[]]$ArgumentList = @(),
+            [switch]$NoGuest,
             [string]$GuestEnv = ''
         )
 
@@ -238,6 +247,7 @@ function Get-StubRoleAssignment {
             SKYCRAFT_STUB_NOINITIAL      = if ($NoInitial) { '1' } else { '0' }
             SKYCRAFT_STUB_LOG            = $logPath
             SKYCRAFT_GUEST_EMAIL         = $GuestEnv
+            SKYCRAFT_STUB_NOGUEST        = if ($NoGuest) { '1' } else { '0' }
         }
 
         $calls = if (Test-Path -LiteralPath $logPath) { @(Get-Content -LiteralPath $logPath) } else { @() }
@@ -281,12 +291,13 @@ function Get-StubRoleAssignment {
     $script:GuestEnvRun = Invoke-ValidatorScript -Stub $script:Stub -GuestEnv 'partner.two@example.test'
     $script:GuestBoth = Invoke-ValidatorScript -Stub $script:Stub -ArgumentList '-GuestEmail', 'partner.one@example.test' -GuestEnv 'partner.two@example.test'
     $script:GuestBad = Invoke-ValidatorScript -Stub $script:Stub -ArgumentList '-GuestEmail', 'not-an-address'
+    $script:NoGuest = Invoke-ValidatorScript -Stub $script:Stub -NoGuest
 
     $script:AllRuns = @(
         $script:AllPass, $script:RgMissing, $script:RoleMissing, $script:RoleLookupFail,
         $script:OwnerCondition, $script:NoContext, $script:CycleRun, $script:CycleRgMissing, $script:GraphFail, $script:NoDevelopers,
         $script:TwoDevelopers, $script:DomainDenied, $script:NoInitialDomain,
-        $script:GuestParam, $script:GuestEnvRun, $script:GuestBoth, $script:GuestBad
+        $script:GuestParam, $script:GuestEnvRun, $script:GuestBoth, $script:GuestBad, $script:NoGuest
     )
 }
 
@@ -373,13 +384,13 @@ Describe 'Lab 1.2 Test-Lab.ps1 - role assignments without Microsoft Graph (#397)
         # Get-RoleAssignment is logged by the ARM fake's callback: Invoke-AzRestMethod, not the
         # Az role cmdlets (which the stub does not define, so a call to them would reach the real
         # module and fail the harness check).
-        @($script:AllPass.Calls | Where-Object { $_ -eq 'Get-RoleAssignment' }).Count | Should -Be 5
+        @($script:AllPass.Calls | Where-Object { $_ -eq 'Get-RoleAssignment' }).Count | Should -Be 6
     }
 
     It 'looks each principal up once, by the names Lab 1.1 gives them' {
         $calls = $script:AllPass.Calls
         $calls | Should -Contain "Get-AzADUser|userPrincipalName eq 'malfurion.stormrage@contoso.onmicrosoft.com'"
-        $calls | Should -Contain "Get-AzADUser|mail eq 'istormrage@illidari.com'"
+        $calls | Should -Contain "Get-AzADUser|userType eq 'Guest'"
         @($calls | Where-Object { $_ -eq 'Get-AzADGroup|SkyCraft-Testers' }).Count | Should -Be 1
         @($calls | Where-Object { $_ -eq 'Get-AzADGroup|SkyCraft-Developers' }).Count | Should -Be 1
     }
@@ -495,8 +506,17 @@ Describe 'Lab 1.2 Test-Lab.ps1 - the guest address can be overridden (#343)' {
         $script:GuestBoth.Calls | Should -Not -Contain "Get-AzADUser|mail eq 'partner.two@example.test'"
     }
 
-    It 'keeps the guide''s address as the default' {
-        $script:AllPass.Calls | Should -Contain "Get-AzADUser|mail eq 'istormrage@illidari.com'"
+    It 'accepts any guest when no address is given (#738)' {
+        $script:AllPass.ExitCode | Should -Be 0 -Because "output was:`n$($script:AllPass.Output)"
+        $script:AllPass.Calls | Should -Contain "Get-AzADUser|userType eq 'Guest'"
+        @($script:AllPass.Calls | Where-Object { $_ -like 'Get-AzADUser|mail eq*' }) | Should -BeNullOrEmpty
+    }
+
+    It 'fails the External Partner check when the tenant holds no guest' {
+        $run = $script:NoGuest
+        $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match "External Partner\.\.\. \[FAIL\] 'any guest user' not found in Entra ID"
+        $run.FailLines | Should -Be 1
     }
 
     It 'refuses a malformed address before it reads anything' {

@@ -178,7 +178,7 @@ function Get-MgUser {
 
     if ($env:SKYCRAFT_STUB_LOOKUPFAIL -eq '1') { Write-Error 'stub lookup failure: Get-MgUser'; return }
 
-    $key = if ($Filter -match '^\s*Mail\b') { 'guest' } else { [regex]::Match($Filter, "'([^'@]+)@").Groups[1].Value }
+    $key = if ($Filter -match "^\s*(Mail\b|userType eq 'Guest')") { 'guest' } else { [regex]::Match($Filter, "'([^'@]+)@").Groups[1].Value }
     if (Test-StubListed -Variable 'SKYCRAFT_STUB_MISSING' -Name $key) { return }
 
     $displayName = if ($script:DisplayName.ContainsKey($key)) { $script:DisplayName[$key] } else { $key }
@@ -354,6 +354,7 @@ Describe 'Lab 1.1 Test-Lab.ps1 - failures are counted and set the exit code (#24
     It 'exits 1 and reports 1 failed when the guest is missing' {
         $run = $script:GuestMissing
         $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match '\[FAIL\] Guest user missing: any guest user'
         $run.FailLines | Should -Be 1
         $run.Output | Should -Match 'Failed: 1\b'
     }
@@ -428,7 +429,8 @@ Describe 'Lab 1.1 Test-Lab.ps1 - failures are counted and set the exit code (#24
         $run = $script:LookupsFail
         $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
         # Four users, Malfurion's profile, three groups, and the three memberships of groups that could not be read.
-        ([regex]::Matches($run.Output, '\[FAIL\] Error checking user')).Count | Should -Be 4
+        ([regex]::Matches($run.Output, '\[FAIL\] Error checking user')).Count | Should -Be 3
+        ([regex]::Matches($run.Output, '\[FAIL\] Error checking the guest')).Count | Should -Be 1
         ([regex]::Matches($run.Output, '\[FAIL\] Error checking group')).Count | Should -Be 3
         ([regex]::Matches($run.Output, '\[FAIL\] Membership of [^:]+: group not found or not readable')).Count | Should -Be 3
         $run.FailLines | Should -Be 11
