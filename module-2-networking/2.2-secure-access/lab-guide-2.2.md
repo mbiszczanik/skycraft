@@ -695,7 +695,7 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 
 5. Click **Review + create**, then **Create**.
 
-6. Click **Go to resource**.
+6. On the deployment page, under **Next steps**, click **Go to resource**.
 
 7. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
 
@@ -774,7 +774,7 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 
 19. Click **Review + create**, then **Create**.
 
-20. Click **Go to resource**.
+20. On the deployment page, under **Next steps**, click **Go to resource**.
 
 21. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
 
@@ -849,7 +849,7 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 
 33. Click **Review + create**, then **Create**.
 
-34. Click **Go to resource**.
+34. On the deployment page, under **Next steps**, click **Go to resource**.
 
 35. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
 
