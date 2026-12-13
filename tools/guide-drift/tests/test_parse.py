@@ -11,6 +11,7 @@ by tests/Guide-Drift-Parser.Tests.ps1. Run from the repository root:
 
     python -B -m unittest discover -s tools/guide-drift/tests -v
 """
+import re
 import sys
 import tempfile
 import time
@@ -1802,6 +1803,46 @@ class RemarkedValueTests(unittest.TestCase):
     def test_a_remark_after_a_bold_value_is_no_part_of_it(self):
         self.assertEqual(parse.field_value("**Zone-redundant** (default)"), "Zone-redundant")
         self.assertEqual(parse.field_value("`/27` (32 addresses)"), "/27 (32 addresses)")
+
+
+class ProseValueTests(unittest.TestCase):
+    """'Change **X** to `v`' is a value to enter, not only a click (#733)."""
+
+    def items(self, text: str) -> list[tuple]:
+        return [(i["kind"], i.get("labels") or i["label"], i.get("value"), i.get("literal", True))
+                for i in parse.list_items(text, 7)]
+
+    def test_a_code_value_is_a_field(self) -> None:
+        self.assertEqual(self.items("Change **Instance count** to `3`"), [("field", "Instance count", "3", True)])
+
+    def test_the_clicks_around_a_value_stay_clicks(self) -> None:
+        self.assertEqual(
+            self.items("Click **+ Associate**. Set **Virtual network** to `vnet` and **Subnet** to the subnet of "
+                       "the table, then click **OK**."),
+            [("action", ["+ Associate"], None, True), ("field", "Virtual network", "vnet", True),
+             ("field", "Subnet", "the subnet of the table", False), ("action", ["OK"], None, True)])
+
+    def test_a_bold_value_stays_a_click(self) -> None:
+        for text in ("Change **Source** to **Application security group**.",
+                     "Set **Source** to the **web** group"):
+            with self.subTest(text=text):
+                self.assertEqual([i[0] for i in self.items(text)], ["action"])
+
+    def test_every_guide_gives_a_field_for_a_code_value(self) -> None:
+        clause = re.compile(r"\*\*(?P<label>[^*]+)\*\*\s+(?:from\s+`[^`]*`\s+)?to\s+`(?P<value>[^`]+)`")
+        found = 0
+        for guide in Path(__file__).resolve().parents[3].glob("module-*/*/lab-guide-*.md"):
+            fields = {(i["line"], i["label"], i["value"]) for step in parse.parse_guide(guide)["steps"]
+                      for i in step["items"] if i["kind"] == "field"}
+            lines = parse.strip_hidden(guide.read_text(encoding="utf-8-sig").splitlines())
+            for step in parse.split_steps(lines):
+                for number, line in step["body"]:
+                    if parse.LIST_ITEM.match(line) and re.search(r"(?i)\b(?:change|set)\b", line):
+                        for m in clause.finditer(line):
+                            found += 1
+                            with self.subTest(guide=guide.name, line=number):
+                                self.assertIn((number, m["label"], m["value"]), fields)
+        self.assertGreaterEqual(found, 2)          # a sweep that reads nothing proves nothing
 
 
 if __name__ == "__main__":

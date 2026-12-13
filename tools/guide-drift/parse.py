@@ -122,6 +122,10 @@ without a browser. Rules (issue #189):
     'global search'. Otherwise the scope is 'blade': X is typed into the open blade's or pane's
     own search box ('Search for **"Owner"**' in a role assignment). Anything else after the bold
     ('and click **+ Create**', 'Search for and select **X**') leaves the item an action.
+  * A list item 'change **X** to `v`' or 'set **X** to `v`', and each ' and **Y** to ...' after
+    it, gives a 'field' item per value, between the items of the text around it (#733). A value in
+    words ('to the subnet of the table') carries '"literal": false', so the runner does not pass
+    it; a bold value ('to **Off**') stays a click.
   * A list item '**Label**: value' is a 'field' item when Label is a UI label. When Label is a
     caption (NON_UI_BOLD, the guide's LAB_CAPTIONS, or ending with ':'), the text after it
     describes and the item gives none, so the bold values in it are not clicks (#203):
@@ -555,6 +559,16 @@ TABLE_INTRO = re.compile(r"\b(?:fill in|add|create|enter|with these values)\b", 
 NEGATED = re.compile(r"\b(?:no|(?:do not|don't) (?:pick|select|choose))\s+$", re.IGNORECASE)
 # A line that only captions the table after it: '**Remote virtual network summary** (the spoke):' (#730).
 TABLE_CAPTION = re.compile(r"^\*\*(?P<caption>[^*]+?)\*\*\s*(?:\([^)]*\))?\s*:?\s*$")
+
+# 'Change **Instance count** to `3`' gives a value to enter (#733). A bold value ('to **Off**') is a
+# click and is left to list_item; words ('to the subnet of the table') count only when they run to
+# the end of their clause, so 'to the **web** group' stays two clicks.
+SET_VERB = re.compile(r"\b(?:change|set)\s+(?:the\s+)?(?=\*\*)", re.IGNORECASE)
+_CLAUSE_END = r"(?:→|->|;|,\s*then\b|\.(?:\s|$))"
+VALUE_CLAUSE = re.compile(
+    r"\*\*(?P<label>(?:\\\*|[^*])+?)\*\*\s+to\s+(?!\*\*)"
+    r"(?:`(?P<value>[^`]+)`|(?P<prose>(?:(?!\s*" + _CLAUSE_END + r")[^*])+)(?=\s*(?:" + _CLAUSE_END + r"|$)))")
+NEXT_CLAUSE = re.compile(r"\s*,?\s*and\s+(?:the\s+)?(?=\*\*)", re.IGNORECASE)
 
 NON_UI_BOLD = {
     "Expected Result", "Note", "Tip", "Important", "Warning", "Why", "SkyCraft Choice",
@@ -1336,6 +1350,42 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     return item
 
 
+def value_clauses(text: str) -> list[re.Match]:
+    """The VALUE_CLAUSE matches of each 'change|set **X** to ...' in `text`, with those of the
+    ' and **Y** to ...' that follow it (#733)."""
+    found = []
+    for verb in SET_VERB.finditer(text):
+        at = verb.end()
+        while clause := VALUE_CLAUSE.match(text, at):
+            found.append(clause)
+            following = NEXT_CLAUSE.match(text, clause.end())
+            if not following:
+                break
+            at = following.end()
+    return found
+
+
+def list_items(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) -> list[dict]:
+    """The items of one list item: list_item's, unless it gives a value in prose (value_clauses):
+    then a 'field' item per value, and list_item's reading of the text around it (#733)."""
+    items: list[dict | None] = []
+    at = 0
+    for clause in value_clauses(text):
+        label = clean_label(unescape(clause.group("label")))
+        if not is_ui_label(label, captions):
+            continue
+        items.append(list_item(text[at:clause.start()].strip(), number, captions))
+        value = clause.group("value")
+        field = field_item(label, value if value is not None else clause.group("prose").strip(), number)
+        if value is None:
+            field["literal"] = False       # words about the value: not typed, the item is not passed
+        items.append(field)
+        at = clause.end()
+    # shortcut: 'If ..., set **X** to `v`' loses its condition on the value; no guide has one.
+    items.append(list_item(text[at:].strip() if at else text, number, captions))
+    return [item for item in items if item]
+
+
 def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPTIONS
                 ) -> tuple[list[dict], list[str]]:
     """Items and image paths of the lines a step is read from, in document order. `captions`
@@ -1375,7 +1425,8 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
                 before = line
                 numbered = numbered or bool(ORDERED_ITEM.match(line))
             li = LIST_ITEM.match(line)
-            item = list_item(li.group("text"), number, captions) if li else None
+            items.extend(list_items(li.group("text"), number, captions) if li else [])
+            continue
         if item:
             items.append(item)
     return name_sections(items), images
