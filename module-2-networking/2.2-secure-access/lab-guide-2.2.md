@@ -666,29 +666,235 @@ Start when the deployment of Step 2.2.10 has completed.
 
 ### Step 2.2.12: Create Production NSGs
 
-Create three NSGs for production environment (following same pattern as dev, Steps 2.2.1 to 2.2.5):
+Create three NSGs for production, following the same pattern as dev (Steps 2.2.1 to 2.2.5). Do one NSG at a time: create it, add its two rules, then associate it with its subnet.
 
-| NSG name                      | Subnet           | Rule 1 (priority 100)                                | Rule 2 (priority 110)                                    |
-| ----------------------------- | ---------------- | ---------------------------------------------------- | -------------------------------------------------------- |
-| `prod-skycraft-swc-auth-nsg`  | `AuthSubnet`     | `Allow-SSH-From-Bastion`: SSH (22) from `10.0.0.0/26` | `Allow-Auth-GamePort`: TCP 3724 from Any                 |
-| `prod-skycraft-swc-world-nsg` | `WorldSubnet`    | `Allow-SSH-From-Bastion`: SSH (22) from `10.0.0.0/26` | `Allow-World-GamePort`: TCP 8085 from Any                |
-| `prod-skycraft-swc-db-nsg`    | `DatabaseSubnet` | `Allow-SSH-From-Bastion`: SSH (22) from `10.0.0.0/26` | `Allow-MySQL-From-AppTier`: TCP 3306 from `10.2.1.0/24,10.2.2.0/24` |
+**Auth NSG: `prod-skycraft-swc-auth-nsg`**
 
-For each of the three rows:
+1. Search for **Network security groups** and click **+ Create**.
 
-1. Search for **Network security groups**, click **+ Create**, and fill in **Resource group** `prod-skycraft-swc-rg`, **Name** from the table and **Region** **Sweden Central**.
-2. On the **Tags** tab, type the four tags: Project SkyCraft, Environment Production, CostCenter MSDN, Owner mbiszczanik. Click **Review + create**, then **Create**.
-3. Open the NSG. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**, and add the two rules of the table with **+ Add**. Use the field values of Step 2.2.2 (Rule 1 and Rule 2), with the descriptions of Steps 2.2.2, 2.2.4 and 2.2.5.
+2. On the **Basics** tab, fill in:
+
+| Field          | Value                        |
+| -------------- | ---------------------------- |
+| Resource group | `prod-skycraft-swc-rg`       |
+| Name           | `prod-skycraft-swc-auth-nsg` |
+| Region         | **Sweden Central**           |
+
+3. Click **Next : Tags >** and enter the four tags:
+
+| Name        | Value       |
+| ----------- | ----------- |
+| Project     | SkyCraft    |
+| Environment | Production  |
+| CostCenter  | MSDN        |
+| Owner       | mbiszczanik |
+
+4. Click **Review + create**, then **Create**.
+
+5. Navigate to **prod-skycraft-swc-auth-nsg**.
+
+6. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
+
+7. Click **+ Add** and fill in Rule 1:
+
+| Field                           | Value                                        |
+| ------------------------------- | -------------------------------------------- |
+| Source                          | IP Addresses                                 |
+| Source IP addresses/CIDR ranges | `10.0.0.0/26`                                |
+| Source port ranges              | `*`                                          |
+| Destination                     | Any                                          |
+| Service                         | SSH                                          |
+| Destination port ranges         | 22                                           |
+| Protocol                        | TCP                                          |
+| Action                          | **Allow**                                    |
+| Priority                        | `100`                                        |
+| Name                            | `Allow-SSH-From-Bastion`                     |
+| Description                     | `Allow SSH access from Azure Bastion subnet` |
+
+8. Click **Add**.
+
+9. Click **+ Add** again and fill in Rule 2:
+
+| Field                   | Value                                           |
+| ----------------------- | ----------------------------------------------- |
+| Source                  | Any                                             |
+| Source port ranges      | `*`                                             |
+| Destination             | Any                                             |
+| Service                 | Custom                                          |
+| Destination port ranges | `3724`                                          |
+| Protocol                | TCP                                             |
+| Action                  | **Allow**                                       |
+| Priority                | `110`                                           |
+| Name                    | `Allow-Auth-GamePort`                           |
+| Description             | `Allow game authentication traffic (port 3724)` |
+
+10. Click **Add**.
 
 > **Warning**: Every new rule pane opens with **Destination port ranges** 8080, **Protocol** Any and **Source** Any. Change every field, as in Step 2.2.2.
 
-4. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**. Set **Virtual network** to `prod-skycraft-swc-vnet` and **Subnet** to the subnet of the table, then click **OK**.
+11. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
+
+12. Fill in:
+
+| Field           | Value                    |
+| --------------- | ------------------------ |
+| Virtual network | `prod-skycraft-swc-vnet` |
+| Subnet          | `AuthSubnet`             |
+
+13. Click **OK**.
 
 > **Warning**: **Associate subnet** opens with `dev-skycraft-swc-vnet` selected, because the list is alphabetical. Switch **Virtual network** to `prod-skycraft-swc-vnet` before you pick the subnet, even if you have not built the dev environment: the subnet list also offers subnets that already have an NSG, and picking one replaces that NSG without a question.
 
+**World NSG: `prod-skycraft-swc-world-nsg`**
+
+14. Search for **Network security groups** and click **+ Create**.
+
+15. On the **Basics** tab, fill in:
+
+| Field          | Value                         |
+| -------------- | ----------------------------- |
+| Resource group | `prod-skycraft-swc-rg`        |
+| Name           | `prod-skycraft-swc-world-nsg` |
+| Region         | **Sweden Central**            |
+
+16. Click **Next : Tags >** and enter the four tags:
+
+| Name        | Value       |
+| ----------- | ----------- |
+| Project     | SkyCraft    |
+| Environment | Production  |
+| CostCenter  | MSDN        |
+| Owner       | mbiszczanik |
+
+17. Click **Review + create**, then **Create**.
+
+18. Navigate to **prod-skycraft-swc-world-nsg**.
+
+19. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
+
+20. Click **+ Add** and fill in Rule 1:
+
+| Field                           | Value                                        |
+| ------------------------------- | -------------------------------------------- |
+| Source                          | IP Addresses                                 |
+| Source IP addresses/CIDR ranges | `10.0.0.0/26`                                |
+| Source port ranges              | `*`                                          |
+| Destination                     | Any                                          |
+| Service                         | SSH                                          |
+| Destination port ranges         | 22                                           |
+| Protocol                        | TCP                                          |
+| Action                          | **Allow**                                    |
+| Priority                        | `100`                                        |
+| Name                            | `Allow-SSH-From-Bastion`                     |
+| Description                     | `Allow SSH access from Azure Bastion subnet` |
+
+21. Click **Add**.
+
+22. Click **+ Add** again and fill in Rule 2:
+
+| Field                   | Value                                        |
+| ----------------------- | -------------------------------------------- |
+| Source                  | Any                                          |
+| Source port ranges      | `*`                                          |
+| Destination             | Any                                          |
+| Service                 | Custom                                       |
+| Destination port ranges | `8085`                                       |
+| Protocol                | TCP                                          |
+| Action                  | **Allow**                                    |
+| Priority                | `110`                                        |
+| Name                    | `Allow-World-GamePort`                       |
+| Description             | `Allow world server connections (port 8085)` |
+
+23. Click **Add**.
+
+24. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
+
+25. Fill in:
+
+| Field           | Value                    |
+| --------------- | ------------------------ |
+| Virtual network | `prod-skycraft-swc-vnet` |
+| Subnet          | `WorldSubnet`            |
+
+26. Click **OK**.
+
+**Database NSG: `prod-skycraft-swc-db-nsg`**
+
+27. Search for **Network security groups** and click **+ Create**.
+
+28. On the **Basics** tab, fill in:
+
+| Field          | Value                      |
+| -------------- | -------------------------- |
+| Resource group | `prod-skycraft-swc-rg`     |
+| Name           | `prod-skycraft-swc-db-nsg` |
+| Region         | **Sweden Central**         |
+
+29. Click **Next : Tags >** and enter the four tags:
+
+| Name        | Value       |
+| ----------- | ----------- |
+| Project     | SkyCraft    |
+| Environment | Production  |
+| CostCenter  | MSDN        |
+| Owner       | mbiszczanik |
+
+30. Click **Review + create**, then **Create**.
+
+31. Navigate to **prod-skycraft-swc-db-nsg**.
+
+32. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
+
+33. Click **+ Add** and fill in Rule 1:
+
+| Field                           | Value                                        |
+| ------------------------------- | -------------------------------------------- |
+| Source                          | IP Addresses                                 |
+| Source IP addresses/CIDR ranges | `10.0.0.0/26`                                |
+| Source port ranges              | `*`                                          |
+| Destination                     | Any                                          |
+| Service                         | SSH                                          |
+| Destination port ranges         | 22                                           |
+| Protocol                        | TCP                                          |
+| Action                          | **Allow**                                    |
+| Priority                        | `100`                                        |
+| Name                            | `Allow-SSH-From-Bastion`                     |
+| Description                     | `Allow SSH access from Azure Bastion subnet` |
+
+34. Click **Add**.
+
+35. Click **+ Add** again and fill in Rule 2:
+
+| Field                           | Value                                     |
+| ------------------------------- | ----------------------------------------- |
+| Source                          | IP Addresses                              |
+| Source IP addresses/CIDR ranges | `10.2.1.0/24,10.2.2.0/24`                 |
+| Source port ranges              | `*`                                       |
+| Destination                     | Any                                       |
+| Service                         | Custom                                    |
+| Destination port ranges         | `3306`                                    |
+| Protocol                        | TCP                                       |
+| Action                          | **Allow**                                 |
+| Priority                        | `110`                                     |
+| Name                            | `Allow-MySQL-From-AppTier`                |
+| Description                     | `Allow MySQL from Auth and World servers` |
+
+36. Click **Add**.
+
+37. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
+
+38. Fill in:
+
+| Field           | Value                    |
+| --------------- | ------------------------ |
+| Virtual network | `prod-skycraft-swc-vnet` |
+| Subnet          | `DatabaseSubnet`         |
+
+39. Click **OK**.
+
 **Expected Result**: Production environment has identical security posture to development, with NSGs protecting all subnets.
 
-**With Az PowerShell** (instead of items 1-4, for all three NSGs):
+**With Az PowerShell** (instead of items 1-39, for all three NSGs):
 
 ```powershell
 $tags = @{ Project = 'SkyCraft'; Environment = 'Production'; CostCenter = 'MSDN'; Owner = 'mbiszczanik' }

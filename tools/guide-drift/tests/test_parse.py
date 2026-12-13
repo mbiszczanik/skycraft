@@ -1704,11 +1704,22 @@ class UnreadTableTests(unittest.TestCase):
                                    "|---|---|\n| hub-to-dev | Connected |\n")
                 self.assertNotIn("unread", [i["kind"] for i in items])
 
-    def test_a_table_before_the_first_numbered_item_stays_unread_silently(self) -> None:
+    LEADING = ("### Step 9.9.1: X\n\nCreate the remaining containers with **Private** access:\n\n"
+               "| Container Name | Purpose |\n|---|---|\n| `box-a` | b |\n| `box-c` | d |\n\n"
+               "1. Click **+ Add container**.\n")
+
+    def test_a_leading_table_whose_rows_the_numbered_items_name_stays_unread_silently(self) -> None:
         # Lab 4.2 Step 4.2.3: the numbered items after the table enter each row themselves.
-        items = step_items("### Step 9.9.1: X\n\nCreate the remaining containers with **Private** access:\n\n"
-                           "| Container Name | Purpose |\n|---|---|\n| `a` | b |\n\n1. Click **+ Add container**.\n")
-        self.assertEqual([i["kind"] for i in items], ["action"])
+        items = step_items(self.LEADING + "2. Name: `box-a`\n3. Name: `box-c`\n")
+        self.assertNotIn("unread", [i["kind"] for i in items])
+
+    def test_a_leading_table_with_a_row_no_numbered_item_names_is_one_unread_item(self) -> None:
+        # The old Step 2.2.12: 'for each of the three rows' enters none of them (#680).
+        for rest in ("", "2. Name: `box-a`\n", "For each row:\n\n2. Name it from the table.\n"):
+            with self.subTest(rest=rest):
+                items = step_items(self.LEADING + rest)
+                self.assertEqual([i for i in items if i["kind"] == "unread"],
+                                 [{"kind": "unread", "header": "Container Name | Purpose", "line": 5}])
 
     def test_a_form_table_after_such_an_item_is_read_as_before(self) -> None:
         items = step_items("### Step 9.9.1: X\n\n1. Fill in:\n\n| Field | Value |\n|---|---|\n| Name | `a` |\n")
