@@ -1541,9 +1541,9 @@ New-AzAutoscaleSetting -Name dev-skycraft-swc-world-vmss-autoscale -ResourceGrou
 
 5. Under **Settings**, click **Instances** to watch a new instance being created
 
-6. Wait for the 3rd instance to reach **Running** state
+6. Wait for the 3rd instance to reach the Running state
 
-7. Return to **Scaling** and scale back to **2** instances
+7. Return to **Scaling**, change **Instance count** to `2` and click **Save**
 
 8. Select **Custom autoscale** and click **Save** to turn the rules of Step 3.2.30 back on
 

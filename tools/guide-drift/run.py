@@ -3054,6 +3054,7 @@ def fill_field(page: Page, element: Locator, value: str,
         if is_read_only(element):
             raise ReadOnly("the field is read-only")
         element.fill(value, timeout=FIND_TIMEOUT_MS)
+        element.blur(timeout=FIND_TIMEOUT_MS)   # some boxes take a value only when left (#733, Instance count)
     page.wait_for_timeout(SETTLE_MS // 2)
     return None
 

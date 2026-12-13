@@ -2196,6 +2196,14 @@ class StaysDisabledTests(unittest.TestCase):
         self.assertGreaterEqual(waited, run.VALIDATION_TIMEOUT_MS / 1000)
 
 
+class FillFieldBlurTests(unittest.TestCase):
+    def test_a_typed_value_is_left_by_the_box(self) -> None:
+        """The Portal's Instance count takes a typed value on blur: without it Save stays greyed out (#733)."""
+        box = ScreenNode(tag="input", text="3")
+        run.fill_field(mock.Mock(), box, "2")
+        self.assertEqual(box.blurred_after, ["2"])
+
+
 class FillTagTests(unittest.TestCase):
     """fill_tag (#659): the Tags grid adds an empty row as soon as a name is typed."""
 
@@ -2652,6 +2660,9 @@ class ScreenNode(FakeElement):
 
     def press(self, key, timeout=None) -> None:
         self.pressed.append(key)
+
+    def blur(self, timeout=None) -> None:
+        self.blurred_after = list(self.filled)      # what was typed when the box was left
 
 
 class ScreenLocator:
