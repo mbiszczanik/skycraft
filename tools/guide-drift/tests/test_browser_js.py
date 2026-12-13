@@ -81,6 +81,21 @@ class BrowserTestCase(unittest.TestCase):
         return element.evaluate("e => e.id")
 
 
+class HoldsValueTests(BrowserTestCase):
+    """holds_value on the greyed-out controls of 'Add inbound security rule' (2.2.12, #680): Service
+    'SSH' fills the port box and picks the protocol, then disables both."""
+
+    def test_a_disabled_control_holds_only_the_value_it_shows(self) -> None:
+        self.show('<input id=port value=22 disabled>'
+                  '<div id=protocol role=radiogroup aria-label=Protocol aria-disabled=true>'
+                  '<div role=radio aria-checked=false aria-disabled=true>Any</div>'
+                  '<div role=radio aria-checked=true aria-disabled=true>TCP</div></div>')
+        for where, value, expected in (("#port", "22", True), ("#port", "8080", False),
+                                       ("#protocol", "TCP", True), ("#protocol", "Any", False)):
+            with self.subTest(where=where, value=value):
+                self.assertEqual(run.holds_value(self.page.locator(where), value), expected)
+
+
 class BladeTests(BrowserTestCase):
     """BLADE_OF_JS and newest_blade: a resource group's pane open beside the list it came from
     (run B, 1.3.11), both menus showing 'Tags'."""

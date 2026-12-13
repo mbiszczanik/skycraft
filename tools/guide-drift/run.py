@@ -2554,8 +2554,12 @@ def current_text(element: Locator, tag: str) -> str:
 
 
 def holds_value(element: Locator, value: str | None) -> bool:
-    """Whether the text field shows `value`; False for an element that cannot be read."""
+    """Whether the text field shows `value`, or the radio group has the radio of that name
+    selected; False for an element that cannot be read."""
     try:
+        radio = element.get_by_role("radio", name=value, exact=True)
+        if radio.count() == 1:
+            return radio.is_checked(timeout=1000)
         return current_text(element, element.evaluate(TAG_TYPE_JS, timeout=1000)[0]) == value
     except PlaywrightError:
         return False
