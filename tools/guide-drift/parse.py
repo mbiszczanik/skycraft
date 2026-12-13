@@ -124,8 +124,8 @@ without a browser. Rules (issue #189):
     ('and click **+ Create**', 'Search for and select **X**') leaves the item an action.
   * A list item 'change **X** to `v`' or 'set **X** to `v`', and each ' and **Y** to ...' after
     it, gives a 'field' item per value, between the items of the text around it (#733). A value in
-    words ('to the subnet of the table') carries '"literal": false', so the runner does not pass
-    it; a bold value ('to **Off**') stays a click.
+    words ('to the subnet of the table') carries '"literal": false' and '"prose": true', so the
+    runner types it only from a recording's valueOverride and does not pass it without one; a bold value ('to **Off**') stays a click.
   * A list item '**Label**: value' is a 'field' item when Label is a UI label. When Label is a
     caption (NON_UI_BOLD, the guide's LAB_CAPTIONS, or ending with ':'), the text after it
     describes and the item gives none, so the bold values in it are not clicks (#203):
@@ -568,6 +568,7 @@ _CLAUSE_END = r"(?:→|->|;|,\s*then\b|\.(?:\s|$))"
 VALUE_CLAUSE = re.compile(
     r"\*\*(?P<label>(?:\\\*|[^*])+?)\*\*\s+to\s+(?!\*\*)"
     r"(?:`(?P<value>[^`]+)`|(?P<prose>(?:(?!\s*" + _CLAUSE_END + r")[^*])+)(?=\s*(?:" + _CLAUSE_END + r"|$)))")
+NOT_BEFORE = re.compile(r"\b(?:not|never|don't)\s+$", re.IGNORECASE)
 NEXT_CLAUSE = re.compile(r"\s*,?\s*and\s+(?:the\s+)?(?=\*\*)", re.IGNORECASE)
 
 NON_UI_BOLD = {
@@ -1355,6 +1356,8 @@ def value_clauses(text: str) -> list[re.Match]:
     ' and **Y** to ...' that follow it (#733)."""
     found = []
     for verb in SET_VERB.finditer(text):
+        if NOT_BEFORE.search(text, 0, verb.start()):
+            continue                          # 'Do not change **X** to `v`'
         at = verb.end()
         while clause := VALUE_CLAUSE.match(text, at):
             found.append(clause)
@@ -1368,6 +1371,9 @@ def value_clauses(text: str) -> list[re.Match]:
 def list_items(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) -> list[dict]:
     """The items of one list item: list_item's, unless it gives a value in prose (value_clauses):
     then a 'field' item per value, and list_item's reading of the text around it (#733)."""
+    whole = list_item(text, number, captions)
+    if whole is None:
+        return []                             # a caption before a description (#203): no value either
     items: list[dict | None] = []
     at = 0
     for clause in value_clauses(text):
@@ -1378,11 +1384,13 @@ def list_items(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) -
         value = clause.group("value")
         field = field_item(label, value if value is not None else clause.group("prose").strip(), number)
         if value is None:
-            field["literal"] = False       # words about the value: not typed, the item is not passed
+            field.update(literal=False, prose=True)    # words about the value: never typed
         items.append(field)
         at = clause.end()
-    # shortcut: 'If ..., set **X** to `v`' loses its condition on the value; no guide has one.
-    items.append(list_item(text[at:].strip() if at else text, number, captions))
+    if not at:
+        return [whole]
+    # shortcut: 'If ..., set **X** to `v`' loses its condition; test_parse.py fails a guide that has one.
+    items.append(list_item(text[at:].strip(), number, captions))
     return [item for item in items if item]
 
 

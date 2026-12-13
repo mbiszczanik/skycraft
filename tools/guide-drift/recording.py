@@ -679,6 +679,8 @@ def field_action(recording: dict, step: dict, item: dict) -> tuple[str, str]:
     'unresolved' when a bracket token is left and 'instruction' when it is still prose ('Click
     the "..." button', 'Select:'), and the runner reports the field instead of typing it."""
     value = resolve_value(recording, step, item["label"], item["value"])
+    if item.get("prose") and value_override(recording, step, item["label"]) is None:
+        return "instruction", value      # words about the value (#733), however literal they look
     if (item.get("literal", True) is False and value_override(recording, step, item["label"]) is None
             and not value_is_literal(value)):
         if subscription_name(fill_placeholders(recording, item["value"])) is not None:

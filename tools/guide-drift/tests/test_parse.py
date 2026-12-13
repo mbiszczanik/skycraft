@@ -1828,6 +1828,21 @@ class ProseValueTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual([i[0] for i in self.items(text)], ["action"])
 
+    def test_the_runner_never_types_words_about_a_value(self) -> None:
+        from recording import field_action
+
+        item = parse.list_items("Set **Subnet** to the subnet of the table.", 7)[0]
+        step = {"id": "2.2.12"}
+        self.assertEqual(field_action({"steps": {}}, step, item)[0], "instruction")
+        overridden = {"steps": {"2.2.12": {"valueOverrides": {"Subnet": "AuthSubnet"}}}}
+        self.assertEqual(field_action(overridden, step, item), ("type", "AuthSubnet"))
+
+    def test_a_negated_or_captioned_item_gives_no_value(self) -> None:
+        for text in ("Do not change **Region** to `East US`", "Don't set **Region** to `East US`",
+                     "**Note**: you can set **Region** to `East US` later"):
+            with self.subTest(text=text):
+                self.assertNotIn("field", [i[0] for i in self.items(text)])
+
     def test_every_guide_gives_a_field_for_a_code_value(self) -> None:
         clause = re.compile(r"\*\*(?P<label>[^*]+)\*\*\s+(?:from\s+`[^`]*`\s+)?to\s+`(?P<value>[^`]+)`")
         found = 0
@@ -1841,6 +1856,8 @@ class ProseValueTests(unittest.TestCase):
                         for m in clause.finditer(line):
                             found += 1
                             with self.subTest(guide=guide.name, line=number):
+                                # list_items' shortcut: a split item loses its 'If ...' condition.
+                                self.assertIsNone(parse.CONDITIONAL.match(parse.LIST_ITEM.match(line)["text"]))
                                 self.assertIn((number, m["label"], m["value"]), fields)
         self.assertGreaterEqual(found, 2)          # a sweep that reads nothing proves nothing
 

@@ -2201,7 +2201,7 @@ class FillFieldBlurTests(unittest.TestCase):
         """The Portal's Instance count takes a typed value on blur: without it Save stays greyed out (#733)."""
         box = ScreenNode(tag="input", text="3")
         run.fill_field(mock.Mock(), box, "2")
-        self.assertEqual((box.filled, box.pressed), (["2"], ["blur"]))
+        self.assertEqual(box.blurred_after, ["2"])
 
 
 class FillTagTests(unittest.TestCase):
@@ -2662,7 +2662,7 @@ class ScreenNode(FakeElement):
         self.pressed.append(key)
 
     def blur(self, timeout=None) -> None:
-        self.pressed.append("blur")
+        self.blurred_after = list(self.filled)      # what was typed when the box was left
 
 
 class ScreenLocator:
