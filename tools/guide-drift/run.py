@@ -2553,6 +2553,14 @@ def current_text(element: Locator, tag: str) -> str:
     return element.inner_text(timeout=FIND_TIMEOUT_MS).strip()
 
 
+def holds_value(element: Locator, value: str | None) -> bool:
+    """Whether the text field shows `value`; False for an element that cannot be read."""
+    try:
+        return current_text(element, element.evaluate(TAG_TYPE_JS, timeout=1000)[0]) == value
+    except PlaywrightError:
+        return False
+
+
 def open_list(page: Page, element: Locator) -> Locator | None:
     """The listbox, tree or dialog the combo box `element` names in aria-controls or aria-owns,
     when it is on screen (and only one is); None otherwise."""
@@ -4230,13 +4238,16 @@ class Runner:
             elif kind != "field" and not toggle and not searched and option_selected(element):
                 note = "already set"      # an option of a choice group that is already selected (#209)
             elif stays_disabled(self.page, element):     # never click() into a 30 s Playwright wait
-                if self.nothing_to_save(step, acted_on):
+                if kind == "field" and holds_value(element, value):
+                    note = "already set"    # the Portal filled it and greyed it out (Service SSH fills port 22)
+                elif self.nothing_to_save(step, acted_on):
                     # Every value of the step was in place and its commit button is greyed out for
                     # that reason: the step's outcome is already true (#209).
                     record.update(outcome="match", observed=NOTHING_TO_SAVE)
                     return record
-                record.update(outcome="unknown", observed=f"disabled: '{acted_on}'")
-                return record
+                else:
+                    record.update(outcome="unknown", observed=f"disabled: '{acted_on}'")
+                    return record
             elif kind == "field":
                 acted = True
                 note = fill_field(self.page, element, value or "",

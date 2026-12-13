@@ -2791,6 +2791,17 @@ class FindOnScreenTests(RunnerTestCase):
                 mock.patch.object(run, "candidates_on_screen", return_value=list(candidates)):
             return self.quietly(lambda: r.act_on_label(step, item, label, value)), r
 
+    def test_a_greyed_out_field_is_already_set_only_when_it_holds_the_value(self) -> None:
+        # 2.2.12 (#680): Service 'SSH' fills Destination port ranges with 22 and greys the box out.
+        item = {"kind": "field", "label": "Destination port ranges", "value": "22", "line": 2}
+        for held, expected in (("22", ("match", run.ALREADY_SET)),
+                               ("8080", ("unknown", "disabled: 'Destination port ranges'"))):
+            with self.subTest(held=held):
+                field = ScreenNode(tag="input", text=held)
+                field.disabled = True
+                record, _ = self.act(Screen(("textbox", item["label"], field)), item, item["label"], value="22")
+                self.assertEqual((record["outcome"], record["observed"]), expected)
+
     SEARCH = {"kind": "search", "labels": ["Microsoft Entra ID"], "line": 2}
     SEARCH_BOX = "Search resources, services, and docs (G+/)"
     ENTRA = "Microsoft Entra ID"
