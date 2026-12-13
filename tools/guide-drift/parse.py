@@ -1382,7 +1382,7 @@ def list_items(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) -
             continue
         items.append(list_item(text[at:clause.start()].strip(), number, captions))
         value = clause.group("value")
-        field = field_item(label, value if value is not None else clause.group("prose").strip(), number)
+        field = field_item(label, value if value is not None else strip_value_markup(clause.group("prose")), number)
         if value is None:
             field.update(literal=False, prose=True)    # words about the value: never typed
         items.append(field)
