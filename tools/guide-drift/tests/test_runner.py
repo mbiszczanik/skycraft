@@ -2554,6 +2554,8 @@ class ScreenNode(FakeElement):
             return True
         if script == run.IN_TOP_BAR_JS:
             return self.in_top_bar
+        if script == run.IN_GRID_JS:
+            return self.attrs.get("in-grid", False)
         if script == run.FRAME_URL_JS:
             return self.attrs.get("frame-url", "")
         if script == run.ZERO_SIZE_COMBOBOX_JS:       # a box of its own (test_browser_js has the rest)

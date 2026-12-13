@@ -1470,18 +1470,36 @@ Get-AzVmssVM -ResourceGroupName dev-skycraft-swc-rg -VMScaleSetName dev-skycraft
 | Maximum | **4** |
 | Default | **2** |
 
-6. Click **+ Add a rule** and add the scale-out rule; then add the scale-in rule the same way:
+**Scale-out rule**
 
-| Field                    | Scale out           | Scale in            |
-| ------------------------ | ------------------- | ------------------- |
-| Metric name              | Percentage CPU      | Percentage CPU      |
-| Operator                 | Greater than        | Less than           |
-| Metric threshold         | **70**              | **30**              |
-| Duration (minutes)       | **5**               | **5**               |
-| Operation                | Increase count by   | Decrease count by   |
-| Instance count           | **1**               | **1**               |
+6. Click **+ Add a rule** and fill in:
 
-7. Click **Save** at the top
+| Field              | Value             |
+| ------------------ | ----------------- |
+| Metric name        | Percentage CPU    |
+| Operator           | Greater than      |
+| Metric threshold to trigger scale action | **70**            |
+| Duration (minutes) | **5**             |
+| Operation          | Increase count by |
+| instance count     | **1**             |
+
+7. Click **Add**.
+
+**Scale-in rule**
+
+8. Click **+ Add a rule** again and fill in:
+
+| Field              | Value             |
+| ------------------ | ----------------- |
+| Metric name        | Percentage CPU    |
+| Operator           | Less than         |
+| Metric threshold to trigger scale action | **30**            |
+| Duration (minutes) | **5**             |
+| Operation          | Decrease count by |
+| instance count     | **1**             |
+
+9. Click **Add**.
+10. Click **Save** at the top
 
 The autoscale setting has no tags field here either. `Inherit-Project-Tag` (Lab 1.3) gives it `Project` from `dev-skycraft-swc-rg`; without that assignment, **Save** fails with `RequestDisallowedByPolicy`, shown under the notification bell. The Az PowerShell route sets the tags itself and works in both cases:
 
@@ -1507,7 +1525,7 @@ New-AzAutoscaleSetting -Name dev-skycraft-swc-world-vmss-autoscale -ResourceGrou
     -Tag @{ Project = 'SkyCraft'; Environment = 'Development'; CostCenter = 'MSDN'; Owner = 'mbiszczanik' }
 ```
 
-8. Back on **Scaling**, verify the scale-out and scale-in rules are configured
+11. Back on **Scaling**, verify the scale-out and scale-in rules are configured
 
 **Expected Result**: autoscale is configured (1-4 instances, CPU above 70% adds one, below 30% removes one). The idle instances run far below 30% CPU, so within about 10 minutes the scale-in rule takes the scale set from 2 instances to 1: that is the rule working, not a fault (seen on 2026-10-24).
 
