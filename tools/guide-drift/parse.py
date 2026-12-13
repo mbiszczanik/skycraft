@@ -472,6 +472,9 @@ SEARCH_FOR = re.compile(
     r"\s*\.?\s*$", re.IGNORECASE)
 # What makes a search the Portal's global one rather than the open blade's own search box.
 GLOBAL_SEARCH = re.compile(r"search\s+bar|top\s+search|global\s+search", re.IGNORECASE)
+# 'In the search box at the top ..., type **X**. ... click **X** (service **Y**).' is one search (#730):
+# the rest of the sentence says how to pick the result, which search_portal does.
+SEARCH_BOX = re.compile(r"^in the search box at the top(?: of the [\w ]+?)?, type \*\*(?P<label>[^*]+)\*\*", re.IGNORECASE)
 # Where a verb that states a state may stand (#296): at the item's start, after a comma or a
 # semicolon, after a full stop that ends a sentence, after 'and', 'then' or 'or', or at the start
 # of a chain's step.
@@ -548,6 +551,10 @@ BOX_STATES = {"ticked": (True, True), "tick it": (True, False),
 # A line that asks for a table's rows to be entered: 'Fill in three rows ...:', 'Add four subnets
 # ...:', '... with these values:' (#680). Its text, markup stripped, ends with a colon.
 TABLE_INTRO = re.compile(r"\b(?:fill in|add|create|enter|with these values)\b", re.IGNORECASE)
+# 'there is no text box and no **Add** button' names a control that is absent, nothing to click (#730).
+NEGATED = re.compile(r"\b(?:no|(?:do not|don't) (?:pick|select|choose))\s+$", re.IGNORECASE)
+# A line that only captions the table after it: '**Remote virtual network summary** (the spoke):' (#730).
+TABLE_CAPTION = re.compile(r"^\*\*(?P<caption>[^*]+?)\*\*\s*(?:\([^)]*\))?\s*:?\s*$")
 
 NON_UI_BOLD = {
     "Expected Result", "Note", "Tip", "Important", "Warning", "Why", "SkyCraft Choice",
@@ -668,6 +675,16 @@ def strip_value_markup(text: str) -> str:
     text = text.strip()
     text = BOLD.sub(lambda m: unescape(m.group("text")), text)
     return text.replace("`", "").strip()      # code spans anywhere, not only around the value
+
+
+# '**Zone-redundant** (default)': a bold value is what the Portal shows, the remark after it is the guide's.
+REMARKED = re.compile(r"(\*\*[^*]+\*\*)\s+\([^()]*\)")
+
+
+def field_value(text: str) -> str:
+    """The value of a field cell or line: its markup stripped, and a remark after a bold value left out."""
+    m = REMARKED.fullmatch(text.strip())
+    return strip_value_markup(m.group(1) if m else text)
 
 
 def value_is_literal(value: str) -> bool:
@@ -1028,7 +1045,7 @@ def table_row_item(cells: list[str], form: str | None, number: int) -> dict | No
                 if re.fullmatch(r"\d+(?:\.\d+)?", percent) else None)
     key, value = clean_label(strip_value_markup(cells[0])), strip_value_markup(cells[1])
     if form == "field":
-        return field_item(key, value, number)
+        return field_item(key, field_value(cells[1]), number)
     return {"kind": "tag", "name": key, "value": value, "line": number}
 
 
@@ -1176,17 +1193,30 @@ def stated_states(text: str, spans: list[tuple[int, int, str]]
     dropped: set[int] = set()
     previous: tuple[int, tuple[bool, bool]] | None = None   # (end, state) of the last label with one
     for index, (start, end, _) in enumerate(spans):
-        if start in dropped:
-            continue                               # a switch's value, read with its label
+        if start in dropped or start in states:
+            continue                  # a switch's value read with its label, or a label of a 'Leave' list
         # What stands before the label is looked for from the end of the span before it on, so
         # an item of n spans is read in linear time, not in time n squared.
         since = spans[index - 1][1] if index else 0
         if ((UNDER.search(masked, since, start) and not UNDER_TAB.match(masked, end))
                 or (IN_PLACE.search(masked, since, start) and PLACE_KIND.match(masked, end))
-                or EXPAND_GROUP.match(masked, end)):
+                or EXPAND_GROUP.match(masked, end)
+                or NEGATED.search(masked, since, start)):
             dropped.add(start)
             previous = None
             continue
+        leave = WORDED_BEFORE.search(masked, since, start)
+        if leave and leave.group("leave"):
+            # 'Leave **A**, **B** and **C** unticked': one state word after the list is every label's (#730).
+            last = index
+            while last + 1 < len(spans) and STATE_LIST.fullmatch(masked, spans[last][1], spans[last + 1][0]):
+                last += 1
+            word = LEAVE_AFTER.match(masked, spans[last][1]) if last > index else None
+            if word:
+                state = (STATE_WORDS[word.group("state").lower()], True)
+                states.update({at: state for at, _, _ in spans[index:last + 1]})
+                previous = (spans[last][1], state)
+                continue
         toggled = toggled_state(masked, spans, index, since) or worded_state(masked, start, end, since)
         if toggled:
             checked, after, value = toggled
@@ -1229,6 +1259,10 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     none. `captions` are the guide's own captions (LAB_CAPTIONS), no UI label in it."""
     if YOUR_SUBSCRIPTION.match(text):
         return {"kind": "action", "labels": [SUBSCRIPTION_TOKEN], "line": number}
+    box = SEARCH_BOX.match(text.strip())
+    if box:
+        return {"kind": "search", "labels": [clean_label(unescape(box.group("label")))], "scope": "global",
+                "line": number}
     s = SEARCH_FOR.match(text.strip())
     if s:
         label = clean_label(unescape(s.group("label")))
@@ -1310,6 +1344,7 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
     images: list[str] = []
     in_table = False
     form: str | None = None               # "field", "tag", "box" or None (informational) for this table
+    caption: str | None = None            # the bold caption line right before this table (#730)
     before = ""                           # the last line with text before a table
     numbered = False                      # a numbered item came before: the step's lists have begun
     for number, line in lines:
@@ -1324,12 +1359,16 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
                 continue
             if not in_table:
                 in_table, form = True, table_form(cells)   # the header row
+                caption_match = TABLE_CAPTION.match(before.strip())
+                caption = strip_value_markup(caption_match.group("caption")) if caption_match else None
                 if form is None and len(filled) >= 2 and numbered and introduces_table(before):
                     # Rows to enter that no rule reads: the runner must not pass the step (#680).
                     items.append({"kind": "unread", "header": " | ".join(strip_value_markup(c) for c in cells),
                                   "line": number})
                 continue
             item = table_row_item(cells, form, number)
+            if item and item["kind"] == "field" and caption:
+                item["caption"] = caption          # kept as 'section' only where it tells equal labels apart
         else:
             in_table = False
             if line.strip():
@@ -1339,7 +1378,23 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
             item = list_item(li.group("text"), number, captions) if li else None
         if item:
             items.append(item)
-    return items, images
+    return name_sections(items), images
+
+
+def name_sections(items: list[dict]) -> list[dict]:
+    """A field that comes more than once under different table captions gets the caption as its
+    'section' (#730: 2.1.9's 'Peering link name' under 'Remote virtual network summary' and under
+    'Local virtual network summary'): the runner looks it up under the heading of that name. The
+    caption of any other field is dropped."""
+    captions: dict[str, set[str]] = {}
+    for item in items:
+        if "caption" in item:
+            captions.setdefault(item["label"], set()).add(item["caption"])
+    for item in items:
+        caption = item.pop("caption", None)
+        if caption and len(captions[item["label"]]) > 1:
+            item["section"] = caption
+    return items
 
 
 def parse_guide(guide: Path, repo_root: Path | None = None) -> dict:

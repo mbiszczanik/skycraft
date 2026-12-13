@@ -1714,5 +1714,86 @@ class UnreadTableTests(unittest.TestCase):
         self.assertEqual([i["kind"] for i in items], ["field"])
 
 
+class TableSectionTests(unittest.TestCase):
+    """A field that comes under two table captions gets the caption as its 'section' (#730);
+    the shape is Lab 2.1 Step 2.1.9."""
+
+    PEERING = (
+        "### Step 9.9.1: Peer\n\n1. Click **+ Add**.\n\n"
+        "**Remote virtual network summary** (the spoke):\n\n"
+        "| Field | Value |\n|---|---|\n| **Peering link name** | `a-to-b` |\n| **Virtual network** | `b` |\n\n"
+        "**Local virtual network summary** (the hub):\n\n"
+        "| Field | Value |\n|---|---|\n| **Peering link name** | `b-to-a` |\n")
+
+    def test_a_label_under_two_captions_gets_each_caption_as_its_section(self) -> None:
+        items = [i for i in step_items(self.PEERING) if i["kind"] == "field"]
+        self.assertEqual([(i["label"], i.get("section")) for i in items],
+                         [("Peering link name", "Remote virtual network summary"),
+                          ("Virtual network", None),
+                          ("Peering link name", "Local virtual network summary")])
+        self.assertNotIn("caption", items[0])
+
+    def test_a_label_under_one_caption_only_keeps_no_section(self) -> None:
+        items = step_items("### Step 9.9.1: X\n\n1. Fill in:\n\n**Basics**:\n\n"
+                           "| Field | Value |\n|---|---|\n| **Name** | `a` |\n")
+        self.assertEqual([i.get("section") for i in items], [None])
+
+    def test_a_table_without_a_caption_line_gives_no_section(self) -> None:
+        items = step_items("### Step 9.9.1: X\n\n1. Fill in the first:\n\n| Field | Value |\n|---|---|\n| Name | `a` |\n\n"
+                           "2. Fill in the second:\n\n| Field | Value |\n|---|---|\n| Name | `b` |\n")
+        self.assertEqual([i.get("section") for i in items], [None, None])
+
+
+class SearchBoxTests(unittest.TestCase):
+    """'In the search box at the top ..., type **X**' is one global search (#730, Lab 2.1 Step 2.1.1)."""
+
+    def test_the_sentence_is_one_global_search_for_the_typed_name(self) -> None:
+        for text in ("In the search box at the top of the Azure Portal, type **Virtual network**. If it is not listed, "
+                     "click **See more** in **Services**. Click **Virtual network** (service **Network foundation**).",
+                     "In the search box at the top, type **Virtual network** and click the result."):
+            with self.subTest(text=text[:40]):
+                self.assertEqual(parse.list_item(text, 7), {"kind": "search", "labels": ["Virtual network"],
+                                                            "scope": "global", "line": 7})
+
+    def test_a_search_box_named_later_in_an_item_is_read_as_before(self) -> None:
+        item = parse.list_item("Add the tags. In the search box at the top, type **Resource groups**.", 7)
+        self.assertNotEqual(item and item["kind"], "search")
+
+
+class LeaveListTests(unittest.TestCase):
+    """'Leave **A**, **B** and **C** unticked' states every box of the list (#730, Lab 2.1 Step 2.1.1)."""
+
+    def test_the_state_word_after_the_list_reaches_every_label(self) -> None:
+        item = parse.list_item("Click **Next**. Leave **Alpha**, **Beta** and **Gamma** unticked (see Lab 2.2).", 7)
+        self.assertEqual(item["labels"], ["Next", "Alpha", "Beta", "Gamma"])
+        self.assertEqual((item["unchecked"], item["stateOnly"]), ([1, 2, 3], [1, 2, 3]))
+
+    def test_a_list_without_a_state_word_is_clicked_as_before(self) -> None:
+        item = parse.list_item("Leave **Alpha** and **Beta** as they are.", 7)
+        self.assertNotIn("unchecked", item)
+
+
+class AbsentControlTests(unittest.TestCase):
+    def test_a_control_the_item_says_is_absent_is_no_click(self):
+        item = parse.list_item("Click **Add IPv4 address space**; there is no text box and no **Add** button.", 1)
+        self.assertEqual(item["labels"], ["Add IPv4 address space"])
+        item = parse.list_item("Leave **Protection type** at **Network**. Do not pick **IP**: it is billed.", 1)
+        self.assertEqual(item["labels"], ["Protection type", "Network"])
+
+
+class TickedValueTests(unittest.TestCase):
+    def test_ticked_is_a_check_box_state(self):
+        from recording import checkbox_state
+
+        self.assertIs(checkbox_state("Ticked (leave as it is)"), True)
+        self.assertIs(checkbox_state("Unticked"), False)
+
+
+class RemarkedValueTests(unittest.TestCase):
+    def test_a_remark_after_a_bold_value_is_no_part_of_it(self):
+        self.assertEqual(parse.field_value("**Zone-redundant** (default)"), "Zone-redundant")
+        self.assertEqual(parse.field_value("`/27` (32 addresses)"), "/27 (32 addresses)")
+
+
 if __name__ == "__main__":
     unittest.main()

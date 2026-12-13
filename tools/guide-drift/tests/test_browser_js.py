@@ -442,6 +442,23 @@ class ClippedToolbarTests(BrowserTestCase):
         self.assertTrue(run.receives_click(tab))
         self.assertEqual(run.find_exact(self.page, "Set alerts").evaluate("e => e.id"), "alerts")
 
+    def test_a_command_scrolled_above_its_pane_is_scrolled_to_and_reached(self) -> None:
+        # Create virtual network's Address space tab (2.1.2, #730): '+ Add a subnet' above the scrolled pane.
+        self.show('<div style="height: 100px">tabs</div><div id=pane style="height: 300px; overflow-y: auto">'
+                  '<button id=add>Add a subnet</button><div style="height: 800px">form</div></div>')
+        self.page.evaluate("pane.scrollTop = 60")
+        add = self.page.locator("#add")
+        self.assertFalse(self.page.evaluate(run.HIT_TEST_JS, add.element_handle()))
+        self.assertEqual(self.id_of(run.find_exact(self.page, "+ Add a subnet")), "add")
+
+    def test_a_field_the_portal_draws_as_text_is_read_from_its_row(self) -> None:
+        # Add a subnet with purpose Azure Bastion (2.1.2, #730): 'Name' has no control.
+        self.show('<div><div><label>Name <span>*</span></label><div><span>AzureBastionSubnet</span></div></div>'
+                  '<div><label>Size</label><div><input value=/26><span>/26</span></div></div></div>')
+        self.assertTrue(run.shown_as_text(self.page, "Name", "AzureBastionSubnet"))
+        self.assertFalse(run.shown_as_text(self.page, "Name", "GatewaySubnet"))
+        self.assertFalse(run.shown_as_text(self.page, "Size", "/26"))     # a control takes the value
+
     def test_an_alert_condition_goes_in_the_first_empty_row_of_the_grid(self) -> None:
         # Create budget's Set alerts tab (1.3.16): the first row is the headers, filled rows keep their values.
         self.show('<div role=grid aria-label="Alert conditions">'
