@@ -353,7 +353,7 @@ class Decorations(unittest.TestCase):
         # Only decorations a run has seen: the info icon's suffix alone, 'Email information', is not one.
         self.assertEqual([(d.prefix, d.suffix, d.fields) for d in DECORATIONS],
                          [("Select row ", "", False), ("", " *", True), ("", " information *", True),
-                          ("", " Resource Manager", False), ("", " (€)", True)])
+                          ("", " Resource Manager", False), ("", " Network foundation", False), ("", " (€)", True)])
 
     def test_each_decoration_of_the_label_is_recognised_on_its_roles_only(self):
         cases = {"Select row ": ("Select row Khadgar Archmage", ("checkbox",)),    # a list row's check box
@@ -361,11 +361,14 @@ class Decorations(unittest.TestCase):
                  " information *": ("Email information *",                          # lab 1.1's Email field
                                     ("textbox", "combobox", "checkbox", "radio")),
                  " Resource Manager": ("Resource groups Resource Manager", ("option",)),   # a search result's group
+                 " Network foundation": ("Network security group Network foundation", ("option",)),
                  " (€)": ("Email (€)", ("textbox", "combobox", "checkbox", "radio"))}  # Create budget's 'Amount (€)'
         for decoration in DECORATIONS:
             with self.subTest(decoration=decoration.what):
                 label = (self.MEMBER if decoration.prefix
-                         else "Resource groups" if decoration.search else "Email")
+                         else {" Resource Manager": "Resource groups",
+                                                       " Network foundation": "Network security group"}[decoration.suffix]
+                         if decoration.search else "Email")
                 name, roles = cases[decoration.prefix or decoration.suffix]
                 self.assertEqual((decoration.of(label), decoration.roles), (name, roles))
                 self.assertIs(decoration_of(name, label), decoration)                 # no role: the text alone

@@ -668,11 +668,15 @@ Start when the deployment of Step 2.2.10 has completed.
 
 Create three NSGs for production, following the same pattern as dev (Steps 2.2.1 to 2.2.5). Do one NSG at a time: create it, add its two rules, then associate it with its subnet.
 
+> **Note**: In the search results pick **Network security group** under **Services**, as in Step 2.2.1. It opens **Network foundation | Network security groups**.
+
 **Auth NSG: `prod-skycraft-swc-auth-nsg`**
 
-1. Search for **Network security groups** and click **+ Create**.
+1. In the Azure Portal, search for **Network security group**.
 
-2. On the **Basics** tab, fill in:
+2. Click **+ Create**.
+
+3. On the **Basics** tab, fill in:
 
 | Field          | Value                        |
 | -------------- | ---------------------------- |
@@ -680,7 +684,7 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Name           | `prod-skycraft-swc-auth-nsg` |
 | Region         | **Sweden Central**           |
 
-3. Click **Next : Tags >** and enter the four tags:
+4. Click **Next : Tags >** and enter the four tags:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -689,13 +693,13 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-4. Click **Review + create**, then **Create**.
+5. Click **Review + create**, then **Create**.
 
-5. Navigate to **prod-skycraft-swc-auth-nsg**.
+6. Navigate to **prod-skycraft-swc-auth-nsg**.
 
-6. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
+7. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
 
-7. Click **+ Add** and fill in Rule 1:
+8. Click **+ Add** and fill in Rule 1:
 
 | Field                           | Value                                        |
 | ------------------------------- | -------------------------------------------- |
@@ -711,9 +715,9 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Name                            | `Allow-SSH-From-Bastion`                     |
 | Description                     | `Allow SSH access from Azure Bastion subnet` |
 
-8. Click **Add**.
+9. Click **Add**.
 
-9. Click **+ Add** again and fill in Rule 2:
+10. Click **+ Add** again and fill in Rule 2:
 
 | Field                   | Value                                           |
 | ----------------------- | ----------------------------------------------- |
@@ -730,11 +734,11 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 
 > **Warning**: Every new rule pane opens with **Destination port ranges** 8080, **Protocol** Any and **Source** Any. Change every field, as in Step 2.2.2.
 
-10. Click **Add**.
+11. Click **Add**.
 
-11. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
+12. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
 
-12. Fill in:
+13. Fill in:
 
 | Field           | Value                    |
 | --------------- | ------------------------ |
@@ -743,13 +747,15 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 
 > **Warning**: **Associate subnet** opens with `dev-skycraft-swc-vnet` selected, because the list is alphabetical. Switch **Virtual network** to `prod-skycraft-swc-vnet` before you pick the subnet, even if you have not built the dev environment: the subnet list also offers subnets that already have an NSG, and picking one replaces that NSG without a question.
 
-13. Click **OK**.
+14. Click **OK**.
 
 **World NSG: `prod-skycraft-swc-world-nsg`**
 
-14. Search for **Network security groups** and click **+ Create**.
+15. In the Azure Portal, search for **Network security group**.
 
-15. On the **Basics** tab, fill in:
+16. Click **+ Create**.
+
+17. On the **Basics** tab, fill in:
 
 | Field          | Value                         |
 | -------------- | ----------------------------- |
@@ -757,7 +763,7 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Name           | `prod-skycraft-swc-world-nsg` |
 | Region         | **Sweden Central**            |
 
-16. Click **Next : Tags >** and enter the four tags:
+18. Click **Next : Tags >** and enter the four tags:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -766,13 +772,13 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-17. Click **Review + create**, then **Create**.
+19. Click **Review + create**, then **Create**.
 
-18. Navigate to **prod-skycraft-swc-world-nsg**.
+20. Navigate to **prod-skycraft-swc-world-nsg**.
 
-19. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
+21. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
 
-20. Click **+ Add** and fill in Rule 1:
+22. Click **+ Add** and fill in Rule 1:
 
 | Field                           | Value                                        |
 | ------------------------------- | -------------------------------------------- |
@@ -788,9 +794,9 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Name                            | `Allow-SSH-From-Bastion`                     |
 | Description                     | `Allow SSH access from Azure Bastion subnet` |
 
-21. Click **Add**.
+23. Click **Add**.
 
-22. Click **+ Add** again and fill in Rule 2:
+24. Click **+ Add** again and fill in Rule 2:
 
 | Field                   | Value                                        |
 | ----------------------- | -------------------------------------------- |
@@ -805,24 +811,26 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Name                    | `Allow-World-GamePort`                       |
 | Description             | `Allow world server connections (port 8085)` |
 
-23. Click **Add**.
+25. Click **Add**.
 
-24. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
+26. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
 
-25. Fill in:
+27. Fill in:
 
 | Field           | Value                    |
 | --------------- | ------------------------ |
 | Virtual network | `prod-skycraft-swc-vnet` |
 | Subnet          | `WorldSubnet`            |
 
-26. Click **OK**.
+28. Click **OK**.
 
 **Database NSG: `prod-skycraft-swc-db-nsg`**
 
-27. Search for **Network security groups** and click **+ Create**.
+29. In the Azure Portal, search for **Network security group**.
 
-28. On the **Basics** tab, fill in:
+30. Click **+ Create**.
+
+31. On the **Basics** tab, fill in:
 
 | Field          | Value                      |
 | -------------- | -------------------------- |
@@ -830,7 +838,7 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Name           | `prod-skycraft-swc-db-nsg` |
 | Region         | **Sweden Central**         |
 
-29. Click **Next : Tags >** and enter the four tags:
+32. Click **Next : Tags >** and enter the four tags:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -839,13 +847,13 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-30. Click **Review + create**, then **Create**.
+33. Click **Review + create**, then **Create**.
 
-31. Navigate to **prod-skycraft-swc-db-nsg**.
+34. Navigate to **prod-skycraft-swc-db-nsg**.
 
-32. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
+35. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
 
-33. Click **+ Add** and fill in Rule 1:
+36. Click **+ Add** and fill in Rule 1:
 
 | Field                           | Value                                        |
 | ------------------------------- | -------------------------------------------- |
@@ -861,9 +869,9 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Name                            | `Allow-SSH-From-Bastion`                     |
 | Description                     | `Allow SSH access from Azure Bastion subnet` |
 
-34. Click **Add**.
+37. Click **Add**.
 
-35. Click **+ Add** again and fill in Rule 2:
+38. Click **+ Add** again and fill in Rule 2:
 
 | Field                           | Value                                     |
 | ------------------------------- | ----------------------------------------- |
@@ -879,22 +887,22 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Name                            | `Allow-MySQL-From-AppTier`                |
 | Description                     | `Allow MySQL from Auth and World servers` |
 
-36. Click **Add**.
+39. Click **Add**.
 
-37. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
+40. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
 
-38. Fill in:
+41. Fill in:
 
 | Field           | Value                    |
 | --------------- | ------------------------ |
 | Virtual network | `prod-skycraft-swc-vnet` |
 | Subnet          | `DatabaseSubnet`         |
 
-39. Click **OK**.
+42. Click **OK**.
 
 **Expected Result**: Production environment has identical security posture to development, with NSGs protecting all subnets.
 
-**With Az PowerShell** (instead of items 1-39, for all three NSGs):
+**With Az PowerShell** (instead of items 1-42, for all three NSGs):
 
 ```powershell
 $tags = @{ Project = 'SkyCraft'; Environment = 'Production'; CostCenter = 'MSDN'; Owner = 'mbiszczanik' }
