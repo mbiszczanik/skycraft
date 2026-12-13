@@ -997,8 +997,8 @@ def read_option(body: list[tuple[int, str]], regions: list[str | int], chosen: i
         index += 1
     items, images = parse_items(item_lines, captions)
     if not any(ORDERED_ITEM.match(line) for _, line in item_lines):
-        # no numbered item: its lists describe and give no click; fields and tags stay (#342)
-        items = [item for item in items if item["kind"] in ("field", "tag")]
+        # no numbered item: its lists describe and give no click; fields, tags and unread tables stay (#342)
+        items = [item for item in items if item["kind"] in ("field", "tag", "unread")]
     items = sorted(items + checks, key=lambda item: item["line"])    # stable: a check follows its intro
     return items, expected if expected is not None else fallback, images
 
@@ -1403,7 +1403,7 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
     caption: str | None = None            # the bold caption line right before this table (#730)
     before = ""                           # the last line with text before a table
     numbered = False                      # a numbered item came before: the step's lists have begun
-    leading: list[tuple[int, dict, list[str]]] = []    # tables of rows to enter before the first one
+    leading: list[tuple[dict, list[str]]] = []            # tables of rows to enter before the first one
     first_cells: list[str] | None = None               # the rows of the leading table being read
     for number, line in lines:
         if line == HIDDEN:
@@ -1428,7 +1428,7 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
                         items.append(unread)
                     else:
                         first_cells = []
-                        leading.append((len(items), unread, first_cells))
+                        leading.append((unread, first_cells))
                 continue
             if first_cells is not None:
                 first_cells.append(strip_value_markup(cells[0]))
@@ -1446,10 +1446,11 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
         if item:
             items.append(item)
     # A leading table is read by the numbered items only when they name every row (4.2.3).
-    entered = "\n".join(line for _, line in lines if ORDERED_ITEM.match(line))
-    for at, unread, cells in reversed(leading):
-        if not all(cell in entered for cell in cells):
-            items.insert(at, unread)
+    # shortcut: a row counts as entered when an item names its first cell as a bold or code value; the
+    # other columns are not checked, so compare them too if a guide ever splits a row that way.
+    named = {strip_value_markup(span) for _, line in lines if ORDERED_ITEM.match(line)
+             for span in VALUE_SPAN.findall(line)}
+    items += [unread for unread, cells in leading if not named.issuperset(cells)]
     return name_sections(items), images
 
 

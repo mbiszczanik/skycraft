@@ -728,9 +728,9 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Name                    | `Allow-Auth-GamePort`                           |
 | Description             | `Allow game authentication traffic (port 3724)` |
 
-10. Click **Add**.
-
 > **Warning**: Every new rule pane opens with **Destination port ranges** 8080, **Protocol** Any and **Source** Any. Change every field, as in Step 2.2.2.
+
+10. Click **Add**.
 
 11. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
 
@@ -741,9 +741,9 @@ Create three NSGs for production, following the same pattern as dev (Steps 2.2.1
 | Virtual network | `prod-skycraft-swc-vnet` |
 | Subnet          | `AuthSubnet`             |
 
-13. Click **OK**.
-
 > **Warning**: **Associate subnet** opens with `dev-skycraft-swc-vnet` selected, because the list is alphabetical. Switch **Virtual network** to `prod-skycraft-swc-vnet` before you pick the subnet, even if you have not built the dev environment: the subnet list also offers subnets that already have an NSG, and picking one replaces that NSG without a question.
+
+13. Click **OK**.
 
 **World NSG: `prod-skycraft-swc-world-nsg`**
 
