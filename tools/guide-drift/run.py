@@ -2588,7 +2588,8 @@ def option_names(name: str | re.Pattern[str]) -> list[str | re.Pattern[str]]:
     optional region prefix, in the same case rule; last, for a plain name, `name` followed by a
     remark in parentheses ('dev-skycraft-swc-lb-pip (172.130.76.70)', the load balancer form's
     list of public IP addresses, #703), or followed by the period it stands for ('Last 30 days
-    Nov 11-Dec 10', the Cost analysis date picker, #716)."""
+    Nov 11-Dec 10', the Cost analysis date picker, #716), or by ', can be associated to ...' (the
+    subnet list of the NSG Associate pane, #680)."""
     body, flags = ((literal_pattern(name) + "$", 0) if isinstance(name, str)
                    else (name.pattern.removeprefix("^"), name.flags))
     region = REGION_PREFIX.pattern.removeprefix("^")
@@ -2597,6 +2598,8 @@ def option_names(name: str | re.Pattern[str]) -> list[str | re.Pattern[str]]:
     if isinstance(name, str):
         names.append(re.compile("^" + literal_pattern(name) + r"\s+\([^()]*\)$"))
         names.append(re.compile("^" + literal_pattern(name) + r"\s+(?:[A-Z][a-z]{2}\b[^()]*|\d{4})$"))
+        # The NSG Associate pane: 'AuthSubnet, can be associated to network security group' (#680).
+        names.append(re.compile("^" + literal_pattern(name) + r",\s+can be associated to [^,]+$"))
     return names
 
 
