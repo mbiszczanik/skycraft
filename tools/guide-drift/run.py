@@ -1693,6 +1693,9 @@ RADIO_KINDS = ("radio", "input[type=radio]")     # a check box named like a text
 FRAME_URL_JS = "() => location.href"
 
 
+IN_GRID_JS = "e => !!e.closest('[role=grid]')"
+
+
 def one_field(found: list[Locator], prefer_frame: str | None = None) -> Locator | None:
     """The field among the elements a label matches: the only one, or else the only one that
     takes a value, or else the only button that opens a list (field_kind), or else the only
@@ -1723,6 +1726,12 @@ def one_field(found: list[Locator], prefer_frame: str | None = None) -> Locator 
         unchecked = [element for element, (what, _) in zip(found, kinds) if what not in RADIO_KINDS]
         if len(unchecked) == 1:
             return unchecked[0]
+        try:    # a grid row's control gives way to the form's own (Scale rule's two 'Operator' boxes, #680)
+            outside = [element for element in found if not element.evaluate(IN_GRID_JS, timeout=1000)]
+        except PlaywrightError:
+            outside = []
+        if len(outside) == 1:
+            return outside[0]
         if prefer_frame:
             try:
                 here = [element for element in found if element.evaluate(FRAME_URL_JS, timeout=1000) == prefer_frame]

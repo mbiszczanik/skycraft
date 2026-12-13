@@ -459,6 +459,12 @@ class ClippedToolbarTests(BrowserTestCase):
         self.assertFalse(run.shown_as_text(self.page, "Name", "GatewaySubnet"))
         self.assertFalse(run.shown_as_text(self.page, "Size", "/26"))     # a control takes the value
 
+    def test_a_form_field_wins_over_a_grid_rows_control_of_the_name(self) -> None:
+        # The autoscale 'Scale rule' pane (3.2.30, #680): the Dimensions grid has its own 'Operator'.
+        self.show('<div role=grid><div role=row><select aria-label=Operator id=row><option>=</option></select></div></div>'
+                  '<label for=op>Operator</label><select id=op><option>Greater than</option></select>')
+        self.assertEqual(self.id_of(run.find_field(self.page, "Operator")), "op")
+
     def test_an_alert_condition_goes_in_the_first_empty_row_of_the_grid(self) -> None:
         # Create budget's Set alerts tab (1.3.16): the first row is the headers, filled rows keep their values.
         self.show('<div role=grid aria-label="Alert conditions">'
