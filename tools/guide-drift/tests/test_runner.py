@@ -2791,6 +2791,17 @@ class FindOnScreenTests(RunnerTestCase):
                 mock.patch.object(run, "candidates_on_screen", return_value=list(candidates)):
             return self.quietly(lambda: r.act_on_label(step, item, label, value)), r
 
+    def test_a_greyed_out_field_is_already_set_only_when_it_holds_the_value(self) -> None:
+        # 2.2.12 (#680): Service 'SSH' fills Destination port ranges with 22 and greys the box out.
+        item = {"kind": "field", "label": "Destination port ranges", "value": "22", "line": 2}
+        for held, expected in (("22", ("match", run.ALREADY_SET)),
+                               ("8080", ("unknown", "disabled: 'Destination port ranges'"))):
+            with self.subTest(held=held):
+                field = ScreenNode(tag="input", text=held)
+                field.disabled = True
+                record, _ = self.act(Screen(("textbox", item["label"], field)), item, item["label"], value="22")
+                self.assertEqual((record["outcome"], record["observed"]), expected)
+
     SEARCH = {"kind": "search", "labels": ["Microsoft Entra ID"], "line": 2}
     SEARCH_BOX = "Search resources, services, and docs (G+/)"
     ENTRA = "Microsoft Entra ID"
@@ -3676,14 +3687,20 @@ class FindOnScreenTests(RunnerTestCase):
         names = ["dev-skycraft-swc-lb-pip (172.130.76.70)", "dev-skycraft-swc-lb-pip", "prod-skycraft-swc-lb-pip (1.2.3.4)",
                  "dev-skycraft-swc-lb-pip-2 (1.2.3.4)"]
         self.assertEqual([[n for n in names if (c.match(n) if hasattr(c, "match") else c == n)] for c in wanted],
-                         [["dev-skycraft-swc-lb-pip"], [], [], ["dev-skycraft-swc-lb-pip (172.130.76.70)"], []])
+                         [["dev-skycraft-swc-lb-pip"], [], [], ["dev-skycraft-swc-lb-pip (172.130.76.70)"], [], []])
 
     def test_an_option_may_carry_the_period_it_stands_for_after_its_name(self) -> None:
         # Cost analysis date picker (#716): 'Last 30 days Nov 11-Dec 10', 'This year 2026'.
-        wanted = run.option_names("Last 30 days")[-1]
+        wanted = run.option_names("Last 30 days")[-2]
         names = ["Last 30 days Nov 11-Dec 10", "Last 3 months Sep-Nov 2026", "Last 30 days", "Last 30 days (x)"]
         self.assertEqual([n for n in names if wanted.match(n)], ["Last 30 days Nov 11-Dec 10"])
-        self.assertTrue(run.option_names("This year")[-1].match("This year 2026"))
+        self.assertTrue(run.option_names("This year")[-2].match("This year 2026"))
+
+    def test_an_option_may_say_after_its_name_that_it_can_be_associated(self) -> None:
+        wanted = run.option_names("AuthSubnet")[-1]
+        names = ["AuthSubnet, can be associated to network security group", "AuthSubnet, cannot be associated to it",
+                 "AuthSubnet2, can be associated to network security group"]
+        self.assertEqual([n for n in names if wanted.match(n)], names[:1])
 
     def test_a_remark_after_the_name_is_no_part_of_it_when_the_field_is_read_back(self) -> None:
         self.assertEqual(run.TRAILING_REMARK.sub("", "dev-skycraft-swc-lb-pip (172.130.76.70)"), "dev-skycraft-swc-lb-pip")

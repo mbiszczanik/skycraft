@@ -2553,6 +2553,18 @@ def current_text(element: Locator, tag: str) -> str:
     return element.inner_text(timeout=FIND_TIMEOUT_MS).strip()
 
 
+def holds_value(element: Locator, value: str | None) -> bool:
+    """Whether the text field shows `value`, or the radio group has the radio of that name
+    selected; False for an element that cannot be read."""
+    try:
+        radio = element.get_by_role("radio", name=value, exact=True)
+        if radio.count() == 1:
+            return radio.is_checked(timeout=1000)
+        return current_text(element, element.evaluate(TAG_TYPE_JS, timeout=1000)[0]) == value
+    except PlaywrightError:
+        return False
+
+
 def open_list(page: Page, element: Locator) -> Locator | None:
     """The listbox, tree or dialog the combo box `element` names in aria-controls or aria-owns,
     when it is on screen (and only one is); None otherwise."""
@@ -2576,7 +2588,8 @@ def option_names(name: str | re.Pattern[str]) -> list[str | re.Pattern[str]]:
     optional region prefix, in the same case rule; last, for a plain name, `name` followed by a
     remark in parentheses ('dev-skycraft-swc-lb-pip (172.130.76.70)', the load balancer form's
     list of public IP addresses, #703), or followed by the period it stands for ('Last 30 days
-    Nov 11-Dec 10', the Cost analysis date picker, #716)."""
+    Nov 11-Dec 10', the Cost analysis date picker, #716), or by ', can be associated to ...' (the
+    subnet list of the NSG Associate pane, #680)."""
     body, flags = ((literal_pattern(name) + "$", 0) if isinstance(name, str)
                    else (name.pattern.removeprefix("^"), name.flags))
     region = REGION_PREFIX.pattern.removeprefix("^")
@@ -2585,6 +2598,8 @@ def option_names(name: str | re.Pattern[str]) -> list[str | re.Pattern[str]]:
     if isinstance(name, str):
         names.append(re.compile("^" + literal_pattern(name) + r"\s+\([^()]*\)$"))
         names.append(re.compile("^" + literal_pattern(name) + r"\s+(?:[A-Z][a-z]{2}\b[^()]*|\d{4})$"))
+        # The NSG Associate pane: 'AuthSubnet, can be associated to network security group' (#680).
+        names.append(re.compile("^" + literal_pattern(name) + r",\s+can be associated to [^,]+$"))
     return names
 
 
@@ -4230,13 +4245,16 @@ class Runner:
             elif kind != "field" and not toggle and not searched and option_selected(element):
                 note = "already set"      # an option of a choice group that is already selected (#209)
             elif stays_disabled(self.page, element):     # never click() into a 30 s Playwright wait
-                if self.nothing_to_save(step, acted_on):
+                if kind == "field" and holds_value(element, value):
+                    note = "already set"    # the Portal filled it and greyed it out (Service SSH fills port 22)
+                elif self.nothing_to_save(step, acted_on):
                     # Every value of the step was in place and its commit button is greyed out for
                     # that reason: the step's outcome is already true (#209).
                     record.update(outcome="match", observed=NOTHING_TO_SAVE)
                     return record
-                record.update(outcome="unknown", observed=f"disabled: '{acted_on}'")
-                return record
+                else:
+                    record.update(outcome="unknown", observed=f"disabled: '{acted_on}'")
+                    return record
             elif kind == "field":
                 acted = True
                 note = fill_field(self.page, element, value or "",

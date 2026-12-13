@@ -247,8 +247,9 @@ without a browser. Rules (issue #189):
   * A table whose header is 'Type | % of budget' (1.3.16, 1.3.17) is a form of alert conditions:
     each row with a number as its percentage is an 'alert' item {kind, type, percent, line}, and
     the table is not 'unread'.
-    Every other table is informational and is not read, also one before the first numbered
-    item, whose numbered items enter the rows themselves (4.2.3).
+    Every other table is informational and is not read. A table that asks for its rows before
+    the step's first numbered item is 'unread' too, unless the numbered items name the first
+    cell of every row and so enter the rows themselves (4.2.3).
   * A step whose read body holds no numbered list item (1.3.14 and 2.2.16 explain a concept in
     bullet lists) gives no action, navigation or search item from its lists; its fields and
     tags (form tables, 3.2.10, 3.2.11, and 'Label: **value**' list items) stay (#342).
@@ -340,9 +341,6 @@ Known gaps. Spec #189 records only lab 1.1; fix these before another lab is reco
     Value table turn its fields into checks. No guide has either shape today.
   * A fenced code block between an introduction and a form table is blanked out like any
     other, so the table after it is still read as checks. No guide has this shape today.
-  * A table of rows to enter before the step's first numbered item gives no 'unread' item
-    (#680): 2.2.12's 'Create three NSGs ...:' table, which its numbered items repeat 'for each
-    of the three rows', is not read, and the runner goes through those items once.
 
 Usage: python parse.py <path/to/lab-guide-X.Y.md> [--out steps.json] [--repo-root <dir>]
 """
@@ -999,8 +997,8 @@ def read_option(body: list[tuple[int, str]], regions: list[str | int], chosen: i
         index += 1
     items, images = parse_items(item_lines, captions)
     if not any(ORDERED_ITEM.match(line) for _, line in item_lines):
-        # no numbered item: its lists describe and give no click; fields and tags stay (#342)
-        items = [item for item in items if item["kind"] in ("field", "tag")]
+        # no numbered item: its lists describe and give no click; fields, tags and unread tables stay (#342)
+        items = [item for item in items if item["kind"] in ("field", "tag", "unread")]
     items = sorted(items + checks, key=lambda item: item["line"])    # stable: a check follows its intro
     return items, expected if expected is not None else fallback, images
 
@@ -1405,6 +1403,8 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
     caption: str | None = None            # the bold caption line right before this table (#730)
     before = ""                           # the last line with text before a table
     numbered = False                      # a numbered item came before: the step's lists have begun
+    leading: list[tuple[dict, list[str]]] = []            # tables of rows to enter before the first one
+    first_cells: list[str] | None = None               # the rows of the leading table being read
     for number, line in lines:
         if line == HIDDEN:
             continue                      # a commented-out line neither ends nor extends a table
@@ -1419,11 +1419,19 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
                 in_table, form = True, table_form(cells)   # the header row
                 caption_match = TABLE_CAPTION.match(before.strip())
                 caption = strip_value_markup(caption_match.group("caption")) if caption_match else None
-                if form is None and len(filled) >= 2 and numbered and introduces_table(before):
+                first_cells = None
+                if form is None and len(filled) >= 2 and introduces_table(before):
                     # Rows to enter that no rule reads: the runner must not pass the step (#680).
-                    items.append({"kind": "unread", "header": " | ".join(strip_value_markup(c) for c in cells),
-                                  "line": number})
+                    unread = {"kind": "unread", "header": " | ".join(strip_value_markup(c) for c in cells),
+                              "line": number}
+                    if numbered:
+                        items.append(unread)
+                    else:
+                        first_cells = []
+                        leading.append((unread, first_cells))
                 continue
+            if first_cells is not None:
+                first_cells.append(strip_value_markup(cells[0]))
             item = table_row_item(cells, form, number)
             if item and item["kind"] == "field" and caption:
                 item["caption"] = caption          # kept as 'section' only where it tells equal labels apart
@@ -1437,6 +1445,12 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
             continue
         if item:
             items.append(item)
+    # A leading table is read by the numbered items only when they name every row (4.2.3).
+    # shortcut: a row counts as entered when an item names its first cell as a bold or code value; the
+    # other columns are not checked, so compare them too if a guide ever splits a row that way.
+    named = {strip_value_markup(span) for _, line in lines if ORDERED_ITEM.match(line)
+             for span in VALUE_SPAN.findall(line)}
+    items += [unread for unread, cells in leading if not named.issuperset(cells)]
     return name_sections(items), images
 
 
