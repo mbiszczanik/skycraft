@@ -4,7 +4,8 @@
 
 .DESCRIPTION
     This script verifies that the required Warcraft-themed users (Malfurion, Khadgar, Chromie)
-    and Guest user (Illidan) exist in the tenant. It also checks that the security groups
+    and Guest user (Illidan) exist in the tenant, and that Malfurion's profile holds the Company
+    name and Office location of step 1.1.10. It also checks that the security groups
     (Admins, Developers, Testers) exist and have the correct members assigned.
 
     Every check prints [OK] or [FAIL] and is counted. The summary states how many passed and how
@@ -582,6 +583,29 @@ foreach ($upn in $expectedUsers) {
     }
 }
 
+# Malfurion's Company name and Office location (guide step 1.1.10, #737). Both are asked for by name:
+# Microsoft Graph returns CompanyName only when -Property names it.
+$profileUpn = "malfurion.stormrage@$domain"
+try {
+    $profileUser = Get-MgUser -Filter "UserPrincipalName eq '$profileUpn'" -Property CompanyName, OfficeLocation -ErrorAction Stop
+    if (-not $profileUser) {
+        Write-Host "[FAIL] Profile: Malfurion Stormrage not found, so Company name and Office location cannot be read." -ForegroundColor Red
+        $failCount++
+    }
+    elseif ($profileUser.CompanyName -eq 'SkyCraft' -and $profileUser.OfficeLocation -eq 'Remote') {
+        Write-Host "[OK] Profile: Malfurion Stormrage has Company name SkyCraft and Office location Remote." -ForegroundColor Green
+        $passCount++
+    }
+    else {
+        Write-Host "[FAIL] Profile: expected Company name 'SkyCraft' and Office location 'Remote' (step 1.1.10), found Company name '$($profileUser.CompanyName)' and Office location '$($profileUser.OfficeLocation)'." -ForegroundColor Red
+        $failCount++
+    }
+}
+catch {
+    Write-Host "[FAIL] Error checking the profile of $($profileUpn): $_" -ForegroundColor Red
+    $failCount++
+}
+
 # Define Expected Groups
 $expectedGroups = @(
     @{ Name = "SkyCraft-Admins";     ExpectedMember = "Malfurion Stormrage" }
@@ -594,7 +618,7 @@ Write-Host "`n=== Validating Groups & Memberships ===" -ForegroundColor Cyan
 
 # Two checks per group, always both: the group exists, and it holds its expected member. A group
 # that is missing or cannot be read fails its membership check too, so every run counts the same
-# ten checks and "Failed: N" always means N out of ten.
+# eleven checks and "Failed: N" always means N out of eleven.
 foreach ($item in $expectedGroups) {
     $groupName = $item.Name
     $group = $null

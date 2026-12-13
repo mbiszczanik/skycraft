@@ -14,9 +14,11 @@
          empty group, a member list or a member that cannot be read - exits 1, and its summary
          states the count: exactly 1. A read that fails is reported with the Graph error, never
          as "No members found" or "NOT found in group".
-      3. A missing group fails its membership check too, so every run counts the same ten checks.
+      3. A missing group fails its membership check too, so every run counts the same eleven checks.
+      8. Malfurion's Company name and Office location (guide step 1.1.10) are one check, which fails
+         when either is empty or different, and when the user is missing (issue #737).
       4. A run in which every lookup fails with an error (the live reproduction in #241: a Graph
-         sign-in that had not completed, "Authentication needed" on every call) counts all ten
+         sign-in that had not completed, "Authentication needed" on every call) counts all eleven
          checks as failed and exits 1.
       5. A failed Microsoft Graph sign-in exits 1 before anything is looked up.
       6. A sign-in that "succeeds" without leaving a Graph context (issue #242) is a failed
@@ -86,6 +88,8 @@ BeforeAll {
     #   SKYCRAFT_STUB_EXTRAMEMBER  groups that also hold a nested group and a service principal,
     #                              listed before the expected user; their lookup by user id
     #                              fails with a 404, as /users/{id} does for a non-user
+    #   SKYCRAFT_STUB_COMPANY      the Company name a user holds instead of 'SkyCraft'; '<empty>' for none
+    #   SKYCRAFT_STUB_OFFICE       the same for Office location, instead of 'Remote'
     #   SKYCRAFT_STUB_NOCONTEXT    '1' leaves no Graph context: every Graph read then fails with
     #                              "Authentication needed", as the real cmdlets do
     #   SKYCRAFT_STUB_FAIL         'Connect-MgGraph' makes the sign-in throw
@@ -157,7 +161,7 @@ function Get-MgDomain {
 
 function Get-MgUser {
     [CmdletBinding()]
-    param([string]$Filter, [string]$UserId, [Parameter(ValueFromRemainingArguments)]$Rest)
+    param([string]$Filter, [string]$UserId, [string[]]$Property, [Parameter(ValueFromRemainingArguments)]$Rest)
     Write-StubCall -Name 'Get-MgUser'
     if (-not (Test-StubSignedIn)) { Write-Error 'Authentication needed. Please call Connect-MgGraph.'; return }
 
@@ -178,7 +182,14 @@ function Get-MgUser {
     if (Test-StubListed -Variable 'SKYCRAFT_STUB_MISSING' -Name $key) { return }
 
     $displayName = if ($script:DisplayName.ContainsKey($key)) { $script:DisplayName[$key] } else { $key }
-    [pscustomobject]@{ Id = $key; DisplayName = $displayName }
+    $user = [pscustomobject]@{ Id = $key; DisplayName = $displayName; CompanyName = $null; OfficeLocation = $null }
+    # Microsoft Graph returns a profile value only when -Property names it (CompanyName is not a default).
+    $held = @{ CompanyName = @($env:SKYCRAFT_STUB_COMPANY, 'SkyCraft'); OfficeLocation = @($env:SKYCRAFT_STUB_OFFICE, 'Remote') }
+    foreach ($name in $held.Keys) {
+        $value = if ($held[$name][0]) { $held[$name][0] } else { $held[$name][1] }
+        if ($Property -contains $name -and $value -ne '<empty>') { $user.$name = $value }
+    }
+    $user
 }
 
 function Get-MgGroup {
@@ -232,6 +243,8 @@ function Get-MgGroupMember {
             [string[]]$ExtraMember = @(),
             [string[]]$LateMembers = @(),
             [string[]]$Fail = @(),
+            [string]$Company,
+            [string]$Office,
             [switch]$LookupFail,
             [switch]$NoContext
         )
@@ -249,6 +262,8 @@ function Get-MgGroupMember {
             SKYCRAFT_STUB_LATEMEMBERS      = $LateMembers -join ','
             SKYCRAFT_GRAPH_RETRY_SECONDS   = '0'
             SKYCRAFT_STUB_FAIL             = $Fail -join ','
+            SKYCRAFT_STUB_COMPANY          = $Company
+            SKYCRAFT_STUB_OFFICE           = $Office
             SKYCRAFT_STUB_LOOKUPFAIL       = if ($LookupFail) { '1' } else { '0' }
             SKYCRAFT_STUB_NOCONTEXT        = if ($NoContext) { '1' } else { '0' }
             SKYCRAFT_STUB_LOG              = $logPath
@@ -318,8 +333,8 @@ Describe 'Lab 1.1 Test-Lab.ps1 - failures are counted and set the exit code (#24
         $run = $script:AllPass
         $run.ExitCode | Should -Be 0 -Because "a passing validation must report success; output was:`n$($run.Output)"
         $run.FailLines | Should -Be 0
-        # Four users (three members and the guest), three groups, three memberships.
-        $run.Output | Should -Match 'Passed: 10\b'
+        # Four users (three members and the guest), Malfurion's profile, three groups, three memberships.
+        $run.Output | Should -Match 'Passed: 11\b'
         $run.Output | Should -Match 'Failed: 0\b'
         $run.Output | Should -Match 'validation passed'
         $run.Output | Should -Not -Match 'validation failed'
@@ -330,7 +345,7 @@ Describe 'Lab 1.1 Test-Lab.ps1 - failures are counted and set the exit code (#24
         $run.ExitCode | Should -Be 1 -Because "a missing user must not look like a passed validation; output was:`n$($run.Output)"
         $run.Output | Should -Match '\[FAIL\] User missing: khadgar\.archmage@'
         $run.FailLines | Should -Be 1
-        $run.Output | Should -Match 'Passed: 9\b'
+        $run.Output | Should -Match 'Passed: 10\b'
         $run.Output | Should -Match 'Failed: 1\b'
         $run.Output | Should -Match 'validation failed: 1 check\(s\) failed'
         $run.Output | Should -Not -Match 'validation passed'
@@ -367,13 +382,13 @@ Describe 'Lab 1.1 Test-Lab.ps1 - failures are counted and set the exit code (#24
         $run.Output | Should -Match 'Failed: 1\b'
     }
 
-    It 'fails both checks of a missing group, so the total stays at ten' {
+    It 'fails both checks of a missing group, so the total stays at eleven' {
         $run = $script:GroupMissing
         $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
         $run.Output | Should -Match '\[FAIL\] Group missing: SkyCraft-Developers'
         $run.Output | Should -Match '\[FAIL\] Membership of SkyCraft-Developers: group not found or not readable'
         $run.FailLines | Should -Be 2
-        $run.Output | Should -Match 'Passed: 8\b'
+        $run.Output | Should -Match 'Passed: 9\b'
         $run.Output | Should -Match 'Failed: 2\b'
     }
 
@@ -405,22 +420,50 @@ Describe 'Lab 1.1 Test-Lab.ps1 - failures are counted and set the exit code (#24
         $run.Output | Should -Match '\[OK\] Verify: Khadgar Archmage is a member'
         $run.Output | Should -Not -Match 'Request_ResourceNotFound'
         $run.FailLines | Should -Be 0
-        $run.Output | Should -Match 'Passed: 10\b'
+        $run.Output | Should -Match 'Passed: 11\b'
         $run.Output | Should -Match 'Failed: 0\b'
     }
 
     It 'counts every check whose lookup fails with an error, and exits 1 (the reproduction in #241)' {
         $run = $script:LookupsFail
         $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
-        # Four users, three groups, and the three memberships of groups that could not be read.
+        # Four users, Malfurion's profile, three groups, and the three memberships of groups that could not be read.
         ([regex]::Matches($run.Output, '\[FAIL\] Error checking user')).Count | Should -Be 4
         ([regex]::Matches($run.Output, '\[FAIL\] Error checking group')).Count | Should -Be 3
         ([regex]::Matches($run.Output, '\[FAIL\] Membership of [^:]+: group not found or not readable')).Count | Should -Be 3
-        $run.FailLines | Should -Be 10
+        $run.FailLines | Should -Be 11
         $run.Output | Should -Match 'Passed: 0\b'
-        $run.Output | Should -Match 'Failed: 10\b'
-        $run.Output | Should -Match 'validation failed: 10 check\(s\) failed'
+        $run.Output | Should -Match 'Failed: 11\b'
+        $run.Output | Should -Match 'validation failed: 11 check\(s\) failed'
         $run.Output | Should -Not -Match 'validation complete|validation passed'
+    }
+}
+
+Describe 'Lab 1.1 Test-Lab.ps1 - Malfurion''s profile (guide step 1.1.10, #737)' {
+
+    It 'passes when Company name is SkyCraft and Office location is Remote' {
+        $script:AllPass.Output | Should -Match '\[OK\] Profile: Malfurion Stormrage has Company name SkyCraft and Office location Remote'
+    }
+
+    It 'fails 1 check when <Case>' -ForEach @(
+        @{ Case = 'both are empty, as the reported account was'; Company = '<empty>'; Office = '<empty>'; Found = "Company name '' and Office location ''" }
+        @{ Case = 'only Company name is empty'; Company = '<empty>'; Office = ''; Found = "Company name '' and Office location 'Remote'" }
+        @{ Case = 'only Office location differs'; Company = ''; Office = 'Krakow'; Found = "Company name 'SkyCraft' and Office location 'Krakow'" }
+    ) {
+        $run = Invoke-ValidatorScript -Stub $script:Stub -Company $Company -Office $Office
+        $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match "\[FAIL\] Profile: [^\r\n]*$Found"
+        $run.FailLines | Should -Be 1
+        $run.Output | Should -Match 'Passed: 10\b'
+        $run.Output | Should -Match 'Failed: 1\b'
+    }
+
+    It 'fails the profile check too when Malfurion is missing, so the total stays at eleven' {
+        $run = Invoke-ValidatorScript -Stub $script:Stub -Missing 'malfurion.stormrage'
+        $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match '\[FAIL\] Profile: Malfurion Stormrage not found'
+        $run.FailLines | Should -Be 2
+        $run.Output | Should -Match 'Failed: 2\b'
     }
 }
 
