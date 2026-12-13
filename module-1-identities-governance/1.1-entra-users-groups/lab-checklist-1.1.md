@@ -54,7 +54,7 @@ For **Malfurion Stormrage**, verify:
 ## ✅ License & Feature Verification
 
 - [ ] The license status of a user was reviewed (no assignment in this lab)
-- [ ] SSPR (Self-Service Password Reset) enabled
+- [ ] Optional (needs Microsoft Entra ID P1): SSPR (Self-Service Password Reset) enabled
 - [ ] All users appear in "All users" list
 - [ ] All groups appear in "All groups" list
 

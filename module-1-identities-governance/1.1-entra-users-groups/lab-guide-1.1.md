@@ -258,6 +258,8 @@ The blade only lists licenses: assignments are added and removed in the Microsof
 
 ### Step 1.1.12: Configure SSPR (Self-Service Password Reset)
 
+> **Optional extra: needs Microsoft Entra ID P1.** Without that license, skip this step. No later step depends on it.
+
 1. Search for **Microsoft Entra ID** in the top search bar
 2. Open it from the results, then in the left menu open the Manage group and click **Password reset**
 3. Under "Self service password reset enabled", click **All** to enable for all users
@@ -265,7 +267,7 @@ The blade only lists licenses: assignments are added and removed in the Microsof
 
 **Expected Result**: All users can now reset their own passwords using SSPR.
 
-> **Microsoft Entra ID Free**: the switch has three positions (None, Selected, All), but **Save** stays unavailable, because users resetting their own passwords needs a paid license such as Microsoft Entra ID P1 (checked on a Free tenant on 2026-11-10). On a Free tenant, read the setting, note why Save is unavailable and continue with Step 1.1.13: this step does not block any later step.
+> **Microsoft Entra ID Free**: the switch has three positions (None, Selected, All), but **Save** stays unavailable, because users resetting their own passwords needs a paid license such as Microsoft Entra ID P1 (checked on a Free tenant on 2026-11-10).
 
 ![Configure SSPR](./images/Step-1.1.12.png)
 
@@ -322,7 +324,7 @@ Complete this checklist to verify you've successfully completed the lab:
 - [ ] Added appropriate users to each group
 - [ ] Updated user properties (job title, department)
 - [ ] Reviewed the license status of a user
-- [ ] Enabled SSPR for all users
+- [ ] Optional (needs Microsoft Entra ID P1): enabled SSPR for all users
 - [ ] All 4 users appear in the "All users" list
 - [ ] All 3 groups appear with correct members
 - [ ] No errors in the audit log
@@ -391,7 +393,7 @@ Answer these questions to verify understanding:
 - ✅ Created identity structure for SkyCraft team (4 users, 3 groups)
 - ✅ Organized team into logical security groups
 - ✅ Configured user properties and reviewed license status
-- ✅ Enabled self-service password reset
+- ✅ Optional, with Microsoft Entra ID P1: enabled self-service password reset
 - ✅ Established external collaboration framework
 
 **Time Spent**: ~3 hours
