@@ -269,7 +269,13 @@ New-AzVirtualNetwork -ResourceGroupName 'platform-skycraft-swc-rg' -Name 'platfo
 
 3. Click **Next** to open the **Security** tab and leave all four boxes unticked, as in Step 2.1.1.
 4. Click **Next** to open the **Address space** tab and click **Delete address space** (this removes the range and the `default` subnet).
-5. Click **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` again and warns "This address prefix overlaps with virtual network 'platform-skycraft-swc-vnet'. If you intend to peer these virtual networks, change the address space." Change **Starting address** to `10.1.0.0` and leave **Size** at `/16`.
+5. Click **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` again and warns "This address prefix overlaps with virtual network 'platform-skycraft-swc-vnet'. If you intend to peer these virtual networks, change the address space."
+6. Change the address range:
+
+| Field                | Value      |
+| -------------------- | ---------- |
+| **Starting address** | `10.1.0.0` |
+| **Size**             | `/16`      |
 
 **Expected Result**: The **Address space** tab lists `10.1.0.0/16` and no subnet.
 
@@ -277,9 +283,12 @@ The Az PowerShell block for Steps 2.1.5 to 2.1.7 is under Step 2.1.7.
 
 ### Step 2.1.6: Create Dev Subnets
 
-Create four subnets for the development environment. For each one, click **+ Add a subnet**, leave **Subnet purpose** at **Default**, fill in the fields below, leave **Enable private subnet (no default outbound access)** ticked, and click **Add**.
+Create four subnets for the development environment, one after the other:
 
 **Subnet 1: AuthSubnet**
+
+1. Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+2. Fill in the fields:
 
 | Field                | Value        |
 | -------------------- | ------------ |
@@ -287,7 +296,12 @@ Create four subnets for the development environment. For each one, click **+ Add
 | **Starting address** | `10.1.1.0`   |
 | **Size**             | `/24` (256 addresses) |
 
+3. Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
+
 **Subnet 2: WorldSubnet**
+
+1. Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+2. Fill in the fields:
 
 | Field                | Value         |
 | -------------------- | ------------- |
@@ -295,7 +309,12 @@ Create four subnets for the development environment. For each one, click **+ Add
 | **Starting address** | `10.1.2.0`    |
 | **Size**             | `/24`         |
 
+3. Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
+
 **Subnet 3: DatabaseSubnet**
+
+1. Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+2. Fill in the fields:
 
 | Field                | Value            |
 | -------------------- | ---------------- |
@@ -303,7 +322,12 @@ Create four subnets for the development environment. For each one, click **+ Add
 | **Starting address** | `10.1.3.0`       |
 | **Size**             | `/24`            |
 
+3. Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
+
 **Subnet 4: AppServiceSubnet**
+
+1. Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+2. Fill in the fields:
 
 | Field                        | Value                       |
 | ---------------------------- | --------------------------- |
@@ -311,6 +335,8 @@ Create four subnets for the development environment. For each one, click **+ Add
 | **Starting address**         | `10.1.4.0`                  |
 | **Size**                     | `/24`                       |
 | **Delegate subnet to a service** | `Microsoft.Web/serverFarms` |
+
+3. Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
 
 **Delegate subnet to a service** is in the **Subnet Delegation** section at the bottom of the pane: scroll down, open the list, type `serverFarms` in its filter box and pick `Microsoft.Web/serverFarms`. The delegation reserves the subnet for App Service: Lab 3.4 connects the web app to it (VNet integration), and the lab's Bicep template creates the subnet the same way. Leave **Network Policy for Private Endpoints** at **Disabled** and the **Service Endpoints** section empty.
 
@@ -375,17 +401,68 @@ Repeat the process for production:
 > **Warning**: **Resource group** is pre-filled with the group you used last, which is now `dev-skycraft-swc-rg`. Change it to `prod-skycraft-swc-rg`. A production network in the dev group means deleting it and building it again, and `Test-Lab.ps1` would not find it.
 
 3. **Security** tab: leave all four boxes unticked.
-4. **Address space** tab: click **Delete address space**, then **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` and warns that it overlaps `platform-skycraft-swc-vnet`; change **Starting address** to `10.2.0.0` and leave **Size** at `/16`.
-5. Add four subnets with **+ Add a subnet**, **Subnet purpose** **Default**, and **Enable private subnet (no default outbound access)** ticked on every one:
+4. **Address space** tab: click **Delete address space**, then **Add IPv4 address space**. The Portal proposes `10.0.0.0/16` and warns that it overlaps `platform-skycraft-swc-vnet`. Change the address range:
 
-| Subnet Name      | Starting Address | Size |
-| ---------------- | ---------------- | ---- |
-| AuthSubnet       | 10.2.1.0         | /24  |
-| WorldSubnet      | 10.2.2.0         | /24  |
-| DatabaseSubnet   | 10.2.3.0         | /24  |
-| AppServiceSubnet | 10.2.4.0         | /24  |
+| Field                | Value      |
+| -------------------- | ---------- |
+| **Starting address** | `10.2.0.0` |
+| **Size**             | `/16`      |
 
-For `AppServiceSubnet`, also set **Delegate subnet to a service** to `Microsoft.Web/serverFarms` (**Subnet Delegation**, bottom of the pane), as in Step 2.1.6.
+5. Add four subnets, one after the other, as in Step 2.1.6:
+
+**Subnet 1: AuthSubnet**
+
+- Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+- Fill in the fields:
+
+| Field                | Value        |
+| -------------------- | ------------ |
+| **Name**             | `AuthSubnet` |
+| **Starting address** | `10.2.1.0`   |
+| **Size**             | `/24`        |
+
+- Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
+
+**Subnet 2: WorldSubnet**
+
+- Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+- Fill in the fields:
+
+| Field                | Value         |
+| -------------------- | ------------- |
+| **Name**             | `WorldSubnet` |
+| **Starting address** | `10.2.2.0`    |
+| **Size**             | `/24`         |
+
+- Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
+
+**Subnet 3: DatabaseSubnet**
+
+- Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+- Fill in the fields:
+
+| Field                | Value            |
+| -------------------- | ---------------- |
+| **Name**             | `DatabaseSubnet` |
+| **Starting address** | `10.2.3.0`       |
+| **Size**             | `/24`            |
+
+- Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
+
+**Subnet 4: AppServiceSubnet**
+
+- Click **+ Add a subnet** and leave **Subnet purpose** at **Default**.
+- Fill in the fields:
+
+| Field                            | Value                       |
+| -------------------------------- | --------------------------- |
+| **Name**                         | `AppServiceSubnet`          |
+| **Starting address**             | `10.2.4.0`                  |
+| **Size**                         | `/24`                       |
+| **Delegate subnet to a service** | `Microsoft.Web/serverFarms` |
+
+**Delegate subnet to a service** is in **Subnet Delegation** at the bottom of the pane, as in Step 2.1.6.
+- Leave **Enable private subnet (no default outbound access)** ticked and click **Add**.
 
 ![Prod Subnets](./images/step-2.1.8.png)
 
@@ -436,7 +513,7 @@ New-AzVirtualNetwork -ResourceGroupName 'prod-skycraft-swc-rg' -Name 'prod-skycr
 1. Navigate to **Virtual networks**.
 2. Click **platform-skycraft-swc-vnet**.
 3. In the left menu, under **Settings** (expand it if it is collapsed), click **Peerings**.
-4. Click **+ Add**. The **Add peering** page has four sections, and one **Add** click creates both peering links (the one on the hub and the one on the spoke).
+4. Click **+ Add**. The page that opens has four sections, and one click on its Add button creates both peering links (the one on the hub and the one on the spoke).
 
 **Remote virtual network summary** (the spoke):
 
@@ -496,20 +573,37 @@ Add-AzVirtualNetworkPeering -Name 'dev-to-hub' -VirtualNetwork $dev -RemoteVirtu
 
 ### Step 2.1.10: Peer Hub to Prod (Hub Side)
 
-1. Still in **platform-skycraft-swc-vnet**, under **Settings** (expand it if it is collapsed), click **Peerings**.
+1. Still in `platform-skycraft-swc-vnet`, under **Settings** (expand it if it is collapsed), click **Peerings**.
 2. Click **+ Add**.
 
 Fill in the same four sections as in Step 2.1.9, with these values:
 
-| Section                                    | Field or box                                                                                      | Value                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------ |
-| Remote virtual network summary             | **Peering link name**                                                                             | `prod-to-hub`            |
-| Remote virtual network summary             | **Virtual network**                                                                               | `prod-skycraft-swc-vnet` |
-| Remote virtual network peering settings    | **Allow 'prod-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'**                         | Ticked (default)         |
-| Remote virtual network peering settings    | **Allow 'prod-skycraft-swc-vnet' to receive forwarded traffic from 'platform-skycraft-swc-vnet'** | **Tick it**              |
-| Local virtual network summary              | **Peering link name**                                                                             | `hub-to-prod`            |
-| Local virtual network peering settings     | **Allow 'platform-skycraft-swc-vnet' to access 'prod-skycraft-swc-vnet'**                         | Ticked (default)         |
-| Local virtual network peering settings     | **Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'prod-skycraft-swc-vnet'** | **Tick it**              |
+**Remote virtual network summary** (the spoke):
+
+| Field                 | Value                    |
+| --------------------- | ------------------------ |
+| **Peering link name** | `prod-to-hub`            |
+| **Virtual network**   | `prod-skycraft-swc-vnet` |
+
+**Remote virtual network peering settings**:
+
+| Box                                                                                               | Value            |
+| ------------------------------------------------------------------------------------------------- | ---------------- |
+| **Allow 'prod-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'**                         | Ticked (default) |
+| **Allow 'prod-skycraft-swc-vnet' to receive forwarded traffic from 'platform-skycraft-swc-vnet'** | **Tick it**      |
+
+**Local virtual network summary** (the hub):
+
+| Field                 | Value         |
+| --------------------- | ------------- |
+| **Peering link name** | `hub-to-prod` |
+
+**Local virtual network peering settings**:
+
+| Box                                                                                               | Value            |
+| ------------------------------------------------------------------------------------------------- | ---------------- |
+| **Allow 'platform-skycraft-swc-vnet' to access 'prod-skycraft-swc-vnet'**                         | Ticked (default) |
+| **Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'prod-skycraft-swc-vnet'** | **Tick it**      |
 
 Leave **Peering type** at **Virtual network**, the IPv6 box unticked, and the gateway and route server boxes clear. The warning in Step 2.1.9 about the forwarded traffic box applies here too.
 
@@ -533,8 +627,8 @@ Add-AzVirtualNetworkPeering -Name 'prod-to-hub' -VirtualNetwork $prod -RemoteVir
 
 ### Step 2.1.11: Verify Peering Configuration
 
-1. Navigate to **platform-skycraft-swc-vnet**, then under **Settings** (expand it if it is collapsed), click **Peerings**. A new peering can be missing from the list until you click **Refresh**.
-2. Verify both peerings are listed (columns **Name**, **Peering sync status**, **Peering state**, **Remote virtual network name**, **Virtual network gateway**, **Cross-tenant**):
+1. Navigate to `platform-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) → **Peerings**. A new peering can be missing from the list until you click **Refresh**.
+2. Verify both peerings are listed (columns **Name**, **Peering sync status**, **Peering state**, **Remote virtual network name**, **Virtual network gateway or route server**, **Cross-tenant**):
 
 | Peering Name | Peering sync status | Peering state | Remote virtual network name |
 | ------------ | ------------------- | ------------- | --------------------------- |
@@ -570,7 +664,7 @@ Create public IPs for future load balancers (used in Lab 2.3).
 **Dev Load Balancer Public IP**:
 
 1. In the search box at the top, type **Public IP address** and click **Public IP address** (service **Network foundation**).
-2. Click **+ Create**. The tabs are **Basics**, **DDoS Protection**, **Tags** and **Review + create**.
+2. Click **+ Create**. The tabs are Basics, DDoS Protection, Tags and Review + create.
 3. On the **Basics** tab, fill in:
 
 | Field                      | Value                           |
@@ -582,7 +676,7 @@ Create public IPs for future load balancers (used in Lab 2.3).
 | **SKU**                    | **Standard**                    |
 | **Availability zone**      | **Zone-redundant** (default)    |
 | **Tier**                   | **Regional**                    |
-| **IP address assignment**  | Static (fixed text, not a choice) |
+| **IP address assignment**  | **Static** (fixed text, not a choice) |
 | **Routing preference**     | **Microsoft network**           |
 
 Leave **Idle timeout (minutes)** at `4` and **DNS name label** empty.
@@ -593,7 +687,7 @@ Leave **Idle timeout (minutes)** at `4` and **DNS name label** empty.
 
 > **Warning**: A Standard static IPv4 address costs about 0.0044 EUR per hour, about 3.21 EUR per month for each of the two addresses (retail price of 2026-10-22, Sweden Central), for as long as it exists, attached or not. Delete both when you finish the course (see What This Lab Leaves Behind).
 
-4. Click **Next** to open the **DDoS Protection** tab. Leave **Protection type** at **Network** (the default; it costs nothing without a DDoS protection plan). Do not pick **IP**: it is billed per protected address.
+4. Click **Next** to open the **DDoS Protection** tab. Leave the protection type at the default, Network (it costs nothing without a DDoS protection plan). Do not pick **IP**: it is billed per protected address.
 5. Click **Next** to open the **Tags** tab (use "Click here to set required tags" if it is shown) and add the tags:
 
 | Name        | Value       |
@@ -609,14 +703,33 @@ Leave **Idle timeout (minutes)** at `4` and **DNS name label** empty.
 
 **Prod Load Balancer Public IP**:
 
-1. Repeat items 1 to 6 with these differences:
+1. In the search box at the top, type **Public IP address** and click **Public IP address** (service **Network foundation**).
+2. Click **+ Create**.
+3. On the **Basics** tab, fill in:
 
-| Field                      | Value                      |
-| -------------------------- | -------------------------- |
-| **Resource group**         | `prod-skycraft-swc-rg`     |
-| **Region**                 | **Sweden Central**         |
-| **Name**                   | `prod-skycraft-swc-lb-pip` |
-| Tag **Environment**        | Production                 |
+| Field                      | Value                             |
+| -------------------------- | --------------------------------- |
+| **Subscription**           | Your subscription                 |
+| **Resource group**         | `prod-skycraft-swc-rg`            |
+| **Region**                 | **Sweden Central**                |
+| **Name**                   | `prod-skycraft-swc-lb-pip`        |
+| **SKU**                    | **Standard**                      |
+| **Availability zone**      | **Zone-redundant** (default)      |
+| **Tier**                   | **Regional**                      |
+| **IP address assignment**  | **Static** (fixed text, not a choice) |
+| **Routing preference**     | **Microsoft network**             |
+
+4. Click **Next** to open the **DDoS Protection** tab and leave it as it is.
+5. Click **Next** to open the **Tags** tab and add the tags:
+
+| Name        | Value      |
+| ----------- | ---------- |
+| Project     | SkyCraft   |
+| Environment | Production |
+| CostCenter  | MSDN       |
+| Owner       | mbiszczanik |
+
+6. Click **Review + create**, then **Create**.
 
 > **Warning**: **Resource group** is pre-filled with the group you used last (`dev-skycraft-swc-rg`). Change it to `prod-skycraft-swc-rg`.
 

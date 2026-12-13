@@ -1713,6 +1713,15 @@ class UnreadTableTests(unittest.TestCase):
         items = step_items("### Step 9.9.1: X\n\n1. Fill in:\n\n| Field | Value |\n|---|---|\n| Name | `a` |\n")
         self.assertEqual([i["kind"] for i in items], ["field"])
 
+    def test_no_lab_guide_holds_a_table_the_parser_cannot_read(self) -> None:
+        # 2.1.8 and 2.1.10 had grid tables (#680). 3.2.30's two are changed in their own PR, after a live Lab 3.2 pass.
+        root = Path(__file__).resolve().parents[3]
+        for guide in sorted(set(root.glob("module-*/*/lab-guide-*.md")) - set(root.glob("module-3-*/*/lab-guide-3.2.md"))):
+            with self.subTest(guide=guide.name):
+                unread = [(s["id"], i["header"]) for s in parse.parse_guide(guide, root)["steps"]
+                          for i in s["items"] if i["kind"] == "unread"]
+                self.assertEqual(unread, [])
+
 
 class TableSectionTests(unittest.TestCase):
     """A field that comes under two table captions gets the caption as its 'section' (#730);
