@@ -10,7 +10,7 @@
 - Manage user and group properties (assign team roles and department tags)
 - Manage licenses in Microsoft Entra ID (assign appropriate Azure licenses)
 - Manage external users (add guest contributors for collaborative deployment)
-- Configure self-service password reset (SSPR) for the team
+- Configure self-service password reset (SSPR) for the team (optional, needs Microsoft Entra ID P1)
   **Practical Task**: Create an organizational structure with 3 groups: SkyCraft-Admins, SkyCraft-Developers, SkyCraft-Testers
 
 ---
