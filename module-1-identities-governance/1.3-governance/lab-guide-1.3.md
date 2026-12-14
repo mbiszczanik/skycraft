@@ -798,12 +798,12 @@ Create a more specific budget for the production environment. A budget belongs t
 1. In Azure Portal, search for **Subscriptions**
 2. Click your subscription
 3. In the left menu, under **Cost Management** (expand it if it is collapsed), click **Cost analysis**
-4. Open the **All views** tab of Cost analysis and, from the views listed there, explore:
+4. Open the **VIEW** menu and, under **Built-in views**, explore:
    - **Cost by resource** - See spending per resource
    - **Cost by service** - See spending per Azure service
    - **Daily costs** - Trend over time
 
-**Note**: Open Cost analysis from the subscription, as here. **Cost Management + Billing** has no **Cost analysis** of its own, and its **Go to subscription** link opens the scope you used last (after Step 1.3.17, the production resource group).
+**Note**: Open Cost analysis from the subscription, as here. **Cost Management + Billing** has no **Cost analysis** of its own, and its **Go to subscription** link opens the scope you used last (after Step 1.3.17, the production resource group). If Cost analysis opens as a list with the tabs **Recent** and **All views** instead of a chart, there is no **VIEW** menu: find the three views on the **All views** tab, then open **Accumulated costs** there, so that items 5-7 have their chart.
 
 ![Manage Costs with Budgets and Alerts](./images/step-1.3.18a.png)
 
@@ -815,7 +815,7 @@ Create a more specific budget for the production environment. A budget belongs t
 
 ![Manage Costs with Budgets and Alerts](./images/step-1.3.18b.png)
 
-**Note**: On a subscription created the same day, Cost analysis can show **Unable to load** instead of the charts (a day later: empty charts and "No cost reported during this period"), and no **Add filter**, for up to 48 hours: Microsoft says a new subscription may wait that long for all Cost Management features. The **All views** tab and **Last 30 days** still work, but items 6-7 cannot be done yet. The budget chart of Step 1.3.15 shows **Cannot load data** for the same reason. Nothing is wrong with the lab: come back to this step later. `Test-Lab.ps1` does not check it.
+**Note**: On a subscription created the same day, Cost analysis can show **Unable to load** instead of the charts (a day later: empty charts and "No cost reported during this period"), and no **Add filter**, for up to 48 hours: Microsoft says a new subscription may wait that long for all Cost Management features. The **VIEW** menu and **Last 30 days** still work, but items 6-7 cannot be done yet. The budget chart of Step 1.3.15 shows **Cannot load data** for the same reason. Nothing is wrong with the lab: come back to this step later. `Test-Lab.ps1` does not check it.
 
 ---
 
