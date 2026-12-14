@@ -339,11 +339,16 @@ Describe 'Lab 1.1 addresses - the scripts use the guide''s users and guest (#193
 
     It '<script> names exactly the guide''s guest' -ForEach @(
         @{ script = 'New-LabUser.ps1' }
-        @{ script = 'Test-Lab.ps1' }
         @{ script = 'Remove-LabResource.ps1' }
     ) {
         $run = $script:Runs[$script]
         Get-NamedGuest -Calls $run.Calls | Should -Be @($script:GuideGuest) -Because "step 1.1.5 invites that address; output was:`n$($run.Output)"
+    }
+
+    It 'Test-Lab.ps1 accepts any guest when no address is given (#738)' {
+        $run = $script:Runs['Test-Lab.ps1']
+        $run.Calls | Should -Contain "Get-MgUser|userType eq 'Guest'" -Because "output was:`n$($run.Output)"
+        Get-NamedGuest -Calls $run.Calls | Should -BeNullOrEmpty
     }
 
     It 'New-LabUser.ps1 creates the guide''s users and invites the guide''s guest' {
