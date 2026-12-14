@@ -11,6 +11,7 @@ by tests/Guide-Drift-Parser.Tests.ps1. Run from the repository root:
 
     python -B -m unittest discover -s tools/guide-drift/tests -v
 """
+import re
 import sys
 import tempfile
 import time
@@ -20,6 +21,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import parse  # noqa: E402
+
+
+def without_place(item: dict | None) -> dict | None:
+    """`item` with the 'within' key left out: most tests of 'Under **X**, ...' are about the labels."""
+    return item if item is None else {key: value for key, value in item.items() if key != "within"}
 
 
 class SearchScopeTests(unittest.TestCase):
@@ -32,6 +38,8 @@ class SearchScopeTests(unittest.TestCase):
                             ("Search for **Policy** in the global search", "Policy"),
                             ('In **Azure Portal**, search for **"Resource groups"**', "Resource groups"),
                             ("In Azure Portal, search for **Advisor**", "Advisor"),
+                            ("In the Azure Portal, search for **Bastions**.", "Bastions"),          # #646
+                            ("In the **Azure Portal**, search for **Container registries**", "Container registries"),
                             ('Search for **"Network Watcher"** in Azure Portal', "Network Watcher")):
             with self.subTest(text=text):
                 self.assertEqual(self.item(text), {"kind": "search", "labels": [label], "scope": "global", "line": 7})
@@ -88,6 +96,16 @@ class PlainLabelFieldTests(unittest.TestCase):
     def test_a_bold_value_loses_code_marks_as_with_a_bold_label(self) -> None:
         self.assertEqual(self.item("Name: **`dev-skycraft-swc-rg`**"), self.field("Name", "dev-skycraft-swc-rg"))
         self.assertEqual(self.item("**Name**: **`dev-skycraft-swc-rg`**"), self.field("Name", "dev-skycraft-swc-rg"))
+
+    def test_a_menu_group_the_guide_says_to_expand_is_no_step(self) -> None:
+        # #651, 2.2.21: as a step it matched the top bar's 'Settings' button.
+        chain = ("Navigate to `dev-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) "
+                 "→ **Subnets** → **DatabaseSubnet**")
+        self.assertEqual(parse.list_item(chain, 1)["labels"], ["dev-skycraft-swc-vnet", "Subnets", "DatabaseSubnet"])
+        self.assertEqual(parse.list_item("Click **Monitoring** (expand it if it is collapsed), click **Metrics**",
+                                         1)["labels"], ["Metrics"])
+        self.assertEqual(parse.list_item("Click **Monitoring**, then click **Metrics**", 1)["labels"],
+                         ["Monitoring", "Metrics"])
 
     def test_a_label_with_an_underscore_is_not_a_plain_label(self) -> None:
         # An underscore marks italics ('_Note_:') or an identifier, never a Portal label.
@@ -150,31 +168,43 @@ class ChainResourceTests(unittest.TestCase):
     def item(self, text: str) -> dict | None:
         return parse.list_item(text, 7)
 
-    def navigation(self, labels: list[str], resources: list[int]) -> dict:
-        return {"kind": "navigation", "labels": labels, "resources": resources, "line": 7}
+    def navigation(self, labels: list[str], resources: list[int], anywhere: bool = False) -> dict:
+        return {"kind": "navigation", **({"fromAnywhere": True} if anywhere else {}), "labels": labels,
+                "resources": resources, "line": 7}
 
     def test_a_code_span_step_is_a_resource_in_its_place_in_the_chain(self) -> None:
-        for text, labels, resources in (
+        for text, labels, resources, anywhere in (
                 ("Navigate to **Load balancers** → `dev-skycraft-swc-lb` → **Backend pools**",            # 3.2.13
-                 ["Load balancers", "dev-skycraft-swc-lb", "Backend pools"], [1]),
+                 ["Load balancers", "dev-skycraft-swc-lb", "Backend pools"], [1], True),
                 ("Navigate to `prodskycraftswcsa` → **Security + networking** → **Encryption**",          # 4.1.8
-                 ["prodskycraftswcsa", "Security + networking", "Encryption"], [0]),
+                 ["prodskycraftswcsa", "Security + networking", "Encryption"], [0], False),
                 ("Navigate to `prodskycraftswcsa` → **Containers** → `game-assets`",                      # 4.2.11
-                 ["prodskycraftswcsa", "Containers", "game-assets"], [0, 2]),
+                 ["prodskycraftswcsa", "Containers", "game-assets"], [0, 2], False),
                 ("Navigate to **Virtual Networks** > `prod-skycraft-swc-vnet` > **Subnets**.",            # 4.4.1
-                 ["Virtual Networks", "prod-skycraft-swc-vnet", "Subnets"], [1]),
+                 ["Virtual Networks", "prod-skycraft-swc-vnet", "Subnets"], [1], True),
                 ("Go to **Data storage** > **Containers** > `scripts` (or any container).",              # 4.4.3
-                 ["Data storage", "Containers", "scripts"], [2]),
+                 ["Data storage", "Containers", "scripts"], [2], True),
                 ("Open `platform-skycraft-swc-rsv` → **Monitoring** → **Diagnostic settings**",           # 5.2.8
-                 ["platform-skycraft-swc-rsv", "Monitoring", "Diagnostic settings"], [0]),
+                 ["platform-skycraft-swc-rsv", "Monitoring", "Diagnostic settings"], [0], False),
                 ("**+ Add sources** → **Azure endpoints** → select `prod-skycraft-swc-auth-vm` → **Add endpoints**.",  # 5.3.6
-                 ["+ Add sources", "Azure endpoints", "prod-skycraft-swc-auth-vm", "Add endpoints"], [2])):
+                 ["+ Add sources", "Azure endpoints", "prod-skycraft-swc-auth-vm", "Add endpoints"], [2], False)):
             with self.subTest(text=text):
-                self.assertEqual(self.item(text), self.navigation(labels, resources))
+                self.assertEqual(self.item(text), self.navigation(labels, resources, anywhere))
+
+    def test_only_a_chain_that_starts_navigate_to_or_go_to_a_bold_label_is_from_anywhere(self) -> None:
+        # #689: 2.3.19's first label is opened by the Portal's search when it is not on screen.
+        self.assertTrue(self.item("Navigate to **Private DNS zones** → **skycraft.internal**").get("fromAnywhere"))
+        self.assertTrue(self.item("Navigate to **Virtual networks**.").get("fromAnywhere"))         # 2.1.9, an action
+        self.assertNotIn("fromAnywhere", self.item("Navigate to **Overview** and click **Refresh**"))
+        for text in ("In the left menu, click **Settings** → **Locks**",
+                     "Navigate to `prodskycraftswcsa` → **Containers**",          # a resource: open_resource searches
+                     "Click **Overview** → **+ Backup**"):
+            with self.subTest(text=text):
+                self.assertNotIn("fromAnywhere", self.item(text))
 
     def test_one_bold_label_and_a_resource_make_a_navigation(self) -> None:
         self.assertEqual(self.item("Navigate to **Virtual machines** → `dev-skycraft-swc-world-vm`"),     # 3.2.14
-                         self.navigation(["Virtual machines", "dev-skycraft-swc-world-vm"], [1]))
+                         self.navigation(["Virtual machines", "dev-skycraft-swc-world-vm"], [1], anywhere=True))
         self.assertEqual(self.item("Open `skycraft-config` → `common` → select `config.txt`"),           # 4.3.6
                          self.navigation(["skycraft-config", "common", "config.txt"], [0, 1, 2]))
 
@@ -804,8 +834,10 @@ class VerifyIntroductionTests(unittest.TestCase):
             "   - Microsoft.Storage\n"
             "\n"
             "3. Navigate to **Subnets** → **WorldSubnet**\n")
-        self.assertEqual(items, [{"kind": "navigation", "labels": ["Subnets", "DatabaseSubnet"], "line": 3},
-                                 {"kind": "navigation", "labels": ["Subnets", "WorldSubnet"], "line": 9}])
+        self.assertEqual(items, [{"kind": "navigation", "fromAnywhere": True, "labels": ["Subnets", "DatabaseSubnet"],
+                                  "line": 3},
+                                 {"kind": "navigation", "fromAnywhere": True, "labels": ["Subnets", "WorldSubnet"],
+                                  "line": 9}])
         self.assertEqual(expected, "Microsoft.Sql; Microsoft.Storage")
 
     def test_confirm_x_shows_with_nothing_to_check_is_read_as_before(self) -> None:
@@ -857,7 +889,7 @@ class VerifyIntroductionTests(unittest.TestCase):
             "3. Click **Overview**\n"
             "\n"
             "**Expected Result**: All peerings show Connected.\n")
-        self.assertEqual(items, [{"kind": "action", "labels": ["Peerings"], "line": 3},
+        self.assertEqual(items, [{"kind": "action", "labels": ["Peerings"], "fromAnywhere": True, "line": 3},
                                  {"kind": "action", "labels": ["Overview"], "line": 10}])
         self.assertEqual(expected, "All peerings show Connected.")
 
@@ -1233,7 +1265,7 @@ class StateVerbTests(unittest.TestCase):
                 ("Uncheck **A**, **B** and **C**", ["A", "B", "C"], {"unchecked": [0, 1, 2]}),
                 ("Check **A**, then click **Save**", ["A", "Save"], {"checked": [0]})):
             with self.subTest(text=text):
-                self.assertEqual(self.item(text), self.action(labels, **states))
+                self.assertEqual(without_place(self.item(text)), self.action(labels, **states))
 
     def test_a_stated_label_in_a_chain_is_marked_in_its_place(self) -> None:
         # 4.3.6: the chain's second label is the check box.
@@ -1286,7 +1318,7 @@ class StateVerbTests(unittest.TestCase):
                 ("Switch on **A** and **B**", ["A", "B"], {"checked": [0, 1]})):
             with self.subTest(text=text):
                 only = sorted(sum(states.values(), []))          # set, never clicked
-                self.assertEqual(self.item(text), self.action(labels, **states, stateOnly=only))
+                self.assertEqual(without_place(self.item(text)), self.action(labels, **states, stateOnly=only))
         self.assertEqual(self.item("**Settings** → toggle **Use defaults** to **Off** → **Save**"),
                          {"kind": "navigation", "labels": ["Settings", "Use defaults", "Save"], "unchecked": [1],
                           "stateOnly": [1], "line": 7})
@@ -1322,7 +1354,7 @@ class StateVerbTests(unittest.TestCase):
                 ("Click **Save**. Leave **A** unchecked.", ["Save", "A"], {"unchecked": [1]})):
             with self.subTest(text=text):
                 only = sorted(sum(states.values(), []))          # set, never clicked
-                self.assertEqual(self.item(text), self.action(labels, **states, stateOnly=only))
+                self.assertEqual(without_place(self.item(text)), self.action(labels, **states, stateOnly=only))
 
     def test_leave_and_make_sure_without_a_state_word_state_nothing(self) -> None:
         for text, labels in (("Leave **A** as it is", ["A"]),
@@ -1372,6 +1404,103 @@ class StateVerbTests(unittest.TestCase):
                 self.assertLess(time.perf_counter() - started, 2)
 
 
+class ConditionalItemTests(unittest.TestCase):
+    """An item that starts with 'If' holds only under its condition (#342): the runner performs it
+    when its first label is on screen and not greyed out. Texts from the guides."""
+
+    def test_an_item_starting_with_if_is_conditional(self) -> None:
+        for text, labels in (
+                ("If the review page opens without an error, click **Create**, then click the notification "
+                 "**Failed to create the resource group** to open the error details",
+                 ["Create", "Failed to create the resource group"]),                                   # 1.3.6
+                ("If prompted, click **Use Bastion**", ["Use Bastion"])):                              # 3.2.15
+            with self.subTest(text=text):
+                item = parse.list_item(text, 5)
+                self.assertEqual((item["labels"], item.get("conditional")), (labels, True))
+
+    def test_a_when_item_or_an_if_inside_the_sentence_is_no_condition(self) -> None:
+        for text in ("When the Portal returns to All users, click **Refresh** (the list may not show the new "
+                     "user yet)",                                                                       # 1.1
+                     "Click **Create**, if it is enabled", "Iffy wording, click **Save**"):
+            with self.subTest(text=text):
+                self.assertNotIn("conditional", parse.list_item(text, 5))
+
+
+class YourSubscriptionTests(unittest.TestCase):
+    """'Click your subscription' names no element, so the item names the run's subscription by the
+    token the redactor restores to its name (#713). Texts from the guides (1.3.18, 1.2.4)."""
+
+    def test_the_item_names_the_subscription_token(self) -> None:
+        for text in ("Click your subscription", "Click your subscription's name", "Select your subscription."):
+            with self.subTest(text=text):
+                self.assertEqual(parse.list_item(text, 7),
+                                 {"kind": "action", "labels": ["[yoursubscription]"], "line": 7})
+
+    def test_other_your_items_and_longer_sentences_are_left_alone(self) -> None:
+        for text in ("Click your task, the newest in the list", "Click your account",
+                     "Click your subscription, then click **Cost analysis**"):
+            with self.subTest(text=text):
+                item = parse.list_item(text, 7)
+                self.assertNotIn("[yoursubscription]", (item or {}).get("labels", []))
+
+
+class DateRangeButtonTests(unittest.TestCase):
+    """A control the guide names only by its role and what it shows is opened by the runner (#716)."""
+
+    def test_the_date_range_button_of_1_3_18_is_marked(self) -> None:
+        item = parse.list_item("Click the date range button (it shows the current period) and, under "
+                               "**Relative dates**, click **Last 30 days**", 9)
+        self.assertEqual(item, {"kind": "action", "labels": ["Last 30 days"], "within": "Relative dates",
+                                "opens": "date range", "line": 9})
+
+    def test_other_items_are_not(self) -> None:
+        for text in ("Click **Add filter** again, choose **Resource group name**", "Click **Last 30 days**"):
+            with self.subTest(text=text):
+                self.assertNotIn("opens", parse.list_item(text, 9))
+
+
+class FilterItemTests(unittest.TestCase):
+    """'Add filter' items that end with the green check mark carry what the filter picks (#718):
+    1.3.18's items 6 and 7."""
+
+    def test_a_tag_name_and_its_value(self) -> None:
+        item = parse.list_item("Click **Add filter**, choose **Tag**, then pick the tag `project` with the value "
+                               "`skycraft` (Cost analysis shows tag names and values in lower case), and click "
+                               "the green check mark next to the filter to apply it", 11)
+        self.assertEqual(item, {"kind": "action", "labels": ["Add filter", "Tag"],
+                                "filter": {"name": "project", "value": "skycraft"}, "line": 11})
+
+    def test_a_value_alone(self) -> None:
+        item = parse.list_item("Click **Add filter** again, choose **Resource group name**, pick "
+                               "`prod-skycraft-swc-rg` and click the green check mark", 12)
+        self.assertEqual(item["filter"], {"value": "prod-skycraft-swc-rg"})
+        self.assertEqual(item["labels"], ["Add filter", "Resource group name"])
+
+    def test_other_items_carry_none(self) -> None:
+        for text in ("Click **Add filter**, choose **Tag**", "Click **Save** and wait for the green check mark"):
+            with self.subTest(text=text):
+                self.assertNotIn("filter", parse.list_item(text, 9) or {})
+
+
+class InPlaceTests(unittest.TestCase):
+    """A bold span between 'in the' and a container's kind (dialog, blade, pane, panel, window) is
+    where the next label is, no label (#342): run 20261017-123546 looked for 'Delete confirmation'
+    to click, a dialog. Texts from the guides."""
+
+    def test_the_dialog_or_blade_is_no_label(self) -> None:
+        for text, labels in (
+                ("In the **Delete confirmation** dialog, click **Delete**", ["Delete"]),          # 1.3.6, 1.3.13
+                ("In the **Overview** blade, locate the **FQDN** (Fully Qualified Domain Name).", ["FQDN"])):  # 3.3
+            with self.subTest(text=text):
+                self.assertEqual(parse.list_item(text, 7)["labels"], labels)
+
+    def test_a_tab_or_a_span_without_in_the_stays_a_label(self) -> None:
+        for text, labels in (("Click **Tags** in the **Overview** tab", ["Tags", "Overview"]),
+                             ("Click **Delete confirmation** dialog's **Delete**", ["Delete confirmation", "Delete"])):
+            with self.subTest(text=text):
+                self.assertEqual(parse.list_item(text, 7)["labels"], labels)
+
+
 class UnderPlaceTests(unittest.TestCase):
     """A bold span right after 'under' names where the next label is, a menu group or a section
     heading, not a control to click: clicking a Portal menu group collapses it. The texts are
@@ -1397,7 +1526,7 @@ class UnderPlaceTests(unittest.TestCase):
                 ("Click **Containers** under **Data storage**", ["Containers"]),                               # 4.2.2
                 ("Click **Containers** under the **Data storage** group.", ["Containers"])):
             with self.subTest(text=text):
-                self.assertEqual(self.item(text), {"kind": "action", "labels": labels, "line": 7})
+                self.assertEqual(without_place(self.item(text)), {"kind": "action", "labels": labels, "line": 7})
 
     def test_an_item_that_names_only_a_place_is_no_item(self) -> None:
         self.assertIsNone(self.item("Under **Blob access tier (default)**, select the desired tier"))   # 4.2.4
@@ -1414,9 +1543,17 @@ class UnderPlaceTests(unittest.TestCase):
                 ("Under **Networking** tab, select **Public endpoint**",
                  {"kind": "action", "labels": ["Networking", "Public endpoint"]}),
                 ("Under the **Basics** tabs, click **Next**", {"kind": "action", "labels": ["Basics", "Next"]}),
-                ("Under **Settings** tabular data, click **Next**", {"kind": "action", "labels": ["Next"]})):
+                ("Under **Settings** tabular data, click **Next**",
+                 {"kind": "action", "labels": ["Next"], "within": "Settings"})):
             with self.subTest(text=text):
                 self.assertEqual(self.item(text), {**item, "line": 7})
+
+    def test_an_action_under_a_place_names_the_place_it_is_below(self) -> None:
+        # Step 2.2.10 item 4: two 'Create new' links are on the form, the one below the public IP wanted (#703).
+        self.assertEqual(self.item("Under **Public IP address (IPv4)**, click **Create new**."),
+                         {"kind": "action", "labels": ["Create new"], "within": "Public IP address (IPv4)",
+                          "line": 7})
+        self.assertNotIn("within", self.item("Click **Create new**."))
 
     def test_other_words_before_a_label_keep_it(self) -> None:
         for text, labels in (("Click **Understand**", ["Understand"]),
@@ -1424,6 +1561,322 @@ class UnderPlaceTests(unittest.TestCase):
                              ("Undergo **A**", ["A"])):
             with self.subTest(text=text):
                 self.assertEqual(self.item(text), {"kind": "action", "labels": labels, "line": 7})
+
+
+class NoClickListTests(unittest.TestCase):
+    """A step without numbered items gives no click (#342); an Expected View list is read as
+    before. The fixtures copy the shapes of 2.2.16 and 2.1.x."""
+
+    def step(self, markdown: str) -> tuple[list[dict], str | None]:
+        body = parse.split_steps(parse.strip_hidden(markdown.splitlines()))[0]["body"]
+        items, expected, _, _ = parse.read_step(body)
+        return items, expected
+
+    def test_an_expected_view_with_text_is_read_as_before(self) -> None:
+        items, expected = self.step(
+            "### Step 9.9.1: View\n"
+            "\n"
+            "1. Click **Diagram**\n"
+            "\n"
+            "**Expected View**: A diagram of the hub.\n"
+            "- **Spoke** is shown\n")
+        self.assertEqual([i["labels"] for i in items], [["Diagram"], ["Spoke"]])
+        self.assertIsNone(expected)
+
+    def test_a_step_without_numbered_items_gives_no_clicks(self) -> None:
+        items, expected = self.step(
+            "### Step 9.9.1: Understand\n"
+            "\n"
+            "**Important Concepts**:\n"
+            "\n"
+            "- Locks at **subscription** level protect all\n"
+            "- Use **CanNotDelete** on production\n")
+        self.assertEqual(items, [])
+
+    def test_its_form_table_still_gives_fields(self) -> None:
+        items, _ = self.step(
+            "### Step 9.9.1: Understand\n"
+            "\n"
+            "- Use **CanNotDelete** on production\n"
+            "\n"
+            "| Field | Value |\n"
+            "|---|---|\n"
+            "| Name | `lock-a` |\n")
+        self.assertEqual([(i["kind"], i["label"]) for i in items], [("field", "Name")])
+
+
+def step_items(markdown: str) -> list[dict]:
+    body = parse.split_steps(parse.strip_hidden(markdown.splitlines()))[0]["body"]
+    return parse.read_step(body)[0]
+
+
+class BoxTableTests(unittest.TestCase):
+    """A '| Box | Value |' table states check boxes as 'Leave **X** checked' and 'Check **X**'
+    do (#680). The fixture copies the shape of Lab 2.1 Step 2.1.9."""
+
+    PEERING = (
+        "### Step 9.9.1: Peer\n"
+        "\n"
+        "1. Click **+ Add**.\n"
+        "\n"
+        "**Remote virtual network peering settings**:\n"
+        "\n"
+        "| Box | Value |\n"
+        "| --- | ----- |\n"
+        "| **Allow 'dev' to access 'hub'** | Ticked (default) |\n"
+        "| **Allow 'dev' to receive forwarded traffic from 'hub'** | **Tick it** (not ticked by default) |\n"
+        "| The gateway and route server boxes | Leave clear |\n"
+        "| **Use remote gateway** | Unticked |\n"
+        "| **Use route server** | Clear |\n"
+        "\n"
+        "2. Click **Add**.\n")
+
+    def test_each_bold_row_is_a_stated_check_box(self) -> None:
+        items = step_items(self.PEERING)
+        self.assertEqual(items[1:5], [
+            {"kind": "action", "labels": ["Allow 'dev' to access 'hub'"], "checked": [0], "stateOnly": [0], "line": 9},
+            {"kind": "action", "labels": ["Allow 'dev' to receive forwarded traffic from 'hub'"], "checked": [0],
+             "line": 10},
+            {"kind": "action", "labels": ["Use remote gateway"], "unchecked": [0], "stateOnly": [0], "line": 12},
+            {"kind": "action", "labels": ["Use route server"], "unchecked": [0], "line": 13}])
+
+    def test_a_row_without_a_bold_label_is_no_item(self) -> None:
+        labels = [i["labels"] for i in step_items(self.PEERING)]
+        self.assertNotIn(["The gateway and route server boxes"], labels)
+        self.assertEqual(len(labels), 6)
+
+    def test_the_rows_match_the_list_items_that_state_the_same(self) -> None:
+        self.assertEqual(parse.table_row_item(["**X**", "Ticked"], "box", 7), parse.list_item("Leave **X** checked", 7))
+        self.assertEqual(parse.table_row_item(["**X**", "Tick it"], "box", 7), parse.list_item("Check **X**", 7))
+        self.assertEqual(parse.table_row_item(["**X**", "Leave clear"], "box", 7),
+                         parse.list_item("Leave **X** unchecked", 7))
+        self.assertEqual(parse.table_row_item(["**X**", "Clear"], "box", 7), parse.list_item("Uncheck **X**", 7))
+
+    def test_the_header_is_read_in_any_case(self) -> None:
+        self.assertEqual(parse.table_form(["BOX", "value"]), "box")
+
+
+class UnreadTableTests(unittest.TestCase):
+    """A table that a numbered item asks to fill in, which the parser cannot read, is one 'unread'
+    item (#680); an informational table stays unread silently. The fixture copies the shape of
+    Lab 1.3 Step 1.3.16."""
+
+    BUDGET = (
+        "### Step 9.9.1: Alerts\n"
+        "\n"
+        "1. Fill in three rows under **Alert conditions** (leave the Action group column at None):\n"
+        "\n"
+        "| Level       | Share       |\n"
+        "| ----------- | ----------- |\n"
+        "| Actual cost | 50          |\n"
+        "| Actual cost | 80          |\n"
+        "\n"
+        "2. Click **Create**\n")
+
+    ALERTS = BUDGET.replace("Level       | Share      ", "Type        | % of budget")
+
+    def test_a_table_a_numbered_item_introduces_is_one_unread_item(self) -> None:
+        items = step_items(self.BUDGET)
+        # 'under **Alert conditions**' names a place, no label (UNDER)
+        self.assertEqual([i["kind"] for i in items], ["unread", "action"])
+        self.assertEqual(items[0], {"kind": "unread", "header": "Level | Share", "line": 5})
+
+    def test_the_alert_conditions_table_is_read_as_alert_rows(self) -> None:
+        # 1.3.16 and 1.3.17: one 'alert' item per row; a row without a number is none
+        items = step_items(self.ALERTS.replace("| Actual cost | 80          |", "| Actual cost | many        |"))
+        self.assertEqual([i["kind"] for i in items], ["alert", "action"])
+        self.assertEqual(items[0], {"kind": "alert", "type": "Actual cost", "percent": "50", "line": 7})
+
+    def test_other_introductions_are_read_the_same_way(self) -> None:
+        for intro in ("5. Add four subnets with **+ Add a subnet**:",
+                      "Fill in the same four sections as in Step 2.1.9, with these values:",
+                      "6. Click **+ Add a rule** and add the scale-out rule; then add the scale-in rule the same way:"):
+            with self.subTest(intro=intro):
+                items = step_items(f"### Step 9.9.1: X\n\n1. Click **A**\n{intro}\n\n| Name | Size | Zone |\n|---|---|---|\n"
+                                   "| a | 1 | 2 |\n")
+                self.assertEqual([i["kind"] for i in items][-1], "unread")
+
+    def test_an_informational_table_stays_unread_silently(self) -> None:
+        for intro in ("**Remote virtual network summary**:", "The script creates these resources:",
+                      "1. Verify peering exists:", "1. Click **Peerings**."):
+            with self.subTest(intro=intro):
+                items = step_items(f"### Step 9.9.1: X\n\n1. Click **A**\n{intro}\n\n| Peering Name | Status |\n"
+                                   "|---|---|\n| hub-to-dev | Connected |\n")
+                self.assertNotIn("unread", [i["kind"] for i in items])
+
+    LEADING = ("### Step 9.9.1: X\n\nCreate the remaining containers with **Private** access:\n\n"
+               "| Container Name | Purpose |\n|---|---|\n| `box-a` | b |\n| `box-c` | d |\n\n"
+               "1. Click **+ Add container**.\n")
+
+    def test_a_leading_table_whose_rows_the_numbered_items_name_stays_unread_silently(self) -> None:
+        # Lab 4.2 Step 4.2.3: the numbered items after the table enter each row themselves.
+        items = step_items(self.LEADING + "2. Name: `box-a`\n3. Name: `box-c`\n")
+        self.assertNotIn("unread", [i["kind"] for i in items])
+
+    def test_a_leading_table_with_a_row_no_numbered_item_names_is_one_unread_item(self) -> None:
+        # The old Step 2.2.12: 'for each of the three rows' enters none of them (#680).
+        # A longer name that only contains a row's (`box-c-old`) does not name it.
+        for rest in ("", "2. Name: `box-a`\n", "2. Name: `box-a`\n3. Name: `box-c-old`\n",
+                     "For each row:\n\n2. Name it from the table.\n"):
+            with self.subTest(rest=rest):
+                items = step_items(self.LEADING + rest)
+                self.assertEqual([i for i in items if i["kind"] == "unread"],
+                                 [{"kind": "unread", "header": "Container Name | Purpose", "line": 5}])
+
+    def test_a_leading_table_in_a_step_with_no_numbered_item_is_unread(self) -> None:
+        items = step_items(self.LEADING.replace("1. Click **+ Add container**.\n", "- Each is private.\n"))
+        self.assertEqual([i["kind"] for i in items], ["unread"])
+
+    def test_a_form_table_after_such_an_item_is_read_as_before(self) -> None:
+        items = step_items("### Step 9.9.1: X\n\n1. Fill in:\n\n| Field | Value |\n|---|---|\n| Name | `a` |\n")
+        self.assertEqual([i["kind"] for i in items], ["field"])
+
+    def test_no_lab_guide_holds_a_table_the_parser_cannot_read(self) -> None:
+        # 2.1.8, 2.1.10 and 3.2.30 had grid tables (#680); they are form tables per subnet, section and rule now.
+        root = Path(__file__).resolve().parents[3]
+        for guide in sorted(root.glob("module-*/*/lab-guide-*.md")):
+            with self.subTest(guide=guide.name):
+                unread = [(s["id"], i["header"]) for s in parse.parse_guide(guide, root)["steps"]
+                          for i in s["items"] if i["kind"] == "unread"]
+                self.assertEqual(unread, [])
+
+
+class TableSectionTests(unittest.TestCase):
+    """A field that comes under two table captions gets the caption as its 'section' (#730);
+    the shape is Lab 2.1 Step 2.1.9."""
+
+    PEERING = (
+        "### Step 9.9.1: Peer\n\n1. Click **+ Add**.\n\n"
+        "**Remote virtual network summary** (the spoke):\n\n"
+        "| Field | Value |\n|---|---|\n| **Peering link name** | `a-to-b` |\n| **Virtual network** | `b` |\n\n"
+        "**Local virtual network summary** (the hub):\n\n"
+        "| Field | Value |\n|---|---|\n| **Peering link name** | `b-to-a` |\n")
+
+    def test_a_label_under_two_captions_gets_each_caption_as_its_section(self) -> None:
+        items = [i for i in step_items(self.PEERING) if i["kind"] == "field"]
+        self.assertEqual([(i["label"], i.get("section")) for i in items],
+                         [("Peering link name", "Remote virtual network summary"),
+                          ("Virtual network", None),
+                          ("Peering link name", "Local virtual network summary")])
+        self.assertNotIn("caption", items[0])
+
+    def test_a_label_under_one_caption_only_keeps_no_section(self) -> None:
+        items = step_items("### Step 9.9.1: X\n\n1. Fill in:\n\n**Basics**:\n\n"
+                           "| Field | Value |\n|---|---|\n| **Name** | `a` |\n")
+        self.assertEqual([i.get("section") for i in items], [None])
+
+    def test_a_table_without_a_caption_line_gives_no_section(self) -> None:
+        items = step_items("### Step 9.9.1: X\n\n1. Fill in the first:\n\n| Field | Value |\n|---|---|\n| Name | `a` |\n\n"
+                           "2. Fill in the second:\n\n| Field | Value |\n|---|---|\n| Name | `b` |\n")
+        self.assertEqual([i.get("section") for i in items], [None, None])
+
+
+class SearchBoxTests(unittest.TestCase):
+    """'In the search box at the top ..., type **X**' is one global search (#730, Lab 2.1 Step 2.1.1)."""
+
+    def test_the_sentence_is_one_global_search_for_the_typed_name(self) -> None:
+        for text in ("In the search box at the top of the Azure Portal, type **Virtual network**. If it is not listed, "
+                     "click **See more** in **Services**. Click **Virtual network** (service **Network foundation**).",
+                     "In the search box at the top, type **Virtual network** and click the result."):
+            with self.subTest(text=text[:40]):
+                self.assertEqual(parse.list_item(text, 7), {"kind": "search", "labels": ["Virtual network"],
+                                                            "scope": "global", "line": 7})
+
+    def test_a_search_box_named_later_in_an_item_is_read_as_before(self) -> None:
+        item = parse.list_item("Add the tags. In the search box at the top, type **Resource groups**.", 7)
+        self.assertNotEqual(item and item["kind"], "search")
+
+
+class LeaveListTests(unittest.TestCase):
+    """'Leave **A**, **B** and **C** unticked' states every box of the list (#730, Lab 2.1 Step 2.1.1)."""
+
+    def test_the_state_word_after_the_list_reaches_every_label(self) -> None:
+        item = parse.list_item("Click **Next**. Leave **Alpha**, **Beta** and **Gamma** unticked (see Lab 2.2).", 7)
+        self.assertEqual(item["labels"], ["Next", "Alpha", "Beta", "Gamma"])
+        self.assertEqual((item["unchecked"], item["stateOnly"]), ([1, 2, 3], [1, 2, 3]))
+
+    def test_a_list_without_a_state_word_is_clicked_as_before(self) -> None:
+        item = parse.list_item("Leave **Alpha** and **Beta** as they are.", 7)
+        self.assertNotIn("unchecked", item)
+
+
+class AbsentControlTests(unittest.TestCase):
+    def test_a_control_the_item_says_is_absent_is_no_click(self):
+        item = parse.list_item("Click **Add IPv4 address space**; there is no text box and no **Add** button.", 1)
+        self.assertEqual(item["labels"], ["Add IPv4 address space"])
+        item = parse.list_item("Leave **Protection type** at **Network**. Do not pick **IP**: it is billed.", 1)
+        self.assertEqual(item["labels"], ["Protection type", "Network"])
+
+
+class TickedValueTests(unittest.TestCase):
+    def test_ticked_is_a_check_box_state(self):
+        from recording import checkbox_state
+
+        self.assertIs(checkbox_state("Ticked (leave as it is)"), True)
+        self.assertIs(checkbox_state("Unticked"), False)
+
+
+class RemarkedValueTests(unittest.TestCase):
+    def test_a_remark_after_a_bold_value_is_no_part_of_it(self):
+        self.assertEqual(parse.field_value("**Zone-redundant** (default)"), "Zone-redundant")
+        self.assertEqual(parse.field_value("`/27` (32 addresses)"), "/27 (32 addresses)")
+
+
+class ProseValueTests(unittest.TestCase):
+    """'Change **X** to `v`' is a value to enter, not only a click (#733)."""
+
+    def items(self, text: str) -> list[tuple]:
+        return [(i["kind"], i.get("labels") or i["label"], i.get("value"), i.get("literal", True))
+                for i in parse.list_items(text, 7)]
+
+    def test_a_code_value_is_a_field(self) -> None:
+        self.assertEqual(self.items("Change **Instance count** to `3`"), [("field", "Instance count", "3", True)])
+
+    def test_the_clicks_around_a_value_stay_clicks(self) -> None:
+        self.assertEqual(
+            self.items("Click **+ Associate**. Set **Virtual network** to `vnet` and **Subnet** to the subnet of "
+                       "the table, then click **OK**."),
+            [("action", ["+ Associate"], None, True), ("field", "Virtual network", "vnet", True),
+             ("field", "Subnet", "the subnet of the table", False), ("action", ["OK"], None, True)])
+
+    def test_a_bold_value_stays_a_click(self) -> None:
+        for text in ("Change **Source** to **Application security group**.",
+                     "Set **Source** to the **web** group"):
+            with self.subTest(text=text):
+                self.assertEqual([i[0] for i in self.items(text)], ["action"])
+
+    def test_the_runner_never_types_words_about_a_value(self) -> None:
+        from recording import field_action
+
+        item = parse.list_items("Set **Subnet** to the subnet of the table.", 7)[0]
+        step = {"id": "2.2.12"}
+        self.assertEqual(field_action({"steps": {}}, step, item)[0], "instruction")
+        overridden = {"steps": {"2.2.12": {"valueOverrides": {"Subnet": "AuthSubnet"}}}}
+        self.assertEqual(field_action(overridden, step, item), ("type", "AuthSubnet"))
+
+    def test_a_negated_or_captioned_item_gives_no_value(self) -> None:
+        for text in ("Do not change **Region** to `East US`", "Don't set **Region** to `East US`",
+                     "**Note**: you can set **Region** to `East US` later"):
+            with self.subTest(text=text):
+                self.assertNotIn("field", [i[0] for i in self.items(text)])
+
+    def test_every_guide_gives_a_field_for_a_code_value(self) -> None:
+        clause = re.compile(r"\*\*(?P<label>[^*]+)\*\*\s+(?:from\s+`[^`]*`\s+)?to\s+`(?P<value>[^`]+)`")
+        found = 0
+        for guide in Path(__file__).resolve().parents[3].glob("module-*/*/lab-guide-*.md"):
+            fields = {(i["line"], i["label"], i["value"]) for step in parse.parse_guide(guide)["steps"]
+                      for i in step["items"] if i["kind"] == "field"}
+            lines = parse.strip_hidden(guide.read_text(encoding="utf-8-sig").splitlines())
+            for step in parse.split_steps(lines):
+                for number, line in step["body"]:
+                    if parse.LIST_ITEM.match(line) and re.search(r"(?i)\b(?:change|set)\b", line):
+                        for m in clause.finditer(line):
+                            found += 1
+                            with self.subTest(guide=guide.name, line=number):
+                                # list_items' shortcut: a split item loses its 'If ...' condition.
+                                self.assertIsNone(parse.CONDITIONAL.match(parse.LIST_ITEM.match(line)["text"]))
+                                self.assertIn((number, m["label"], m["value"]), fields)
+        self.assertGreaterEqual(found, 2)          # a sweep that reads nothing proves nothing
 
 
 if __name__ == "__main__":

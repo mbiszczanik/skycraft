@@ -44,9 +44,11 @@ BeforeAll {
         'Get-AzVirtualNetwork'
         'Get-AzBastion'
         'Get-AzPublicIpAddress'
+        'Invoke-AzRestMethod'
     )
 
     # SKYCRAFT_STUB_BASTION: 'succeeded', 'failed', 'nostate' or 'none' (no Bastion deployed).
+    # SKYCRAFT_STUB_ZONES: 'zonal' (zones 1, 2, 3 on the Bastion and its public IP) or 'none' (no zones on either).
     $script:StubBody = @'
 $script:Tags = @{ Project = 'SkyCraft'; Environment = 'Platform'; CostCenter = 'MSDN'; Owner = 'learner' }
 
@@ -101,14 +103,23 @@ function Get-AzBastion {
 function Get-AzPublicIpAddress {
     [CmdletBinding()]
     param([string]$Name, [string]$ResourceGroupName)
-    [pscustomobject]@{ Name = $Name; Sku = [pscustomobject]@{ Name = 'Standard' }; PublicIpAllocationMethod = 'Static'; Tag = $script:Tags }
+    [pscustomobject]@{ Name = $Name; Sku = [pscustomobject]@{ Name = 'Standard' }; PublicIpAllocationMethod = 'Static'; Tag = $script:Tags; Zones = $(if ($env:SKYCRAFT_STUB_ZONES -eq 'none') { @() } else { @('1', '2', '3') }) }
+}
+
+function Invoke-AzRestMethod {
+    [CmdletBinding()]
+    param([string]$Method, [string]$ResourceGroupName, [string]$ResourceProviderName, [string]$ResourceType, [string]$Name, [string]$ApiVersion)
+    # Listed out of order on purpose: the check sorts them.
+    $zones = if ($env:SKYCRAFT_STUB_ZONES -eq 'none') { @() } else { @('3', '1', '2') }
+    [pscustomobject]@{ StatusCode = 200; Content = (@{ name = $Name; zones = $zones } | ConvertTo-Json -Compress) }
 }
 '@
 
     function Invoke-TestLab {
-        param([string]$Bastion)
+        param([string]$Bastion, [string]$Zones = 'zonal')
         Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $script:ScriptPath -Environment @{
             SKYCRAFT_STUB_BASTION = $Bastion
+            SKYCRAFT_STUB_ZONES   = $Zones
         }
     }
 
@@ -121,8 +132,9 @@ function Get-AzPublicIpAddress {
     $script:Failed    = Invoke-TestLab -Bastion 'failed'
     $script:NoState   = Invoke-TestLab -Bastion 'nostate'
     $script:NoBastion = Invoke-TestLab -Bastion 'none'
+    $script:NoZones   = Invoke-TestLab -Bastion 'succeeded' -Zones 'none'
 
-    $script:AllRuns = @($script:Succeeded, $script:Failed, $script:NoState, $script:NoBastion)
+    $script:AllRuns = @($script:Succeeded, $script:Failed, $script:NoState, $script:NoBastion, $script:NoZones)
 }
 
 AfterAll {
@@ -167,5 +179,21 @@ Describe 'Lab 2.2 Test-Lab.ps1 - the Bastion provisioning state (#371)' {
     It 'still passes an estate without a Bastion, which is optional' {
         $script:NoBastion.ExitCode | Should -Be 0 -Because "output was:`n$($script:NoBastion.Output)"
         $script:NoBastion.Output | Should -Match '\[INFO\] Bastion not found'
+    }
+}
+
+Describe 'Lab 2.2 Test-Lab.ps1 - the Bastion zones (#695)' {
+
+    It 'passes a Bastion and a public IP in zones 1, 2, 3, whatever order the API lists them in' {
+        $script:Succeeded.ExitCode | Should -Be 0 -Because "output was:`n$($script:Succeeded.Output)"
+        $script:Succeeded.Output | Should -Match 'Bastion zones are 1, 2, 3'
+        $script:Succeeded.Output | Should -Match 'Bastion public IP zones are 1, 2, 3'
+    }
+
+    It 'fails a Bastion and a public IP without zones, once each' {
+        $script:NoZones.ExitCode | Should -Be 1 -Because "output was:`n$($script:NoZones.Output)"
+        $script:NoZones.Output | Should -Match "\[FAIL\] Bastion zones are '' \(Expected 1,2,3; HTTP 200\)"
+        $script:NoZones.Output | Should -Match "\[FAIL\] Bastion public IP zones are '' \(Expected 1,2,3\)"
+        $script:NoZones.Output | Should -Match 'Failures: 2'
     }
 }

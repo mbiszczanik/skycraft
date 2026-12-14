@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from decide import (DECORATIONS, READ_ONLY_THRESHOLD, Candidate, ConfidenceGate, Decision,  # noqa: E402
-                    HumanDecider, ReplayDecider, decide, decoration_of)
+                    HumanDecider, ReplayDecider, decide, decoration_of, label_key)
 
 STEP = {"id": "1.1.6", "title": "Create First Group"}
 ITEM = {"kind": "action", "line": 155, "labels": ["+ New group"]}
@@ -157,8 +157,10 @@ class Replay(unittest.TestCase):
     def test_label_missing_asks(self):
         self.assertIsNone(self.replay(self.USE, label="Something else"))
 
-    def test_ambiguous_candidate_asks(self):
-        self.assertIsNone(self.replay(self.USE, [Candidate("button", "New group", count=2)]))
+    def test_a_candidate_shown_more_than_once_is_left_to_the_runner(self):
+        # #637: the runner picks the instance in the row the guide names, or refuses the click.
+        replayed = self.replay(self.USE, [Candidate("button", "New group", count=2)])
+        self.assertEqual((replayed.kind, replayed.role, replayed.name), ("drift", "button", "New group"))
 
     def test_same_name_twice_in_the_list_asks(self):
         twice = [Candidate("button", "New group"), Candidate("button", "New group")]
@@ -171,6 +173,47 @@ class Replay(unittest.TestCase):
 
     def test_empty_recording_asks(self):
         self.assertIsNone(ReplayDecider({})(STEP, ITEM, LABEL, CANDIDATES))
+
+
+class RepeatedLabel(unittest.TestCase):
+    """A label a step names in two items keeps one decision per occurrence (#634)."""
+    ROW = {"kind": "action", "line": 489, "labels": ["Allowed locations", "Select"]}
+    LIST = {"kind": "action", "line": 497, "labels": ["Allowed locations"]}
+    STEP = {"id": "1.3.9", "items": [ROW, {"kind": "check", "text": "x"}, LIST]}
+    RADIO = {"decision": "use", "role": "radio", "name": "Select", "severity": "misleading"}
+    COMBO = {"decision": "use", "role": "combobox", "name": "Location", "severity": "misleading"}
+    SCREEN = [Candidate("radio", "Select"), Candidate("combobox", "Location")]
+
+    def test_keys_count_earlier_items(self):
+        self.assertEqual(label_key(self.STEP, self.ROW, "Allowed locations"), "Allowed locations")
+        self.assertEqual(label_key(self.STEP, self.LIST, "Allowed locations"), "Allowed locations #2")
+        self.assertEqual(label_key(self.STEP, self.LIST, "Other"), "Other")
+        self.assertEqual(label_key({"id": "x"}, self.LIST, "Allowed locations"), "Allowed locations")
+
+    def test_resource_names_and_fields_count_as_run_py_asks(self):
+        chain = {"kind": "navigation", "field": "Scope", "labels": ["Scope", "rg-x"], "resources": [1]}
+        field = {"kind": "field", "label": "rg-x"}
+        step = {"id": "x", "items": [chain, field]}
+        self.assertEqual(label_key(step, field, "rg-x"), "rg-x")
+
+    def test_an_item_naming_the_label_twice_counts_once(self):
+        picker = {"kind": "navigation", "field": "Region", "labels": ["Region", "x"]}
+        twice = {"kind": "action", "labels": ["Save", "Save"]}
+        later = {"kind": "action", "labels": ["Region", "Save"]}
+        step = {"id": "x", "items": [picker, twice, later]}
+        self.assertEqual(label_key(step, later, "Region"), "Region #2")
+        self.assertEqual(label_key(step, later, "Save"), "Save #2")
+
+    def test_each_occurrence_replays_its_own_decision(self):
+        recording = {"steps": {"1.3.9": {"labels": {"Allowed locations": self.RADIO,
+                                                    "Allowed locations #2": self.COMBO}}}}
+        replay = ReplayDecider(recording)
+        self.assertEqual(replay(self.STEP, self.ROW, "Allowed locations", self.SCREEN).role, "radio")
+        self.assertEqual(replay(self.STEP, self.LIST, "Allowed locations", self.SCREEN).role, "combobox")
+
+    def test_second_occurrence_never_replays_the_first(self):
+        recording = {"steps": {"1.3.9": {"labels": {"Allowed locations": self.RADIO}}}}
+        self.assertIsNone(ReplayDecider(recording)(self.STEP, self.LIST, "Allowed locations", self.SCREEN))
 
 
 class Asking(unittest.TestCase):
@@ -309,16 +352,23 @@ class Decorations(unittest.TestCase):
     def test_the_list_holds_each_decoration_once(self):
         # Only decorations a run has seen: the info icon's suffix alone, 'Email information', is not one.
         self.assertEqual([(d.prefix, d.suffix, d.fields) for d in DECORATIONS],
-                         [("Select row ", "", False), ("", " *", True), ("", " information *", True)])
+                         [("Select row ", "", False), ("", " *", True), ("", " information *", True),
+                          ("", " Resource Manager", False), ("", " Network foundation", False), ("", " (€)", True)])
 
     def test_each_decoration_of_the_label_is_recognised_on_its_roles_only(self):
         cases = {"Select row ": ("Select row Khadgar Archmage", ("checkbox",)),    # a list row's check box
                  " *": ("Email *", ("textbox", "combobox", "checkbox", "radio")),   # a required field's marker
                  " information *": ("Email information *",                          # lab 1.1's Email field
-                                    ("textbox", "combobox", "checkbox", "radio"))}
+                                    ("textbox", "combobox", "checkbox", "radio")),
+                 " Resource Manager": ("Resource groups Resource Manager", ("option",)),   # a search result's group
+                 " Network foundation": ("Network security group Network foundation", ("option",)),
+                 " (€)": ("Email (€)", ("textbox", "combobox", "checkbox", "radio"))}  # Create budget's 'Amount (€)'
         for decoration in DECORATIONS:
             with self.subTest(decoration=decoration.what):
-                label = self.MEMBER if decoration.prefix else "Email"
+                label = (self.MEMBER if decoration.prefix
+                         else {" Resource Manager": "Resource groups",
+                                                       " Network foundation": "Network security group"}[decoration.suffix]
+                         if decoration.search else "Email")
                 name, roles = cases[decoration.prefix or decoration.suffix]
                 self.assertEqual((decoration.of(label), decoration.roles), (name, roles))
                 self.assertIs(decoration_of(name, label), decoration)                 # no role: the text alone
@@ -365,6 +415,26 @@ class Decorations(unittest.TestCase):
         recording = {"steps": {STEP["id"]: {"labels": {self.MEMBER: entry}}}}
         replayed = ReplayDecider(recording)(STEP, ITEM, self.MEMBER, self.PICKER)
         self.assertEqual((replayed.kind, replayed.severity, replayed.name), ("use", None, "Select row Khadgar Archmage"))
+
+    CATEGORY = [Candidate("option", "Resource groups Resource Manager"),
+                Candidate("option", "Subscriptions Keywords: resource groups")]
+
+    def test_replay_of_a_recorded_category_result_is_use(self):
+        entry = {"decision": "use", "role": "option", "name": "Resource groups Resource Manager",
+                 "severity": "misleading", "rejected": [], "decidedBy": "human", "at": AT}
+        recording = {"steps": {STEP["id"]: {"labels": {"Resource groups": entry}}}}
+        replayed = ReplayDecider(recording)(STEP, ITEM, "Resource groups", self.CATEGORY)
+        self.assertEqual((replayed.kind, replayed.severity, replayed.name, replayed.decided_by),
+                         ("use", None, "Resource groups Resource Manager", "replay"))
+
+    def test_a_human_pick_of_it_is_use(self):
+        for answer in ("1", "c 1"):
+            with self.subTest(answer=answer):
+                given = human(answer)(STEP, ITEM, "Resource groups", self.CATEGORY)
+                self.assertEqual((given.kind, given.severity, given.role, given.name),
+                                 ("use", None, "option", "Resource groups Resource Manager"))
+        other = human("2")(STEP, ITEM, "Resource groups", self.CATEGORY)       # another result: drift
+        self.assertEqual((other.kind, other.severity), ("drift", "misleading"))
 
     def test_another_row_is_still_drift(self):
         given = human("c 1")(STEP, ITEM, self.MEMBER, self.PICKER)

@@ -250,19 +250,23 @@ The Bicep path grants the same role: `bicep/main.bicep` calls `avm/ptn/authoriza
 
 **b. Enable backup**
 
-1. In the vault, click **Overview** → **+ Backup**. The **Backup Goal** pane opens.
-2. Where is your workload running? **Azure**.
-3. What do you want to back up? **Virtual machine**.
-4. Click **Backup**.
-5. Backup policy: select `SkyCraft-Daily-Prod` (the form preselects a default Enhanced policy).
-6. Under **Virtual machines**, click **Add**, check `dev-skycraft-swc-auth-vm` and `dev-skycraft-swc-world-vm`, and click **OK**.
-7. Click **Enable backup**.
+1. In Azure Portal, search for **Recovery Services vaults**
+2. Click **platform-skycraft-swc-rsv**
+3. Click **Overview** → **+ Backup**. The **Backup Goal** pane opens.
+4. Where is your workload running? **Azure**.
+5. What do you want to back up? **Virtual machine**.
+6. Click **Backup**.
+7. Backup policy: select `SkyCraft-Daily-Prod` (the form preselects a default Enhanced policy).
+8. Under **Virtual machines**, click **Add**, check `dev-skycraft-swc-auth-vm` and `dev-skycraft-swc-world-vm`, and click **OK**.
+9. Click **Enable backup**.
 
 **c. Take the first backup and watch the snapshot**
 
-1. Run the first backup now instead of waiting for 02:00: under **Protected items** (expand it if it is collapsed), click **Backup items** → **Azure Virtual Machine** → `dev-skycraft-swc-auth-vm` → **View details** → **Backup now** → **OK**. The name is not a link: **View details** on its row opens the item. Do the same for `dev-skycraft-swc-world-vm`.
-2. Under **Monitoring**, click **Backup jobs**, and open the job of each VM. Its *Take Snapshot* sub-task is the part to watch: once it is *Completed*, the VM has a recovery point. It took about 8.5 minutes in a live run. The job itself stays *In progress* until the transfer to the vault ends, which takes far longer.
-3. A job that turns *Failed* within seconds with `UserErrorRequestDisallowedByPolicy` means a policy refused the snapshot group or the restore point collection: see Troubleshooting, Issue 2. `400198 UserErrorKeyVaultPermissionsNotConfigured` on the auth VM means part a is missing or not active yet: Issue 4.
+1. In Azure Portal, search for **Recovery Services vaults**
+2. Click **platform-skycraft-swc-rsv**
+3. Run the first backup now instead of waiting for 02:00: under **Protected items** (expand it if it is collapsed), click **Backup items** → **Azure Virtual Machine** → `dev-skycraft-swc-auth-vm` → **View details** → **Backup now** → **OK**. The name is not a link: **View details** on its row opens the item. Do the same for `dev-skycraft-swc-world-vm`.
+4. Under **Monitoring**, click **Backup jobs**, and open the job of each VM. Its *Take Snapshot* sub-task is the part to watch: once it is *Completed*, the VM has a recovery point. It took about 8.5 minutes in a live run. The job itself stays *In progress* until the transfer to the vault ends, which takes far longer.
+5. A job that turns *Failed* within seconds with `UserErrorRequestDisallowedByPolicy` means a policy refused the snapshot group or the restore point collection: see Troubleshooting, Issue 2. `400198 UserErrorKeyVaultPermissionsNotConfigured` on the auth VM means part a is missing or not active yet: Issue 4.
 
 #### Azure PowerShell: protect and back up
 
@@ -510,7 +514,10 @@ Site Recovery picks the recovery size of the copy itself, and its pick can be a 
 
 4. Click **OK** and open the job under **Site Recovery jobs**. It took under 3 minutes in a live run.
 5. Open **Virtual machines**: `dev-skycraft-swc-world-vm-test` runs in North Europe, in the target network's `WorldSubnet`, with the source VM's tags.
-6. Back on the replicated item, click **Cleanup test failover**, tick **Testing is complete. Delete test failover virtual machine(s)** → **OK**.
+6. In Azure Portal, search for **Resource groups**
+7. Click **platform-skycraft-neu-asr-rg**
+8. Click the Recovery Services vault of item 1 and, under **Protected items** (expand it if it is collapsed), click **Replicated items** → `dev-skycraft-swc-world-vm`.
+9. Click **Cleanup test failover**, tick **Testing is complete. Delete test failover virtual machine(s)** → **OK**.
 
 #### Test failover: Azure PowerShell
 
@@ -703,7 +710,7 @@ This lab does not exercise it. On today's Ubuntu 22.04 image the script needs ma
 
 | Left behind | Where | What it does in later labs |
 | --- | --- | --- |
-| Point-in-time restore (30 days), versioning and the change feed, which blob backup turned on. Soft delete for blobs stays locked at 35 days while the backup exists | `prodskycraftswcsa` (Lab 4.1) | Lab 4.2's `Test-Lab.ps1` expects 7 days and fails; the Data protection page is greyed out; Lab 4.2's and Lab 4.4's Bicep fails with `InvalidValuesForRequestParameters` on `deleteRetentionPolicy.days` until point-in-time restore is off. `scripts/Remove-LabResource.ps1` removes the backup instance but may leave point-in-time restore on, and says so; Lab 4.2's cleanup turns it off |
+| Point-in-time restore (30 days), versioning and the change feed, which blob backup turned on. Soft delete for blobs stays locked at 35 days while the backup exists | `prodskycraftswcsa` (Lab 4.1) | The Data protection page is greyed out; until point-in-time restore is off, `Deploy-Bicep.ps1` of Labs 4.1, 4.2 and 4.4 stops before it deploys, because ARM refuses their 7 days of blob soft delete. Lab 4.2's `Test-Lab.ps1` accepts the longer retention while point-in-time restore is on. `scripts/Remove-LabResource.ps1` removes the backup instance and then turns point-in-time restore off; versioning and the change feed stay on until Lab 4.2's cleanup |
 | The Key Vault Administrator role of the Microsoft Entra app *Backup Management Service* (only if Lab 3.2's auth VM is encrypted with Azure Disk Encryption; Step 5.2.3a) | `dev-skycraft-swc-kv` (Lab 3.2) | Nothing breaks. The cleanup keeps the role, and says so |
 | The daily VM backup of the two Lab 3.2 VMs (protected-instance fee plus snapshot storage; no price is listed here), the Recovery Services vault `platform-skycraft-swc-rsv` and the Backup vault `platform-skycraft-swc-bv` | `platform-skycraft-swc-rg` | Billed for as long as they exist. `Remove-LabResource.ps1` removes both vaults, the protected items with their data and the instant-restore snapshot group |
 | Site Recovery replication of `dev-skycraft-swc-world-vm` and its target group `platform-skycraft-neu-asr-rg` (replica disks, cache storage account, target VNet; no price is listed here) | North Europe | Billed while it replicates. `Remove-LabResource.ps1` disables the replication and deletes the target group |

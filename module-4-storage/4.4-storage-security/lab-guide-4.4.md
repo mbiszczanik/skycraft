@@ -168,7 +168,7 @@ The storage firewall works on the **data plane** only: requests to the blobs, fi
 
 Lab 2.2 (Step 2.2.15) added the `Microsoft.Storage` service endpoint to `WorldSubnet`, so this step is a check: you change something only if the endpoint is missing.
 
-1. In Azure Portal, search for **Virtual networks**
+1. In Azure Portal, search for **Virtual network**
 2. Select `prod-skycraft-swc-vnet` → **Subnets** (in the left menu, under **Settings**; expand the group if it is collapsed) → `WorldSubnet`. The *Edit subnet* pane opens.
 3. Check that the services table under *Service Endpoints* lists `Microsoft.Storage`.
 4. If the table lists `Microsoft.Storage`, click **Cancel**: the endpoint is in place.

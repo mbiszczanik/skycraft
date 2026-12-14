@@ -1896,4 +1896,51 @@ function Invoke-LabRoleRetry {
     }
 }
 
-Export-ModuleMember -Function Reset-LabCheckCount, Get-LabCheckCount, Skip-LabCheck, Invoke-LabCheck, Get-LabResourceOrFail, Assert-LabSubscription, Invoke-LabRoleRetry, Write-LabWhatIfResult, Write-Host, Protect-LabText, Exit-Lab, Get-LabBuiltInRoleId, Get-LabGraphSignInHint, Get-LabArmRoleAssignment, New-LabArmRoleAssignment, Remove-LabArmRoleAssignment, Get-LabArmBudget, Remove-LabArmBudget, Import-LabModule, Write-LabDeploymentOutput, Get-LabNameUnavailableReason, Test-LabGlobalName, Get-LabThrottleMessage, Get-LabDeploymentErrorText, Get-LabDnsLink, Remove-LabDnsLink, Invoke-LabWithoutLock, Get-LabDiagnosticResourceId, Get-LabResourceDiagnosticSetting, Remove-LabResourceDiagnosticSetting
+# Whether the template's soft delete days are below the point-in-time restore days of an existing account
+# (Lab 5.2's blob backup enables 30 days). $true means the deployment must stop; under -WhatIf the same text
+# is a warning and the answer is $false. A failed lookup warns and answers $false: the deployment then
+# reports the real error.
+function Test-LabBlobRestoreConflict {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ResourceGroupName,
+
+        [Parameter(Mandatory = $true)]
+        [string]$StorageAccountName,
+
+        [Parameter(Mandatory = $true)]
+        [int]$SoftDeleteDays,
+
+        [Parameter(Mandatory = $false)]
+        [bool]$AccountExists = $true,
+
+        [Parameter(Mandatory = $false)]
+        [switch]$WhatIfMode
+    )
+
+    if (-not $AccountExists) { return $false }
+
+    try {
+        $blobService = Get-AzStorageBlobServiceProperty -ResourceGroupName $ResourceGroupName -StorageAccountName $StorageAccountName -ErrorAction Stop
+    }
+    catch {
+        Write-Host "  -> [WARNING] Could not read the blob service settings of the account: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "     The deployment goes on and reports the real error if the settings conflict." -ForegroundColor Yellow
+        return $false
+    }
+
+    $restore = $blobService.RestorePolicy
+    if (-not $restore -or -not $restore.Enabled -or [int]$restore.Days -le $SoftDeleteDays) { return $false }
+
+    $text = "Blob soft delete retention of the template ($SoftDeleteDays days) is below the point-in-time restore of the account ($($restore.Days) days). Lab 5.2's blob backup enabled the restore, and ARM refuses a retention below it."
+    if ($WhatIfMode) {
+        Write-Host "  -> [WARNING] $text The real deployment stops here." -ForegroundColor Yellow
+        return $false
+    }
+    Write-Host " [ERROR] $text Stopping before the deployment." -ForegroundColor Red
+    return $true
+}
+
+Export-ModuleMember -Function Reset-LabCheckCount, Get-LabCheckCount, Skip-LabCheck, Invoke-LabCheck, Get-LabResourceOrFail, Assert-LabSubscription, Invoke-LabRoleRetry, Write-LabWhatIfResult, Write-Host, Protect-LabText, Exit-Lab, Get-LabBuiltInRoleId, Get-LabGraphSignInHint, Get-LabArmRoleAssignment, New-LabArmRoleAssignment, Remove-LabArmRoleAssignment, Get-LabArmBudget, Remove-LabArmBudget, Import-LabModule, Write-LabDeploymentOutput, Get-LabNameUnavailableReason, Test-LabGlobalName, Get-LabThrottleMessage, Get-LabDeploymentErrorText, Get-LabDnsLink, Remove-LabDnsLink, Invoke-LabWithoutLock, Get-LabDiagnosticResourceId, Get-LabResourceDiagnosticSetting, Remove-LabResourceDiagnosticSetting, Test-LabBlobRestoreConflict

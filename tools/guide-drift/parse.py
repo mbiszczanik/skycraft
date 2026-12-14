@@ -80,7 +80,10 @@ without a browser. Rules (issue #189):
     'pick the `platform-skycraft-swc-bv` Backup Vault'. Those words are dropped, and the
     name must hold more than spaces. The name, backticks stripped, is a label in its place among
     the bold ones, and the item's '"resources"' lists the indices of such labels; only an item
-    with a resource name carries the key. After 'Browse to', a path is one resource name per
+    with a resource name carries the key. A chain that starts 'Navigate to **X**' or 'Go to **X**'
+    carries '"fromAnywhere": true' (#689): a learner opens X from any page by the Portal's search.
+    So does an action item that is only 'Navigate to **X**'.
+    After 'Browse to', a path is one resource name per
     segment, opened in turn: 'Browse to `common/config.txt`' (4.3.6) is 'common', then
     'config.txt'. Elsewhere a slash is part of the name ('10.0.0.0/16',
     'Microsoft.Storage/storageAccounts'), and a name with a colon or a space ('https://...',
@@ -111,7 +114,7 @@ without a browser. Rules (issue #189):
     other label that is no field label, and a first step with more than one span ('For each
     role above: select the role → ...') leave an ordinary navigation, its resource names
     read as in any other.
-  * A list item 'Search for **X**' or 'In Azure Portal, search for **X**', optionally followed
+  * A list item 'Search for **X**' or 'In (the) Azure Portal, search for **X**', optionally followed
     by where to search ('in the search bar', 'in the Azure Portal search', 'in the portal') and
     a full stop, is one 'search' item with the label X. Its scope is 'global' (the runner types X
     into the Portal's top search and opens the result) when the item names the Portal: it starts
@@ -119,6 +122,10 @@ without a browser. Rules (issue #189):
     'global search'. Otherwise the scope is 'blade': X is typed into the open blade's or pane's
     own search box ('Search for **"Owner"**' in a role assignment). Anything else after the bold
     ('and click **+ Create**', 'Search for and select **X**') leaves the item an action.
+  * A list item 'change **X** to `v`' or 'set **X** to `v`', and each ' and **Y** to ...' after
+    it, gives a 'field' item per value, between the items of the text around it (#733). A value in
+    words ('to the subnet of the table') carries '"literal": false' and '"prose": true', so the
+    runner types it only from a recording's valueOverride and does not pass it without one; a bold value ('to **Off**') stays a click.
   * A list item '**Label**: value' is a 'field' item when Label is a UI label. When Label is a
     caption (NON_UI_BOLD, the guide's LAB_CAPTIONS, or ending with ':'), the text after it
     describes and the item gives none, so the bold values in it are not clicks (#203):
@@ -194,6 +201,11 @@ without a browser. Rules (issue #189):
     switch verbs, 'Leave', 'Make sure' or 'Ensure' give is also listed in '"stateOnly"': those
     words are no click, so the runner reports any other element as unknown instead. A
     '**Label**: checked' field is read as before (checkbox_state).
+  * An action or navigation item whose text starts with 'If' (CONDITIONAL) carries
+    '"conditional": true': 'If the review page opens without an error, click **Create**, then
+    ...' (1.3.6), 'If prompted, click **Use Bastion**' (3.2). The runner performs it only when its
+    first label is on screen and not greyed out; otherwise the condition does not hold, and the
+    item is passed as such, nobody asked (#342).
   * A bold span right after the word 'under' (and an optional 'the') names where the next
     label is, a blade menu's group or a section heading, and is no label (UNDER): 'Under
     **Settings**, select **Networking**.' (3.4.10), 'Under **Cost Management** click **Cost
@@ -206,7 +218,10 @@ without a browser. Rules (issue #189):
     ('Expand all headers'). An item that names only a place gives no item: 'Under **Blob access
     tier (default)**, select the desired tier' (4.2.4) names no tier. A span followed by 'tab'
     stays a label ('Under the **Advanced** tab, check **X**' clicks Advanced): a tab is
-    clicked to show what is under it (UNDER_TAB).
+    clicked to show what is under it (UNDER_TAB). So is a bold span between 'in the' and a
+    container's kind, dialog, blade, pane, panel or window (IN_PLACE, PLACE_KIND, #342): 'In the
+    **Delete confirmation** dialog, click **Delete**' (1.3.6, 1.3.13) clicks Delete only; a
+    dialog is no control.
   * Bold spans that are not UI elements are dropped by NON_UI_BOLD, by the guide's own entry
     in LAB_CAPTIONS and by the colon rule (bold text ending with ':' is a caption, not a label).
     NON_UI_BOLD holds the captions of every guide ('Note', 'Expected Result', 'Result');
@@ -217,7 +232,27 @@ without a browser. Rules (issue #189):
     Property or Setting, each row becomes a 'field' item (label, value). When it is Name or Tag,
     each row becomes a 'tag' item (name, value), typed into the Portal's Tags grid by row rather
     than looked up as a labelled control. Backticks and bold are stripped from both cells.
-    Every other table is informational and is not read.
+    When it is Box (#680), each row whose label is bold is a stated check box, the 'action' item
+    'Leave **X** checked' or 'Check **X**' gives (BOX_STATES, a remark in parentheses dropped):
+    'Ticked (default)' and 'Ticked' keep it checked ('"stateOnly"'), 'Tick it' checks it,
+    'Unticked' and 'Leave clear' keep it clear ('"stateOnly"'), 'Clear' clears it (2.1.9). A row
+    whose label is not bold ('The gateway and route server boxes') or whose value is no such
+    state is no item. Unlike other labels, its quotes are kept: "Allow 'a' to access 'b'".
+  * A table that is no form, has two columns or more and follows a line that asks for its rows
+    to be entered (TABLE_INTRO: 'fill in', 'add', 'create', 'enter' or 'with these values', the
+    text ending with a colon, and no check list's introduction), once the step's first numbered
+    item has come, is one 'unread' item {kind, header, line} at the header's line: the header's
+    cells, markup stripped, joined with ' | ' (#680). The runner cannot enter such rows, so it
+    records the item as unknown and the step does not pass.
+  * A table whose header is 'Type | % of budget' (1.3.16, 1.3.17) is a form of alert conditions:
+    each row with a number as its percentage is an 'alert' item {kind, type, percent, line}, and
+    the table is not 'unread'.
+    Every other table is informational and is not read. A table that asks for its rows before
+    the step's first numbered item is 'unread' too, unless the numbered items name the first
+    cell of every row and so enter the rows themselves (4.2.3).
+  * A step whose read body holds no numbered list item (1.3.14 and 2.2.16 explain a concept in
+    bullet lists) gives no action, navigation or search item from its lists; its fields and
+    tags (form tables, 3.2.10, 3.2.11, and 'Label: **value**' list items) stay (#342).
   * A step with no item left is emitted with portal=false and is not checked by the runner.
 
 Known gaps. Spec #189 records only lab 1.1; fix these before another lab is recorded
@@ -326,6 +361,19 @@ SUBHEADING = re.compile(r"^####\s")
 FENCE = re.compile(r"^[ \t]*(?P<run>`{3,}|~{3,})(?P<info>.*)$")
 LIST_ITEM = re.compile(r"^\s*(?:\d+\.|[-*])\s+(?P<text>.+)$")
 BOLD = re.compile(r"\*\*(?P<text>(?:\\\*|[^*])+?)\*\*")   # '\*' inside bold is a literal '*'
+# An item that holds only under a condition the guide states first (#342): 'If prompted, ...'.
+CONDITIONAL = re.compile(r"^\s*If\b")
+# A chain a learner starts from anywhere through the Portal's search (#689): 'Navigate to **Private DNS zones** -> ...'.
+FROM_ANYWHERE = re.compile(r"^\s*(?:Navigate|Go)\s+to\s+\*\*", re.I)
+# The run's own subscription, opened from the Subscriptions list (#713): 'Click your subscription',
+# 'Click your subscription's name'. No bold label, so the item names the token recording.Redactor
+# restores to the run's subscription name; a bare 'your resource group' has no such token.
+YOUR_SUBSCRIPTION = re.compile(r"^\s*(?:Click|Select|Open)\s+your\s+subscription(?:['’]s\s+name)?\s*\.?\s*$", re.I)
+# A control the item names only by its role and what it shows (#716): 'Click the date range button
+# (it shows the current period) and, under **Relative dates**, click **Last 30 days**' (1.3.18).
+DATE_RANGE_BUTTON = re.compile(r"^\s*Click\s+the\s+date\s+range\s+button\b", re.I)
+SUBSCRIPTION_TOKEN = "[yoursubscription]"    # recording.Redactor.SUBSCRIPTION; parse.py imports nothing of the tool
+FILTER_CHECK = re.compile(r"\bclick\s+the\s+green\s+check\s+mark\b", re.I)
 LIST_FIELD = re.compile(r"^\*\*(?P<label>(?:\\\*|[^*])+?)\*\*\s*:\s*(?P<value>.+)$")
 # 'Label: **value**' or 'Label: `value`' with a plain label (#198). The label starts with a
 # letter and holds letters of any script, digits, spaces and '()/&-', never '_' ([^\W_] is a
@@ -416,16 +464,19 @@ TABLE_ROW = re.compile(r"^\s*\|(?P<cells>.+)\|\s*$")
 SEPARATOR_CELL = re.compile(r"^:?-+:?$")   # every non-empty cell of a separator row; not "--name"
 IMAGE = re.compile(r"!\[[^\]]*\]\(\s*\.?/?(?P<path>images/[^)\s]+)\s*\)")
 CHAIN = re.compile(r"→|->|\s>\s")   # navigation chain separators: arrow, ASCII arrow, " > "
-# 'Search for **X**', or 'In Azure Portal, search for **X**' (Azure Portal may be bold), and
-# nothing after it but where to search and a full stop.
+# 'Search for **X**', or 'In (the) Azure Portal, search for **X**' (Azure Portal may be bold),
+# and nothing after it but where to search and a full stop.
 SEARCH_FOR = re.compile(
-    r"^(?P<portal>In\s+(?:\*\*)?Azure\s+Portal(?:\*\*)?,\s*)?"
+    r"^(?P<portal>In\s+(?:the\s+)?(?:\*\*)?Azure\s+Portal(?:\*\*)?,\s*)?"
     r"Search\s+for\s+\*\*(?P<label>(?:\\\*|[^*])+?)\*\*"
     r"(?P<where>\s+in\s+(?:the\s+)?(?:(?:top|global)\s+)?"
     r"(?:(?:Azure\s+)?Portal(?:\s+search(?:\s+(?:bar|box))?)?|search(?:\s+(?:bar|box))?))?"
     r"\s*\.?\s*$", re.IGNORECASE)
 # What makes a search the Portal's global one rather than the open blade's own search box.
 GLOBAL_SEARCH = re.compile(r"search\s+bar|top\s+search|global\s+search", re.IGNORECASE)
+# 'In the search box at the top ..., type **X**. ... click **X** (service **Y**).' is one search (#730):
+# the rest of the sentence says how to pick the result, which search_portal does.
+SEARCH_BOX = re.compile(r"^in the search box at the top(?: of the [\w ]+?)?, type \*\*(?P<label>[^*]+)\*\*", re.IGNORECASE)
 # Where a verb that states a state may stand (#296): at the item's start, after a comma or a
 # semicolon, after a full stop that ends a sentence, after 'and', 'then' or 'or', or at the start
 # of a chain's step.
@@ -476,7 +527,15 @@ SURE_AFTER = re.compile(WORDED_KIND + r"\s+is\s+(?P<state>" + _STATE_WORD + r")\
 # ('Under **Settings**, select **Networking**', 3.4.10; 'Click **Containers** under **Data
 # storage**', 4.2.2), not a control: clicking a Portal menu group collapses it. It is no label.
 UNDER = re.compile(r"\bunder\s+(?:the\s+)?$", re.IGNORECASE)
+# A bold span between 'in the' and the kind of a container names where the next label is, no label
+# itself (#342): 'In the **Delete confirmation** dialog, click **Delete**' (1.3.6, 1.3.13), 'In the
+# **Overview** blade, locate ...' (3.3).
+IN_PLACE = re.compile(r"\bin\s+the\s+$", re.IGNORECASE)
+PLACE_KIND = re.compile(r"\s+(?:dialog|blade|pane|panel|window)\b", re.IGNORECASE)
 UNDER_TAB = re.compile(r"\s+tabs?\b", re.IGNORECASE)   # 'Under the **Advanced** tab': a tab to click
+# '→ **Settings** (expand it if it is collapsed) →' names a blade menu's group, a place like UNDER;
+# looked up as a label it matched the top bar's 'Settings' button (#651).
+EXPAND_GROUP = re.compile(r"\s*\(expand it if it is collapsed\)", re.IGNORECASE)
 # What may stand between two labels of one list after a stating verb: 'Check **A** and **B**',
 # 'Uncheck **A**, **B** and **C**'. The later labels take the earlier one's state.
 STATE_LIST = re.compile(r"\s*(?:,\s*(?:and\s+|or\s+)?|(?:and|or)\s+)", re.IGNORECASE)
@@ -485,6 +544,30 @@ STATE_LIST = re.compile(r"\s*(?:,\s*(?:and\s+|or\s+)?|(?:and|or)\s+)", re.IGNORE
 # 'Parameter | Value' lists CLI flags and is not a form.
 FIELD_FIRST_HEADERS = {"field", "property", "setting"}   # rows become 'field' items
 TAG_FIRST_HEADERS = {"name", "tag"}                        # rows become 'tag' items
+ALERT_HEADER = ("type", "% of budget")                      # rows become alert conditions (#680, 1.3.16)
+BOX_FIRST_HEADER = "box"                                   # rows become stated check boxes (#680)
+# A Box table's value, remark in parentheses dropped: (checked, stateOnly) as 'Leave **X** checked'
+# (a state to keep, no click) or 'Check **X**' (a state to set) gives it.
+BOX_STATES = {"ticked": (True, True), "tick it": (True, False),
+              "unticked": (False, True), "leave clear": (False, True), "clear": (False, False)}
+# A line that asks for a table's rows to be entered: 'Fill in three rows ...:', 'Add four subnets
+# ...:', '... with these values:' (#680). Its text, markup stripped, ends with a colon.
+TABLE_INTRO = re.compile(r"\b(?:fill in|add|create|enter|with these values)\b", re.IGNORECASE)
+# 'there is no text box and no **Add** button' names a control that is absent, nothing to click (#730).
+NEGATED = re.compile(r"\b(?:no|(?:do not|don't) (?:pick|select|choose))\s+$", re.IGNORECASE)
+# A line that only captions the table after it: '**Remote virtual network summary** (the spoke):' (#730).
+TABLE_CAPTION = re.compile(r"^\*\*(?P<caption>[^*]+?)\*\*\s*(?:\([^)]*\))?\s*:?\s*$")
+
+# 'Change **Instance count** to `3`' gives a value to enter (#733). A bold value ('to **Off**') is a
+# click and is left to list_item; words ('to the subnet of the table') count only when they run to
+# the end of their clause, so 'to the **web** group' stays two clicks.
+SET_VERB = re.compile(r"\b(?:change|set)\s+(?:the\s+)?(?=\*\*)", re.IGNORECASE)
+_CLAUSE_END = r"(?:→|->|;|,\s*then\b|\.(?:\s|$))"
+VALUE_CLAUSE = re.compile(
+    r"\*\*(?P<label>(?:\\\*|[^*])+?)\*\*\s+to\s+(?!\*\*)"
+    r"(?:`(?P<value>[^`]+)`|(?P<prose>(?:(?!\s*" + _CLAUSE_END + r")[^*])+)(?=\s*(?:" + _CLAUSE_END + r"|$)))")
+NOT_BEFORE = re.compile(r"\b(?:not|never|don't)\s+$", re.IGNORECASE)
+NEXT_CLAUSE = re.compile(r"\s*,?\s*and\s+(?:the\s+)?(?=\*\*)", re.IGNORECASE)
 
 NON_UI_BOLD = {
     "Expected Result", "Note", "Tip", "Important", "Warning", "Why", "SkyCraft Choice",
@@ -605,6 +688,16 @@ def strip_value_markup(text: str) -> str:
     text = text.strip()
     text = BOLD.sub(lambda m: unescape(m.group("text")), text)
     return text.replace("`", "").strip()      # code spans anywhere, not only around the value
+
+
+# '**Zone-redundant** (default)': a bold value is what the Portal shows, the remark after it is the guide's.
+REMARKED = re.compile(r"(\*\*[^*]+\*\*)\s+\([^()]*\)")
+
+
+def field_value(text: str) -> str:
+    """The value of a field cell or line: its markup stripped, and a remark after a bold value left out."""
+    m = REMARKED.fullmatch(text.strip())
+    return strip_value_markup(m.group(1) if m else text)
 
 
 def value_is_literal(value: str) -> bool:
@@ -903,12 +996,18 @@ def read_option(body: list[tuple[int, str]], regions: list[str | int], chosen: i
                 continue
         index += 1
     items, images = parse_items(item_lines, captions)
+    if not any(ORDERED_ITEM.match(line) for _, line in item_lines):
+        # no numbered item: its lists describe and give no click; fields, tags and unread tables stay (#342)
+        items = [item for item in items if item["kind"] in ("field", "tag", "unread")]
     items = sorted(items + checks, key=lambda item: item["line"])    # stable: a check follows its intro
     return items, expected if expected is not None else fallback, images
 
 
 def table_form(header: list[str]) -> str | None:
-    """'field' or 'tag' when a table's header row makes it a form; None for any other table."""
+    """'field', 'tag', 'box' or 'alert' when a table's header row makes it a form; None for any
+    other table."""
+    if len(header) >= 2 and tuple(strip_value_markup(c).lower() for c in header[:2]) == ALERT_HEADER:
+        return "alert"
     if len(header) < 2 or strip_value_markup(header[1]).lower() != "value":
         return None
     first = strip_value_markup(header[0]).lower()
@@ -916,16 +1015,50 @@ def table_form(header: list[str]) -> str | None:
         return "field"
     if first in TAG_FIRST_HEADERS:
         return "tag"
+    if first == BOX_FIRST_HEADER:
+        return "box"
     return None
 
 
+def introduces_table(text: str) -> bool:
+    """Whether a line's text asks for the rows of the table after it to be entered (TABLE_INTRO,
+    #680); a line that introduces checks (introduces_checks) does not."""
+    li = LIST_ITEM.match(text)
+    plain = strip_value_markup(li.group("text") if li else text)
+    return plain.endswith(":") and bool(TABLE_INTRO.search(plain)) and not introduces_checks(plain)
+
+
+def box_item(cells: list[str], number: int) -> dict | None:
+    """The stated check box of one '| **Label** | Ticked |' row of a Box table (#680), as
+    list_item reads 'Leave **Label** checked' or 'Check **Label**'; None for a row whose label is
+    not bold or whose value is no state of BOX_STATES."""
+    bold = re.fullmatch(BOLD.pattern, cells[0])
+    value = re.sub(r"\s*\([^)]*\)", "", strip_value_markup(cells[1])).strip().rstrip(".").lower()
+    if not bold or value not in BOX_STATES:
+        return None
+    checked, only = BOX_STATES[value]
+    # Not clean_label: it strips the closing quote of "Allow 'a' to access 'b'".
+    item = {"kind": "action", "labels": [unescape(bold.group("text")).strip().lstrip("*").strip()],
+            "checked" if checked else "unchecked": [0]}
+    if only:
+        item["stateOnly"] = [0]
+    item["line"] = number
+    return item
+
+
 def table_row_item(cells: list[str], form: str | None, number: int) -> dict | None:
-    """The field or tag item for one data row of a form table; None for any other row."""
+    """The field, tag or check box item for one data row of a form table; None for any other row."""
     if not form or len(cells) < 2 or not cells[0]:
         return None
+    if form == "box":
+        return box_item(cells, number)
+    if form == "alert":
+        percent = strip_value_markup(cells[1])
+        return ({"kind": "alert", "type": strip_value_markup(cells[0]), "percent": percent, "line": number}
+                if re.fullmatch(r"\d+(?:\.\d+)?", percent) else None)
     key, value = clean_label(strip_value_markup(cells[0])), strip_value_markup(cells[1])
     if form == "field":
-        return field_item(key, value, number)
+        return field_item(key, field_value(cells[1]), number)
     return {"kind": "tag", "name": key, "value": value, "line": number}
 
 
@@ -1066,21 +1199,37 @@ def stated_states(text: str, spans: list[tuple[int, int, str]]
     comma or 'and' (STATE_LIST) takes the same state: 'Uncheck **A**, **B** and **C**'. No label
     is the value of a switch ('**Enabled**' in 'Toggle **X** to **Enabled**') and a place right
     after 'under' (UNDER: 'Under **Settings**, select ...'), unless 'tab' follows the place ('Under
-    the **Advanced** tab, ...'): a tab is clicked."""
+    the **Advanced** tab, ...'): a tab is clicked. Nor is a menu group the guide says to expand
+    ('→ **Settings** (expand it if it is collapsed) →', EXPAND_GROUP)."""
     masked = mask_spans(text)
     states: dict[int, tuple[bool, bool]] = {}
     dropped: set[int] = set()
     previous: tuple[int, tuple[bool, bool]] | None = None   # (end, state) of the last label with one
     for index, (start, end, _) in enumerate(spans):
-        if start in dropped:
-            continue                               # a switch's value, read with its label
+        if start in dropped or start in states:
+            continue                  # a switch's value read with its label, or a label of a 'Leave' list
         # What stands before the label is looked for from the end of the span before it on, so
         # an item of n spans is read in linear time, not in time n squared.
         since = spans[index - 1][1] if index else 0
-        if UNDER.search(masked, since, start) and not UNDER_TAB.match(masked, end):
+        if ((UNDER.search(masked, since, start) and not UNDER_TAB.match(masked, end))
+                or (IN_PLACE.search(masked, since, start) and PLACE_KIND.match(masked, end))
+                or EXPAND_GROUP.match(masked, end)
+                or NEGATED.search(masked, since, start)):
             dropped.add(start)
             previous = None
             continue
+        leave = WORDED_BEFORE.search(masked, since, start)
+        if leave and leave.group("leave"):
+            # 'Leave **A**, **B** and **C** unticked': one state word after the list is every label's (#730).
+            last = index
+            while last + 1 < len(spans) and STATE_LIST.fullmatch(masked, spans[last][1], spans[last + 1][0]):
+                last += 1
+            word = LEAVE_AFTER.match(masked, spans[last][1]) if last > index else None
+            if word:
+                state = (STATE_WORDS[word.group("state").lower()], True)
+                states.update({at: state for at, _, _ in spans[index:last + 1]})
+                previous = (spans[last][1], state)
+                continue
         toggled = toggled_state(masked, spans, index, since) or worded_state(masked, start, end, since)
         if toggled:
             checked, after, value = toggled
@@ -1121,6 +1270,12 @@ def mark_states(item: dict, starts: list[int | None], states: dict[int, tuple[bo
 def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) -> dict | None:
     """The field, search, navigation or action item for the text of one list item; None for
     none. `captions` are the guide's own captions (LAB_CAPTIONS), no UI label in it."""
+    if YOUR_SUBSCRIPTION.match(text):
+        return {"kind": "action", "labels": [SUBSCRIPTION_TOKEN], "line": number}
+    box = SEARCH_BOX.match(text.strip())
+    if box:
+        return {"kind": "search", "labels": [clean_label(unescape(box.group("label")))], "scope": "global",
+                "line": number}
     s = SEARCH_FOR.match(text.strip())
     if s:
         label = clean_label(unescape(s.group("label")))
@@ -1157,6 +1312,10 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
                       for at, name in (chain_resources(text[start:]) if chain else [])])
     if (picker and steps) or (chain and len(steps) > 1):
         item = {"kind": "navigation"}
+        if CONDITIONAL.match(text):
+            item["conditional"] = True
+        if not picker and not steps[0][2] and FROM_ANYWHERE.match(text):
+            item["fromAnywhere"] = True        # the first label may be opened by the search (#689)
         if picker:
             item["field"] = picker[0]          # open the field's picker, then the chain (#250)
         item["labels"] = [label for _, label, _ in steps]
@@ -1169,9 +1328,68 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     if not bold:
         return None
     item = {"kind": "action", "labels": [label for _, label in bold]}
+    if CONDITIONAL.match(text):
+        item["conditional"] = True
+    if len(bold) == 1 and FROM_ANYWHERE.match(text):
+        item["fromAnywhere"] = True            # 'Navigate to **Virtual networks**' alone (#689)
     mark_states(item, [at for at, _ in bold], states)
+    # The place 'Under **X**, click **Y**' names: two controls may be called Y ('Create new' under
+    # the resource group and under the public IP address, 2.2.10), so the runner takes the one
+    # below X (#703); the key belongs to the first label.
+    within = [label for at, _, label in spans if at in dropped and UNDER.search(text[:at])]
+    if len(within) == 1:
+        item["within"] = within[0]
+    if DATE_RANGE_BUTTON.match(text):
+        item["opens"] = "date range"       # the runner opens the toolbar's period button first (#716)
+    if FILTER_CHECK.search(text):
+        codes = [c.group("text").strip() for c in CODE.finditer(text)]
+        if codes[-2:]:     # `tag` with the value `value`, or the one value of 'Resource group name' (#718)
+            item["filter"] = {"value": codes[-1], **({"name": codes[-2]} if len(codes) > 1 else {})}
     item["line"] = number
     return item
+
+
+def value_clauses(text: str) -> list[re.Match]:
+    """The VALUE_CLAUSE matches of each 'change|set **X** to ...' in `text`, with those of the
+    ' and **Y** to ...' that follow it (#733)."""
+    found = []
+    for verb in SET_VERB.finditer(text):
+        if NOT_BEFORE.search(text, 0, verb.start()):
+            continue                          # 'Do not change **X** to `v`'
+        at = verb.end()
+        while clause := VALUE_CLAUSE.match(text, at):
+            found.append(clause)
+            following = NEXT_CLAUSE.match(text, clause.end())
+            if not following:
+                break
+            at = following.end()
+    return found
+
+
+def list_items(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) -> list[dict]:
+    """The items of one list item: list_item's, unless it gives a value in prose (value_clauses):
+    then a 'field' item per value, and list_item's reading of the text around it (#733)."""
+    whole = list_item(text, number, captions)
+    if whole is None:
+        return []                             # a caption before a description (#203): no value either
+    items: list[dict | None] = []
+    at = 0
+    for clause in value_clauses(text):
+        label = clean_label(unescape(clause.group("label")))
+        if not is_ui_label(label, captions):
+            continue
+        items.append(list_item(text[at:clause.start()].strip(), number, captions))
+        value = clause.group("value")
+        field = field_item(label, value if value is not None else strip_value_markup(clause.group("prose")), number)
+        if value is None:
+            field.update(literal=False, prose=True)    # words about the value: never typed
+        items.append(field)
+        at = clause.end()
+    if not at:
+        return [whole]
+    # shortcut: 'If ..., set **X** to `v`' loses its condition; test_parse.py fails a guide that has one.
+    items.append(list_item(text[at:].strip(), number, captions))
+    return [item for item in items if item]
 
 
 def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPTIONS
@@ -1181,7 +1399,12 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
     items: list[dict] = []
     images: list[str] = []
     in_table = False
-    form: str | None = None               # "field", "tag" or None (informational) for this table
+    form: str | None = None               # "field", "tag", "box" or None (informational) for this table
+    caption: str | None = None            # the bold caption line right before this table (#730)
+    before = ""                           # the last line with text before a table
+    numbered = False                      # a numbered item came before: the step's lists have begun
+    leading: list[tuple[dict, list[str]]] = []            # tables of rows to enter before the first one
+    first_cells: list[str] | None = None               # the rows of the leading table being read
     for number, line in lines:
         if line == HIDDEN:
             continue                      # a commented-out line neither ends nor extends a table
@@ -1194,15 +1417,57 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
                 continue
             if not in_table:
                 in_table, form = True, table_form(cells)   # the header row
+                caption_match = TABLE_CAPTION.match(before.strip())
+                caption = strip_value_markup(caption_match.group("caption")) if caption_match else None
+                first_cells = None
+                if form is None and len(filled) >= 2 and introduces_table(before):
+                    # Rows to enter that no rule reads: the runner must not pass the step (#680).
+                    unread = {"kind": "unread", "header": " | ".join(strip_value_markup(c) for c in cells),
+                              "line": number}
+                    if numbered:
+                        items.append(unread)
+                    else:
+                        first_cells = []
+                        leading.append((unread, first_cells))
                 continue
+            if first_cells is not None:
+                first_cells.append(strip_value_markup(cells[0]))
             item = table_row_item(cells, form, number)
+            if item and item["kind"] == "field" and caption:
+                item["caption"] = caption          # kept as 'section' only where it tells equal labels apart
         else:
             in_table = False
+            if line.strip():
+                before = line
+                numbered = numbered or bool(ORDERED_ITEM.match(line))
             li = LIST_ITEM.match(line)
-            item = list_item(li.group("text"), number, captions) if li else None
+            items.extend(list_items(li.group("text"), number, captions) if li else [])
+            continue
         if item:
             items.append(item)
-    return items, images
+    # A leading table is read by the numbered items only when they name every row (4.2.3).
+    # shortcut: a row counts as entered when an item names its first cell as a bold or code value; the
+    # other columns are not checked, so compare them too if a guide ever splits a row that way.
+    named = {strip_value_markup(span) for _, line in lines if ORDERED_ITEM.match(line)
+             for span in VALUE_SPAN.findall(line)}
+    items += [unread for unread, cells in leading if not named.issuperset(cells)]
+    return name_sections(items), images
+
+
+def name_sections(items: list[dict]) -> list[dict]:
+    """A field that comes more than once under different table captions gets the caption as its
+    'section' (#730: 2.1.9's 'Peering link name' under 'Remote virtual network summary' and under
+    'Local virtual network summary'): the runner looks it up under the heading of that name. The
+    caption of any other field is dropped."""
+    captions: dict[str, set[str]] = {}
+    for item in items:
+        if "caption" in item:
+            captions.setdefault(item["label"], set()).add(item["caption"])
+    for item in items:
+        caption = item.pop("caption", None)
+        if caption and len(captions[item["label"]]) > 1:
+            item["section"] = caption
+    return items
 
 
 def parse_guide(guide: Path, repo_root: Path | None = None) -> dict:

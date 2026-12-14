@@ -220,9 +220,12 @@ foreach ($softDelete in @(
         @{ Label = 'containers'; Policy = 'ContainerDeleteRetentionPolicy' }
     )) {
     $policy = if ($prodBlobService) { $prodBlobService.($softDelete.Policy) } else { $null }
+    # Lab 5.2's blob backup turns point-in-time restore on and holds blob soft delete at 35 days (#364).
+    $restore = if ($prodBlobService) { $prodBlobService.RestorePolicy } else { $null }
+    $heldByBackup = $softDelete.Label -eq 'blobs' -and $restore.Enabled -eq $true -and $policy.Days -eq 35
     Assert-Check "PROD: Soft delete for $($softDelete.Label) on, 7 days" `
-        -Condition ($null -ne $policy -and $policy.Enabled -eq $true -and $policy.Days -eq 7) `
-        -SuccessMessage "On, $($policy.Days) days" `
+        -Condition ($null -ne $policy -and $policy.Enabled -eq $true -and ($policy.Days -eq 7 -or $heldByBackup)) `
+        -SuccessMessage "On, $($policy.Days) days$(if ($heldByBackup) { ", held above point-in-time restore ($($restore.Days) days) by Lab 5.2's blob backup" })" `
         -FailureMessage $(if ($prodBlobServiceError) { $prodBlobServiceError } elseif ($policy.Enabled -ne $true) { "Off" } else { "On, $($policy.Days) days, expected 7" })
 }
 

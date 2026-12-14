@@ -718,6 +718,7 @@ Describe 'Manifest - long steps the cycle does not need are skipped, and limits 
     It 'passes -SkipEncryption to Lab 3.2, which the cycle does not need encrypted (about 2 hours)' {
         $phase = $script:LivePhases | Where-Object { $_.Id -eq '3.2' }
         $phase.Deploy.SkipEncryption | Should -BeTrue
+        $phase.Deploy.VmSize | Should -Be 'Standard_D2als_v6' -Because 'the test subscription has no Bsv2 or Basv2 cores in Sweden Central (#726)'
         $phase.TimeoutMs | Should -BeLessThan 14400000 -Because 'the 4 hour limit was for the encryption'
         $phase.TimeoutMs | Should -BeGreaterThan (10 * 60 * 1000)
     }

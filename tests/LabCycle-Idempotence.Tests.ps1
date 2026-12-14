@@ -221,13 +221,14 @@ Describe 'Idempotence pass on, the second Deploy exits non-zero' {
         @($script:Run.Idempotence | Where-Object { $_.Status -eq 'Idempotent' }).Count | Should -Be 3
     }
 
-    It 'leaves the first-run status, the dependents and the exit code unchanged' {
+    It 'leaves the first-run status and the dependents unchanged, and fails the cycle with exit 1' {
         (Get-Phase $script:Run 'alpha').Status | Should -Be 'Succeeded'
         (Get-Phase $script:Run 'beta').Status  | Should -Be 'Succeeded'
         @($script:Fake.Seen) | Should -Contain 'beta:Deploy:1'
         $script:Run.Result.FailedCount  | Should -Be 0
         $script:Run.Result.SkippedCount | Should -Be 0
-        $script:Run.Exit | Should -Be 0
+        $script:Run.Result.NotIdempotentCount | Should -Be 1
+        $script:Run.Exit | Should -Be 1
     }
 }
 
@@ -245,10 +246,21 @@ Describe 'Idempotence pass on, the second Test exits non-zero' {
         $script:Run.Report | Should -Match '\| staged \| .* \| NotIdempotent \| 0 \| 7 \|'
     }
 
-    It 'leaves the first-run status and the exit code unchanged' {
+    It 'leaves the first-run status unchanged and fails the cycle with exit 1' {
         (Get-Phase $script:Run 'staged').Status | Should -Be 'Succeeded'
         $script:Run.Result.FailedCount | Should -Be 0
-        $script:Run.Exit | Should -Be 0
+        $script:Run.Exit | Should -Be 1
+    }
+}
+
+Describe 'Idempotence pass on, a first-run failure and a NotIdempotent finding together' {
+    It 'adds both to the exit code' {
+        # beta's Test failing does not block noval or staged; staged's second Deploy makes it NotIdempotent.
+        $fake = New-FakeRunner -Fail @{ 'beta:Test:1' = 1; 'staged:Deploy:2' = 3 }
+        $run  = Invoke-FixtureCycle -Fake $fake -IdempotencePass
+        $run.Result.FailedCount        | Should -Be 1
+        $run.Result.NotIdempotentCount | Should -Be 1
+        $run.Exit | Should -Be 2
     }
 }
 

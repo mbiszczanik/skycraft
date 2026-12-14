@@ -764,7 +764,7 @@ function Write-LabCycleReport {
         if (@($Idempotence).Count -eq 0) { $lines.Add('-IdempotencePass was on, but no phase succeeded on its first run, so none was rerun.') }
         else {
             $notIdempotent = @($Idempotence | Where-Object { $_.Status -eq 'NotIdempotent' })
-            $lines.Add("Deploy and Test run a second time after a first run that fully succeeded. Idempotent: $(@($Idempotence).Count - $notIdempotent.Count). NotIdempotent: $($notIdempotent.Count). A finding does not change the phase's status or the exit code.")
+            $lines.Add("Deploy and Test run a second time after a first run that fully succeeded. Idempotent: $(@($Idempotence).Count - $notIdempotent.Count). NotIdempotent: $($notIdempotent.Count). A NotIdempotent finding does not change the phase's status or its dependents, but each one adds 1 to the cycle's exit code.")
             $lines.Add('')
             $lines.Add('| Phase | Lab | Result | Second Deploy exit | Second Test exit |')
             $lines.Add('| --- | --- | --- | --- | --- |')
@@ -844,8 +844,8 @@ function Get-LabCycleFailureClass {
 
         So the list is short and names only failures where the platform is asking us to wait: HTTP
         429 and 503, SkuNotAvailable and AllocationFailed. Regional capacity errors are routine on
-        this subscription - the entire B-series is capacity-blocked in Sweden Central, which is why
-        lab 3.2 pins Standard_D2s_v3.
+        this subscription - the B-series v1 and D-series v3 sizes are not offered in Sweden Central,
+        which is why lab 3.2 offers only B-series v2 and D-series v6 sizes (#615).
 
         NOT RETRYABLE, deliberately: a validator assertion failure, an authorization failure, a
         policy denial, a missing parameter file, a bicep compile error. None of them can come out

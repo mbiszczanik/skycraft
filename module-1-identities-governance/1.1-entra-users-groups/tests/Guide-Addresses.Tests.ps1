@@ -339,11 +339,16 @@ Describe 'Lab 1.1 addresses - the scripts use the guide''s users and guest (#193
 
     It '<script> names exactly the guide''s guest' -ForEach @(
         @{ script = 'New-LabUser.ps1' }
-        @{ script = 'Test-Lab.ps1' }
         @{ script = 'Remove-LabResource.ps1' }
     ) {
         $run = $script:Runs[$script]
         Get-NamedGuest -Calls $run.Calls | Should -Be @($script:GuideGuest) -Because "step 1.1.5 invites that address; output was:`n$($run.Output)"
+    }
+
+    It 'Test-Lab.ps1 accepts any guest when no address is given (#738)' {
+        $run = $script:Runs['Test-Lab.ps1']
+        $run.Calls | Should -Contain "Get-MgUser|userType eq 'Guest'" -Because "output was:`n$($run.Output)"
+        Get-NamedGuest -Calls $run.Calls | Should -BeNullOrEmpty
     }
 
     It 'New-LabUser.ps1 creates the guide''s users and invites the guide''s guest' {
@@ -370,10 +375,10 @@ Describe 'Lab 1.1 addresses - the scripts use the guide''s users and guest (#193
     It 'Test-Lab.ps1 runs every check against a tenant whose default domain is a custom one' {
         # The stub tenant is empty, so every user, group and membership check fails - and since
         # #241 a failed check is exit 1. What this asserts is that the domain step did not stop
-        # the run: no [ERROR], and all ten checks counted as failed.
+        # the run: no [ERROR], and all eleven checks counted as failed.
         $run = $script:Runs['Test-Lab.ps1']
         $run.Output | Should -Not -Match '\[ERROR\]' -Because "output was:`n$($run.Output)"
-        $run.Output | Should -Match 'Failed: 10\b'
+        $run.Output | Should -Match 'Failed: 11\b'
         $run.ExitCode | Should -Be 1 -Because "an empty tenant fails validation; output was:`n$($run.Output)"
     }
 }

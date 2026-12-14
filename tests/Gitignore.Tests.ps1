@@ -98,6 +98,7 @@ Describe '.gitignore - required ignore patterns' {
             'tools/guide-drift-logs/20261007-100000/results.jsonl'
             'tools/guide-drift-logs/20261007-100000/Step-1.1.6.png'
             'tools/guide-drift-logs/20261007-100000/blade-1.1.4-41.aria.txt'
+            'tools/guide-drift-logs/20261007-100000/list-1.3.6-188.aria.txt'
             'tools/.guide-drift-state.json'
             'tools/.guide-drift-auth.json'
             'tools/.guide-drift-state.json.tmp'
@@ -125,5 +126,34 @@ Describe '.gitignore - required ignore patterns' {
                 $LASTEXITCODE | Should -Be 1 -Because "$tracked is source and must stay tracked"
             }
         } finally { Pop-Location }
+    }
+}
+
+# .worktree-disposable lists what the worktree clean-up may delete (#639): only ignored run outputs.
+Describe '.worktree-disposable - only ignored run outputs' {
+    BeforeAll {
+        $script:Disposable = @(Get-Content -LiteralPath (Join-Path $script:RepoRoot '.worktree-disposable') |
+                ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+    }
+
+    It 'lists at least one path' {
+        $script:Disposable.Count | Should -BeGreaterThan 0
+    }
+
+    It 'lists only paths .gitignore ignores' {
+        Push-Location $script:RepoRoot
+        try {
+            foreach ($line in $script:Disposable) {
+                $probe = if ($line.EndsWith('/')) { "${line}example.txt" } else { $line }
+                git check-ignore -q --no-index $probe
+                $LASTEXITCODE | Should -Be 0 -Because "'$line' in .worktree-disposable must be ignored, or the clean-up could delete tracked work"
+            }
+        } finally { Pop-Location }
+    }
+
+    It 'never lists the saved Portal sign-in or the guide-drift recordings' {
+        foreach ($line in $script:Disposable) {
+            $line | Should -Not -Match 'auth|recordings' -Because 'they cannot be rebuilt by a later run'
+        }
     }
 }

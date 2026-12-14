@@ -728,17 +728,53 @@ Describe 'parse.py - lab 1.3, a lock type is a field, not a click on Delete' {
 
     It 'reads step 1.3.13 as the lock form: name, type and notes as fields' {
         $step = $script:Lab13.steps | Where-Object id -eq '1.3.13'
-        @($step.items.kind) | Should -Be @('action', 'navigation', 'field', 'field', 'field', 'action')
+        @($step.items.kind) | Should -Be @('search', 'action', 'navigation', 'field', 'field', 'field', 'action')
         @(($step.items | Where-Object kind -eq 'field').label) | Should -Be @('Lock name', 'Lock type', 'Notes')
         ($step.items | Where-Object label -eq 'Lock type').value | Should -Be 'Delete'
         @($step.items | ForEach-Object { $_.labels }) | Should -Not -Contain 'Delete'
     }
 }
 
-Describe 'parse.py - labs 2.2 and 4.1, lists to verify are checks, not fields (#224)' {
+Describe 'parse.py - every guide, a step without numbered items gives no list clicks (#342)' {
+    BeforeAll {
+        $guides = Get-ChildItem -Path $script:RepoRoot -Directory -Filter 'module-*' |
+            Get-ChildItem -Directory | Where-Object { $_.Name -match '^\d+\.\d+-' } |
+            ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Filter 'lab-guide-*.md' }
+        $script:Dropped = [System.Collections.Generic.List[string]]::new()
+        $script:GuideCount = 0
+        foreach ($guide in $guides) {
+            $script:GuideCount++
+            $out = Join-Path $TestDrive "dropped-$($guide.Name).json"
+            & $script:Python $script:Parser $guide.FullName --out $out --repo-root $script:RepoRoot
+            $parsed = Get-Content -Raw -Encoding utf8 -LiteralPath $out | ConvertFrom-Json
+            # Per step: a bold list item outside fenced code, and a numbered item outside it.
+            $bold = @{}; $numbered = @{}; $step = $null; $fence = $false
+            foreach ($line in (Get-Content -LiteralPath $guide.FullName -Encoding utf8)) {
+                if ($line -match '^[ \t]*(`{3,}|~{3,})') { $fence = -not $fence; continue }
+                if ($fence) { continue }
+                if ($line -match '^###\s+Step\s+(\d+\.\d+\.\d+):') { $step = $Matches[1]; continue }
+                if ($line -match '^#{1,3}\s') { $step = $null; continue }
+                if (-not $step) { continue }
+                if ($line -match '^\s*\d+\.\s') { $numbered[$step] = $true }
+                if ($line -match '^\s*(?:[-*]|\d+\.)\s.*\*\*') { $bold[$step] = $true }
+            }
+            foreach ($s in $parsed.steps) {
+                if (-not $s.portal -and $bold[$s.id] -and -not $numbered[$s.id]) { $script:Dropped.Add($s.id) }
+            }
+        }
+    }
+
+    It 'drops list clicks only in step 2.2.16 of every guide' {
+        $script:GuideCount | Should -Be 17
+        @($script:Dropped | Sort-Object) | Should -Be @('2.2.16')
+    }
+}
+
+Describe 'parse.py - labs 2.2, 2.3 and 4.1, lists to verify are checks, not fields (#224)' {
     BeforeAll {
         $script:CheckLabs = @{}
         foreach ($guide in 'module-2-networking/2.2-secure-access/lab-guide-2.2.md',
+                           'module-2-networking/2.3-name-resolution/lab-guide-2.3.md',
                            'module-4-storage/4.1-storage-accounts/lab-guide-4.1.md') {
             $lab = [regex]::Match($guide, 'lab-guide-(\d+\.\d+)\.md$').Groups[1].Value
             $out = Join-Path $TestDrive "checks-$lab.json"
@@ -764,6 +800,31 @@ Describe 'parse.py - labs 2.2 and 4.1, lists to verify are checks, not fields (#
     ) {
         $step = $script:CheckLabs[$lab].steps | Where-Object id -eq $id
         @($step.items | Where-Object kind -eq 'field') | Should -BeNullOrEmpty
+        @($step.items | Where-Object kind -ne 'check' | ForEach-Object { $_.labels }) | Should -Be $labels
+        @($step.items | Where-Object kind -eq 'check' | ForEach-Object { $_.text }) | Should -Be $checks
+        $step.expected | Should -Be $expected
+    }
+
+    It 'checks the Verify list of step <id> on the blade it opens, before the step moves on (#292)' -ForEach @(
+        # The zone's Overview is checked before Recordsets; the record table after 'Verify records exist:' is informational.
+        @{ id = '2.3.19'; labels = @('Private DNS zones', 'skycraft.internal', 'Overview', 'Recordsets')
+           order = @('navigation', 'action', 'check', 'action')
+           checks = @('Recordsets: 3 (the SOA record at @, which the Portal counts, and the two records you created: dev-db, prod-db); ' +
+                      'Virtual Network Links: 3 (hub, dev, prod); Virtual Network Links With Registration: 2 (dev, prod)')
+           expected = 'Private DNS configured for internal name resolution.' }
+        # The dev load balancer is checked before the step opens prod, and prod on its own Overview (#691).
+        @{ id = '2.3.20'; labels = @('Load balancers', 'dev-skycraft-swc-lb', 'Overview', 'Load balancer', 'prod-skycraft-swc-lb', 'Overview')
+           order = @('navigation', 'action', 'check', 'search', 'action', 'action', 'check')
+           checks = @(foreach ($tier in 'dev', 'prod') {
+                   "Frontend IP: 1 ($tier-skycraft-swc-lb-frontend with public IP); Backend pools: 3 (world, auth, outbound); " +
+                   'Load balancing rules: 2 (port 8085, port 3724); Health probes: 2 (world, auth); ' +
+                   "Outbound rules: 1 ($tier-skycraft-swc-lb-outbound for the outbound pool; listed under Settings (expand it if it is collapsed) " +
+                   [char]0x2192 + ' Outbound rules)' })
+           expected = 'Both load balancers fully configured and ready to distribute traffic (VMs will be added in Module 3).' }
+    ) {
+        $step = $script:CheckLabs['2.3'].steps | Where-Object id -eq $id
+        @($step.items | Where-Object kind -eq 'field') | Should -BeNullOrEmpty
+        @($step.items | ForEach-Object { $_.kind }) | Should -Be $order
         @($step.items | Where-Object kind -ne 'check' | ForEach-Object { $_.labels }) | Should -Be $labels
         @($step.items | Where-Object kind -eq 'check' | ForEach-Object { $_.text }) | Should -Be $checks
         $step.expected | Should -Be $expected
@@ -815,11 +876,12 @@ Describe 'parse.py - labs 2.2, 3.2, 4.1 and 5.2, Verify and Confirm introduce ch
     }
 
     It 'reads step <id> as <labels> and what it introduces with Verify or Confirm as check items (#292)' -ForEach @(
+        # #651: '**Settings** (expand it if it is collapsed)' is a menu group, no step.
         # 'Confirm **Service endpoints** shows:' names the setting to read, not a control to click,
         # on DatabaseSubnet and on WorldSubnet of both VNets (#283): WorldSubnet's 'Microsoft.Storage' is a check, not a click.
         @{ lab = '2.2'; id = '2.2.21'
-           labels = @('dev-skycraft-swc-vnet', 'Settings', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet',
-                      'prod-skycraft-swc-vnet', 'Settings', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet')
+           labels = @('dev-skycraft-swc-vnet', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet',
+                      'prod-skycraft-swc-vnet', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet')
            expected = 'Database subnets can access Azure SQL and Storage over Microsoft backbone (private routing), and both `WorldSubnet`s carry `Microsoft.Storage` for Lab 4.4.'
            # One check per blade: each list follows the navigation to its subnet.
            checks = @('Microsoft.Sql; Microsoft.Storage', 'Microsoft.Storage', 'Microsoft.Sql; Microsoft.Storage', 'Microsoft.Storage')
@@ -834,7 +896,7 @@ Describe 'parse.py - labs 2.2, 3.2, 4.1 and 5.2, Verify and Confirm introduce ch
                       'Virtual machines', 'dev-skycraft-swc-world-vm', 'Networking', 'Application security groups',
                       'Add application security groups', 'Add',
                       'Virtual machines', 'dev-skycraft-swc-auth-vm', 'Networking', 'Network settings', 'Effective security rules',
-                      'Network security groups', 'dev-skycraft-swc-db-nsg', 'Settings', 'Inbound security rules',
+                      'Network security groups', 'dev-skycraft-swc-db-nsg', 'Inbound security rules',
                       'Effective security rules')
            expected = 'Both VMs running in different availability zones, connected to respective load balancer backend pools, `dev-skycraft-swc-lb-be-outbound` lists 2 VMs (auth and world), and each VM''s network interface is in its application security group.'
            checks = @('dev-skycraft-swc-lb-be-auth: 1 VM; dev-skycraft-swc-lb-be-world: 1 VM') }
@@ -867,7 +929,7 @@ Describe 'parse.py - labs 3.2, 4.2 and 5.2, resource names in navigation chains 
         # ASGs, the auth VM's effective rules and the DB NSG's rules (#353).
         @{ lab = '3.2'; id = '3.2.13'; labels = @('Load balancers', 'dev-skycraft-swc-lb', 'Backend pools'); resources = @(1); count = 6; index = 0 }
         @{ lab = '3.2'; id = '3.2.13'; labels = @('Backend pools', 'dev-skycraft-swc-lb-be-outbound'); resources = @(1); count = 6; index = 1 }
-        @{ lab = '3.2'; id = '3.2.13'; labels = @('Network security groups', 'dev-skycraft-swc-db-nsg', 'Settings', 'Inbound security rules'); resources = @(1); count = 6; index = 5 }
+        @{ lab = '3.2'; id = '3.2.13'; labels = @('Network security groups', 'dev-skycraft-swc-db-nsg', 'Inbound security rules'); resources = @(1); count = 6; index = 5 }
         @{ lab = '3.2'; id = '3.2.14'; labels = @('Virtual machines', 'dev-skycraft-swc-world-vm'); resources = @(1) }
         # 4.2.11 uploads from the containers list's toolbar since #359; it no longer opens game-assets.
         @{ lab = '4.2'; id = '4.2.11'; labels = @('prodskycraftswcsa', 'Containers'); resources = @(0) }
@@ -1358,13 +1420,19 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
         }
     }
 
+    # One guide line per stating verb a guide uses. Untick, clear, deselect, disable and turn on/off
+    # are in no guide step; test_parse.py pins them on fixtures. <only>: the "stateOnly" indices.
     It 'reads step <id>''s "<text>" as <kind> <labels>, <key> at <indices>' -ForEach @(
-        @{ lab = '4.4'; id = '4.4.2'; text = 'Under **Exceptions**, leave **Allow trusted Microsoft services to access this resource** checked'; kind = 'action'; labels = @('Allow trusted Microsoft services to access this resource'); key = 'checked'; indices = @(0) }
-        @{ lab = '3.3'; id = '3.3.7'; text = 'Uncheck **Use quickstart image**.'; kind = 'action'; labels = @('Use quickstart image'); key = 'unchecked'; indices = @(0) }
-        @{ lab = '4.2'; id = '4.2.5'; text = 'Under **Recovery**, enable **Enable soft delete for blobs**'; kind = 'action'; labels = @('Enable soft delete for blobs'); key = 'checked'; indices = @(0) }
-        @{ lab = '3.3'; id = '3.3.2'; text = 'Check **Admin user**.'; kind = 'action'; labels = @('Admin user'); key = 'checked'; indices = @(0) }
-        @{ lab = '3.3'; id = '3.3.8'; text = 'Check **Ingress** (it is off by default).'; kind = 'action'; labels = @('Ingress'); key = 'checked'; indices = @(0) }
-        @{ lab = '4.3'; id = '4.3.6'; text = '... -> check **Overwrite if files already exist** -> **Upload**'; kind = 'navigation'; labels = @('Upload', 'Overwrite if files already exist', 'Upload'); key = 'checked'; indices = @(1) }
+        @{ lab = '4.4'; id = '4.4.2'; text = 'Under **Exceptions**, leave **Allow trusted Microsoft services to access this resource** checked'; kind = 'action'; labels = @('Allow trusted Microsoft services to access this resource'); key = 'checked'; indices = @(0); only = @(0) }
+        @{ lab = '4.2'; id = '4.2.5'; text = 'Leave **Enable Azure Backup for blobs** unchecked - ...'; kind = 'action'; labels = @('Enable Azure Backup for blobs'); key = 'unchecked'; indices = @(0); only = @(0) }
+        @{ lab = '3.3'; id = '3.3.7'; text = 'Uncheck **Use quickstart image**.'; kind = 'action'; labels = @('Use quickstart image'); key = 'unchecked'; indices = @(0); only = @() }
+        @{ lab = '4.2'; id = '4.2.5'; text = 'Under **Recovery**, enable **Enable soft delete for blobs**'; kind = 'action'; labels = @('Enable soft delete for blobs'); key = 'checked'; indices = @(0); only = @() }
+        @{ lab = '3.3'; id = '3.3.2'; text = 'Check **Admin user**.'; kind = 'action'; labels = @('Admin user'); key = 'checked'; indices = @(0); only = @() }
+        @{ lab = '3.3'; id = '3.3.8'; text = 'Check **Ingress** (it is off by default).'; kind = 'action'; labels = @('Ingress'); key = 'checked'; indices = @(0); only = @() }
+        @{ lab = '4.3'; id = '4.3.6'; text = '... -> check **Overwrite if files already exist** -> **Upload**'; kind = 'navigation'; labels = @('Upload', 'Overwrite if files already exist', 'Upload'); key = 'checked'; indices = @(1); only = @() }
+        @{ lab = '1.3'; id = '1.3.9'; text = 'Open the **Allowed locations** list and tick **Sweden Central** and **North Europe**'; kind = 'action'; labels = @('Allowed locations', 'Sweden Central', 'North Europe'); key = 'checked'; indices = @(1, 2); only = @() }
+        @{ lab = '4.3'; id = '4.3.3'; text = 'Make sure **Soft delete for all classic file shares** is enabled'; kind = 'action'; labels = @('Soft delete for all classic file shares'); key = 'checked'; indices = @(0); only = @(0) }
+        @{ lab = '5.1'; id = '5.1.3'; text = 'Toggle **Agent** to **Off**, and confirm *Discard changes* ...'; kind = 'action'; labels = @('Agent'); key = 'unchecked'; indices = @(0); only = @(0) }
     ) {
         $items = @(($script:StateLabs[$lab].steps | Where-Object id -eq $id).items |
             Where-Object { (@($_.labels) -join "`n") -ceq ($labels -join "`n") })
@@ -1373,6 +1441,8 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
         @($items[0].$key) | Should -Be $indices
         $other = if ($key -eq 'checked') { 'unchecked' } else { 'checked' }
         $items[0].PSObject.Properties.Name | Should -Not -Contain $other
+        if ($only.Count) { @($items[0].stateOnly) | Should -Be $only }
+        else { $items[0].PSObject.Properties.Name | Should -Not -Contain 'stateOnly' }
     }
 
     # 'Under **Logs**, check **A**, **B**, **C** and **D** - ... Leave the **Health** metric (under
@@ -1427,6 +1497,41 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
             '1.3.8/Remediation | Create a remediation task/unchecked=1'
             '1.3.8/Remediation | Create a remediation task/stateOnly=1'
             '1.3.9/Allowed locations | Sweden Central | North Europe/checked=1,2'
+            # 2.1.1 'Leave A, B, C and D unticked': the word after the list states every box (#730).
+            '2.1.1/Next | Security | Virtual network encryption | Enable Azure Bastion | Enable Azure Firewall | Enable Azure DDoS Network Protection/unchecked=2,3,4,5'
+            '2.1.1/Next | Security | Virtual network encryption | Enable Azure Bastion | Enable Azure Firewall | Enable Azure DDoS Network Protection/stateOnly=2,3,4,5'
+            # 2.1.9's Box tables (#680): access stays ticked, forwarded traffic is ticked.
+            "2.1.9/Allow 'dev-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'/checked=0"
+            "2.1.9/Allow 'dev-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'/stateOnly=0"
+            "2.1.9/Allow 'dev-skycraft-swc-vnet' to receive forwarded traffic from 'platform-skycraft-swc-vnet'/checked=0"
+            "2.1.9/Allow 'platform-skycraft-swc-vnet' to access 'dev-skycraft-swc-vnet'/checked=0"
+            "2.1.9/Allow 'platform-skycraft-swc-vnet' to access 'dev-skycraft-swc-vnet'/stateOnly=0"
+            "2.1.9/Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'dev-skycraft-swc-vnet'/checked=0"
+            # 2.1.6 has the same shape as 2.1.8 (#680).
+            "2.1.6/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.6/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            # 2.1.8's four subnets each end with 'Leave the private subnet box ticked and click Add' (#680).
+            "2.1.8/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.8/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            "2.1.8/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.8/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            "2.1.8/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.8/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            "2.1.8/Enable private subnet (no default outbound access) | Add/checked=0"
+            "2.1.8/Enable private subnet (no default outbound access) | Add/stateOnly=0"
+            # 2.1.10 has the same four sections for prod (the grid table became Box tables, #680).
+            "2.1.10/Allow 'prod-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'/checked=0"
+            "2.1.10/Allow 'prod-skycraft-swc-vnet' to access 'platform-skycraft-swc-vnet'/stateOnly=0"
+            "2.1.10/Allow 'prod-skycraft-swc-vnet' to receive forwarded traffic from 'platform-skycraft-swc-vnet'/checked=0"
+            "2.1.10/Allow 'platform-skycraft-swc-vnet' to access 'prod-skycraft-swc-vnet'/checked=0"
+            "2.1.10/Allow 'platform-skycraft-swc-vnet' to access 'prod-skycraft-swc-vnet'/stateOnly=0"
+            "2.1.10/Allow 'platform-skycraft-swc-vnet' to receive forwarded traffic from 'prod-skycraft-swc-vnet'/checked=0"
             '2.3.11/Enable TCP Reset/checked=0'
             '2.3.12/Enable TCP Reset/checked=0'
             # One per production load balancing rule (world, auth).
@@ -1504,8 +1609,7 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
     }
 
     # Step 3.3.2 said 'Toggle **Admin user** to **Enabled**.' until the Portal pass of 2026-10-15
-    # found a check box (#229); no guide line has the switch-value shape now, and test_parse.py
-    # keeps the rule pinned on a fixture.
+    # found a check box (#229); step 5.1.3's 'Toggle **Agent** to **Off**' now pins that shape.
     It 'never clicks a state word in step 3.3.2: Access keys is opened, then Admin user is ticked' {
         $items  = @((Get-StateStep '3.3' '3.3.2').items)
         $labels = @($items | ForEach-Object { $_.labels })
@@ -1582,5 +1686,23 @@ Describe 'parse.py - lab 1.1, an image outside a step is attached to the step af
     It 'gives no step an image twice' {
         $all = @($script:Lab11.steps | ForEach-Object { $_.images; $_.sectionImages } | Where-Object { $_ })
         @($all | Select-Object -Unique).Count | Should -Be $all.Count
+    }
+}
+
+Describe "parse.py - 'In the Azure Portal, search for' (#646)" {
+    It 'reads <Guide> line <Line> as a global search for <Label>' -ForEach @(
+        @{ Guide = 'module-2-networking/2.2-secure-access/lab-guide-2.2.md'; Line = 566; Label = 'Bastions' }
+        @{ Guide = 'module-2-networking/2.3-name-resolution/lab-guide-2.3.md'; Line = 294; Label = 'Private DNS zones' }
+        @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 100; Label = 'Container registries' }
+        @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 222; Label = 'Container instances' }
+        @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 342; Label = 'Container Apps' }
+    ) {
+        $out = Join-Path $TestDrive "search-the-$Line.json"
+        & $script:Python $script:Parser (Join-Path $script:RepoRoot $Guide) --out $out --repo-root $script:RepoRoot
+        $items = @((Get-Content -Raw -Encoding utf8 -LiteralPath $out | ConvertFrom-Json).steps | ForEach-Object { $_.items })
+        $item = $items | Where-Object line -eq $Line
+        $item.kind | Should -Be 'search'
+        $item.scope | Should -Be 'global'
+        @($item.labels) | Should -Be @($Label)
     }
 }

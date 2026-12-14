@@ -12,7 +12,7 @@
     - NSG Rules: Verifies key rules (SSH, Game Ports, DB Ports) on each NSG.
     - Subnet Associations: Ensures specific NSGs are associated with specific subnets.
     - Service Endpoints: Microsoft.Storage on World subnets, Microsoft.Sql and Microsoft.Storage on Database subnets.
-    - Azure Bastion: Checks existence, provisioning state, SKU, public IP and canonical tags when deployed (optional).
+    - Azure Bastion: Checks existence, provisioning state, SKU, zones (1, 2, 3), public IP (Standard, Static, zones 1, 2, 3) and canonical tags when deployed (optional).
 
 .EXAMPLE
     .\Test-Lab.ps1
@@ -190,6 +190,17 @@ if ($bastion) {
         $script:failCount++
     }
 
+    # PSBastion has no zones property, so the zones come from the ARM resource (#695).
+    $bastionArm = Invoke-AzRestMethod -Method GET -ResourceGroupName $platRg -ResourceProviderName 'Microsoft.Network' `
+        -ResourceType 'bastionHosts' -Name 'platform-skycraft-swc-bas' -ApiVersion '2024-05-01' -ErrorAction Stop
+    $bastionZones = if ($bastionArm.StatusCode -eq 200) { @(($bastionArm.Content | ConvertFrom-Json).zones) | Sort-Object } else { @() }
+    if (($bastionZones -join ',') -eq '1,2,3') {
+        Write-Host "  -> [OK] Bastion zones are 1, 2, 3" -ForegroundColor Gray; $script:passCount++
+    } else {
+        Write-Host "  -> [FAIL] Bastion zones are '$($bastionZones -join ',')' (Expected 1,2,3; HTTP $($bastionArm.StatusCode))" -ForegroundColor Red
+        $script:failCount++
+    }
+
     if ("$($bastion.ProvisioningState)" -eq 'Succeeded') {
         Write-Host "  -> [OK] Bastion provisioning state is Succeeded" -ForegroundColor Gray; $script:passCount++
     } else {
@@ -214,6 +225,14 @@ if ($bastion) {
             Write-Host "  -> [OK] Bastion public IP allocation is Static" -ForegroundColor Gray; $script:passCount++
         } else {
             Write-Host "  -> [FAIL] Bastion public IP allocation is $($bastionPip.PublicIpAllocationMethod) (Expected Static)" -ForegroundColor Red
+            $script:failCount++
+        }
+
+        $pipZones = @($bastionPip.Zones) | Sort-Object
+        if (($pipZones -join ',') -eq '1,2,3') {
+            Write-Host "  -> [OK] Bastion public IP zones are 1, 2, 3" -ForegroundColor Gray; $script:passCount++
+        } else {
+            Write-Host "  -> [FAIL] Bastion public IP zones are '$($pipZones -join ',')' (Expected 1,2,3)" -ForegroundColor Red
             $script:failCount++
         }
 

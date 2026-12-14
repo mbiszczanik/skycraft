@@ -145,8 +145,11 @@ $vnet.Subnets.Name
 | -------------------- | ----- | ----- | ---------------- |
 | **Standard_B2ls_v2** | 2     | 4 GB  | Dev Authserver   |
 | **Standard_B2s_v2**  | 2     | 8 GB  | Dev Worldserver  |
-| **Standard_D2s_v3**  | 2     | 8 GB  | Prod Authserver  |
-| **Standard_D4s_v3**  | 4     | 16 GB | Prod Worldserver |
+| **Standard_D2s_v6**  | 2     | 8 GB  | Prod Authserver  |
+| **Standard_D4s_v6**  | 4     | 16 GB | Prod Worldserver |
+
+> [!NOTE]
+> The D v3 sizes (`Standard_D2s_v3`, `Standard_D4s_v3`) were not offered to the lab subscription in Sweden Central on 2026-11-23, so the lab uses their v6 successors with the same vCPUs and memory. The v6 sizes need an image with NVMe support (the lab's Ubuntu 22.04 Gen2 image has it) and do not support Azure Disk Encryption: a prod deployment on them uses `-SkipEncryption` or encryption at host.
 
 **B-series vs D-series**:
 
@@ -1086,7 +1089,11 @@ Start-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-v
 | **Future support**       | Retiring Sept 2028    | Recommended             |
 | **On AZ-104**            | No                    | Yes                     |
 
-4. You can also verify in Azure Portal: on the VM, under **Settings** (expand it if it is collapsed), click **Disks**; encryption at host is shown there.
+You can also verify in Azure Portal:
+
+4. In Azure Portal, search for **Virtual machines**
+5. Click **dev-skycraft-swc-world-vm**
+6. Under **Settings** (expand it if it is collapsed), click **Disks**; encryption at host is shown there.
 
 **Expected Result**: The Worldserver reports `EncryptionAtHost` = `True` if you ran this optional step; nothing changed otherwise.
 
@@ -1243,7 +1250,7 @@ Not all sizes are available in all zones or regions:
 ```powershell
 # Check in which zones a size is offered, and whether this subscription may use it
 Get-AzComputeResourceSku -Location swedencentral |
-    Where-Object { $_.ResourceType -eq 'virtualMachines' -and $_.Name -eq 'Standard_D4s_v3' } |
+    Where-Object { $_.ResourceType -eq 'virtualMachines' -and $_.Name -eq 'Standard_D4s_v6' } |
     Select-Object Name,
         @{N='Zones';E={$_.LocationInfo.Zones -join ','}},
         @{N='Restrictions';E={$_.Restrictions.ReasonCode -join ','}}
@@ -1463,18 +1470,36 @@ Get-AzVmssVM -ResourceGroupName dev-skycraft-swc-rg -VMScaleSetName dev-skycraft
 | Maximum | **4** |
 | Default | **2** |
 
-6. Click **+ Add a rule** and add the scale-out rule; then add the scale-in rule the same way:
+**Scale-out rule**
 
-| Field                    | Scale out           | Scale in            |
-| ------------------------ | ------------------- | ------------------- |
-| Metric name              | Percentage CPU      | Percentage CPU      |
-| Operator                 | Greater than        | Less than           |
-| Metric threshold         | **70**              | **30**              |
-| Duration (minutes)       | **5**               | **5**               |
-| Operation                | Increase count by   | Decrease count by   |
-| Instance count           | **1**               | **1**               |
+6. Click **+ Add a rule** and fill in:
 
-7. Click **Save** at the top
+| Field              | Value             |
+| ------------------ | ----------------- |
+| Metric name        | Percentage CPU    |
+| Operator           | Greater than      |
+| Metric threshold to trigger scale action | **70**            |
+| Duration (minutes) | **5**             |
+| Operation          | Increase count by |
+| instance count     | **1**             |
+
+7. Click **Add**.
+
+**Scale-in rule**
+
+8. Click **+ Add a rule** again and fill in:
+
+| Field              | Value             |
+| ------------------ | ----------------- |
+| Metric name        | Percentage CPU    |
+| Operator           | Less than         |
+| Metric threshold to trigger scale action | **30**            |
+| Duration (minutes) | **5**             |
+| Operation          | Decrease count by |
+| instance count     | **1**             |
+
+9. Click **Add**.
+10. Click **Save** at the top
 
 The autoscale setting has no tags field here either. `Inherit-Project-Tag` (Lab 1.3) gives it `Project` from `dev-skycraft-swc-rg`; without that assignment, **Save** fails with `RequestDisallowedByPolicy`, shown under the notification bell. The Az PowerShell route sets the tags itself and works in both cases:
 
@@ -1500,7 +1525,7 @@ New-AzAutoscaleSetting -Name dev-skycraft-swc-world-vmss-autoscale -ResourceGrou
     -Tag @{ Project = 'SkyCraft'; Environment = 'Development'; CostCenter = 'MSDN'; Owner = 'mbiszczanik' }
 ```
 
-8. Back on **Scaling**, verify the scale-out and scale-in rules are configured
+11. Back on **Scaling**, verify the scale-out and scale-in rules are configured
 
 **Expected Result**: autoscale is configured (1-4 instances, CPU above 70% adds one, below 30% removes one). The idle instances run far below 30% CPU, so within about 10 minutes the scale-in rule takes the scale set from 2 instances to 1: that is the rule working, not a fault (seen on 2026-10-24).
 
@@ -1516,9 +1541,9 @@ New-AzAutoscaleSetting -Name dev-skycraft-swc-world-vmss-autoscale -ResourceGrou
 
 5. Under **Settings**, click **Instances** to watch a new instance being created
 
-6. Wait for the 3rd instance to reach **Running** state
+6. Wait for the 3rd instance to reach the Running state
 
-7. Return to **Scaling** and scale back to **2** instances
+7. Return to **Scaling**, change **Instance count** to `2` and click **Save**
 
 8. Select **Custom autoscale** and click **Save** to turn the rules of Step 3.2.30 back on
 
@@ -1554,7 +1579,11 @@ New-AzAutoscaleSetting -Name dev-skycraft-swc-world-vmss-autoscale -ResourceGrou
 
 3. The confirmation is a bar with Yes and No buttons and an Apply force delete check box. Leave the check box cleared and click **Yes**
 
-4. The scale set's instances, with their disks and network interfaces, go with it. Two resources may stay in `dev-skycraft-swc-rg`: the autoscale setting of Step 3.2.30 (tick Show hidden types in the resource group's list to see it) and, if the NIC's NSG was left at Basic, `basicNsg<nic-name>`. Delete them too
+4. In Azure Portal, search for **Resource groups**
+
+5. Click **dev-skycraft-swc-rg**
+
+6. The scale set's instances, with their disks and network interfaces, go with it. Two resources may stay in `dev-skycraft-swc-rg`: the autoscale setting of Step 3.2.30 (tick Show hidden types in the resource group's list to see it) and, if the NIC's NSG was left at Basic, `basicNsg<nic-name>`. Delete them too
 
 **Or via Az PowerShell**:
 
@@ -1719,7 +1748,7 @@ Test your understanding with these questions:
 
    </details>
 
-3. **What happens when you resize a VM from Standard_B2ls_v2 to Standard_D4s_v3?**
+3. **What happens when you resize a VM from Standard_B2ls_v2 to Standard_D4s_v6?**
 
    <details>
      <summary>**Click to see the answer**</summary>
@@ -1734,14 +1763,14 @@ Test your understanding with these questions:
    5. Data disks remain attached
 
    **What Changes**:
-   | Property | B2ls_v2 | D4s_v3 |
+   | Property | B2ls_v2 | D4s_v6 |
    |----------|---------|--------|
    | vCPUs | 2 | 4 |
    | RAM | 4 GB | 16 GB |
-   | Temp disk | None (Bsv2 is diskless) | 32 GB |
-   | Max data disks | 4 | 8 |
+   | Temp disk | None (Bsv2 is diskless) | None (Dsv6 is diskless) |
+   | Max data disks | 4 | 12 |
    | Max NICs | 2 | 2 |
-   | Cost | ~$30/month | ~$140/month |
+   | Cost | ~$32/month | ~$156/month |
 
    **What's Preserved**:
    - OS disk data and configuration
@@ -1893,8 +1922,8 @@ Test your understanding with these questions:
    - **Production**: D-series recommended for consistent performance
 
    **Cost Comparison**:
-   - Standard_B2ls_v2: ~$30/month
-   - Standard_D2s_v3: ~$70/month
+   - Standard_B2ls_v2: ~$32/month
+   - Standard_D2s_v6: ~$78/month
    - B-series saves ~60% for variable workloads
 
    </details>
@@ -1905,11 +1934,12 @@ Test your understanding with these questions:
 
 ### Issue 1: VM creation fails with quota error
 
-**Symptom**: Error: "Operation could not be completed as it results in exceeding approved cores quota"
+**Symptom**: Error: "Operation could not be completed as it results in exceeding approved cores quota", or `QuotaExceeded` ... "exceeding approved standardBsv2Family Cores quota ... Current Limit: 0". A subscription can have no cores at all for the family of the default size (`Standard_B2ls_v2`), although it has them for others. `scripts/Deploy-Bicep.ps1` reads the quota first and stops with the family, the free cores and the sizes that fit.
 
 **Solution**:
 
-- Check current quota: `Get-AzVMUsage -Location swedencentral | Where-Object CurrentValue -gt 0`
+- Check the quota of the families the allowed sizes use (`Limit` 0 means no cores): `Get-AzVMUsage -Location swedencentral | Where-Object { $_.Name.Value -in 'standardBsv2Family', 'standardBasv2Family', 'standardDalv6Family', 'StandardDsv6Family' } | Select-Object @{ n = 'Family'; e = { $_.Name.Value } }, CurrentValue, Limit`
+- Deploy a size whose family has room: `.\Deploy-Bicep.ps1 -VmSize Standard_D2als_v6 -SkipEncryption` (2 vCPU and 4 GB like `Standard_B2ls_v2`, about twice the price; the v6 sizes cannot use Azure Disk Encryption, see Issue 4). `Get-AzVMUsage` lists `standardDalv6Family` for it.
 - Request quota increase: Azure Portal → Subscriptions → your subscription → **Settings** (expand it if it is collapsed) → Usage + quotas → Request increase
 - Alternatively, use smaller VM size or different region
 - MSDN subscriptions have limited quotas (~20 cores)

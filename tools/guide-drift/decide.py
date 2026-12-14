@@ -5,7 +5,8 @@ answer that is not None. `item` is the parsed guide item the label came from (ki
 value for a field); deciders may use it for context. Two deciders ship:
 
   ReplayDecider  answers from the committed recording. A recorded 'use' whose element is still
-                 on screen, and is the only one with that role and name, is replayed; a recorded
+                 on screen, and is the only candidate with that role and name (shown once, or
+                 once per list row, which run.py settles by the row, #637), is replayed; a recorded
                  'ignore' is replayed; a recorded 'gone' is reported as blocking drift without
                  asking. Anything else falls through.
   HumanDecider   prints the step text, the missing label and the numbered candidates, and
@@ -26,7 +27,10 @@ row X' for a list row's check box, 'X information *' for a field with an info ic
 filled in) on a role it decorates is the guide's element, not drift: run.py finds such an element
 without asking, and when a decider is asked all the same, a pick of one by number or with 'c' is
 plain use, recorded and replayed as such (a recording made before #244 that holds it as cosmetic
-drift replays as use too). 'w' still makes it a workaround. The same words on another role are
+drift replays as use too). 'w' still makes it a workaround. The global search's result for a
+service category, 'Resource groups Resource Manager' for the guide's 'Resource groups' (#342), is
+one of them (Decoration.search): run.py opens it from the Services group, and a pick of it by
+number or with 'c', or its replay, is use as well. The same words on another role are
 another element (a button 'X information *', a link 'Select row X') and stay drift.
 
 A model-based decider is a third implementation of the same signature (the Decider protocol),
@@ -53,12 +57,15 @@ class Decoration:
     (#244). `roles` are the roles it is found on (run.find_decorated, decoration_of with a role):
     the decoration names that element, while the same words on another role name something else.
     `fields`: whether a field's lookup takes it too; a list row's check box is selected by an
-    action, never filled in as a field."""
+    action, never filled in as a field. `search`: the words of a result in the global search's
+    dropdown (run.search_results looks for it there, in Services only), not of an element on
+    the page: run.find_decorated never takes it."""
     prefix: str
     suffix: str
     roles: tuple[str, ...]
     what: str        # for the reason a guide edit is not proposed (run.Runner.not_proposed)
     fields: bool = True
+    search: bool = False
 
     def of(self, label: str) -> str:
         return f"{self.prefix}{label}{self.suffix}"
@@ -75,6 +82,11 @@ DECORATIONS = (
     Decoration("Select row ", "", ("checkbox",), "a list row's check box", fields=False),
     Decoration("", " *", DECORATED_FIELDS, "a required field's marker"),
     Decoration("", " information *", DECORATED_FIELDS, "a field label's info icon and required marker"),
+    Decoration("", " Resource Manager", ("option",), "the search result's service group", fields=False, search=True),
+    # 'Network security group Network foundation' (2.2.12, #680): another service group's words.
+    Decoration("", " Network foundation", ("option",), "the search result's service group", fields=False, search=True),
+    # Create budget's 'Amount (€)' (#672); the guide says the label may carry the billing currency.
+    Decoration("", " (€)", DECORATED_FIELDS, "the billing currency in a field label"),
 )
 
 
@@ -151,6 +163,32 @@ DELETE_WORDS = ("delete", "remove", "detach")
 CHANGE_WORDS = ("create", "add", "save", "assign", "invite", "update", "apply", "register")
 
 
+def decided_labels(item: dict) -> list[str]:
+    """The labels of `item` run.py asks the deciders about: a field's label, the field whose picker
+    a chain opens (#250), the chain's labels that are not resource names (#199); none for a tag or
+    a check list."""
+    if item.get("kind") == "field":
+        return [item["label"]]
+    if item.get("kind") in ("tag", "check"):
+        return []
+    resources = set(item.get("resources", ()))
+    return ([item["field"]] if item.get("field") else []) + [
+        label for index, label in enumerate(item.get("labels", ())) if index not in resources]
+
+
+def label_key(step: dict, item: dict, label: str) -> str:
+    """The key of `label` in the recording's step entry (#634): the label itself where `item` is
+    the first of the step's items to name it, '<label> #<n>' where it is the n-th, so a label a
+    step names twice keeps two decisions. Each earlier item naming it counts once, as the
+    recording test counts; an item naming it twice shares one key."""
+    seen = 1
+    for other in step.get("items", ()):
+        if other is item:
+            return label if seen == 1 else f"{label} #{seen}"
+        seen += label in decided_labels(other)
+    return label
+
+
 def step_risk(step: dict, item: dict, label: str) -> str:
     """'delete', 'change' or 'read': a keyword check on the first word of the step title, of the
     item's text and of the label. Delete wins over change."""
@@ -209,7 +247,7 @@ class ReplayDecider:
 
     def __call__(self, step: dict, item: dict, label: str,
                  candidates: list[Candidate]) -> Decision | None:
-        entry = self.recording.get("steps", {}).get(step["id"], {}).get("labels", {}).get(label)
+        entry = self.recording.get("steps", {}).get(step["id"], {}).get("labels", {}).get(label_key(step, item, label))
         if not entry:
             return None
         if entry["decision"] == "ignore":
@@ -219,8 +257,10 @@ class ReplayDecider:
         if entry["decision"] == "use":
             matches = [c for c in candidates
                        if c.name == entry["name"] and (not entry.get("role") or c.role == entry["role"])]
-            if len(matches) != 1 or matches[0].count > 1:
-                # Absent: the Portal moved again. Ambiguous: the runner would refuse the click.
+            if len(matches) != 1:
+                # Absent: the Portal moved again. Two candidates: no way to tell which was meant.
+                # One candidate shown several times (once per list row) is left to the runner's
+                # row lookup, which clicks only the one in the row named as the label (#637, #633).
                 return None
             candidate = matches[0]
             # A decorated name is the guide's element (#244), whatever a recording before it says.

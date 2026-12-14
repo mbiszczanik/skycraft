@@ -150,9 +150,10 @@ The Advisor alert `Advisor-Cost-Recommendations` and its action group `skycraft-
 
 ### Step 1.3.2: Tag Production Resource Group
 
-1. Navigate to **prod-skycraft-swc-rg**
-2. Click **Tags**
-3. Add these tags:
+1. In Azure Portal, search for **Resource groups**
+2. Click **prod-skycraft-swc-rg**
+3. Click **Tags**
+4. Add these tags:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -161,15 +162,16 @@ The Advisor alert `Advisor-Cost-Recommendations` and its action group `skycraft-
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-4. Click **Apply**
+5. Click **Apply**
 
 **Note**: If the tags are already there with these values, **Apply** stays greyed out and there is nothing to do (as in Step 1.3.1).
 
 ### Step 1.3.3: Tag Platform Services Resource Group
 
-1. Navigate to **platform-skycraft-swc-rg**
-2. Click **Tags**
-3. Add tags:
+1. In Azure Portal, search for **Resource groups**
+2. Click **platform-skycraft-swc-rg**
+3. Click **Tags**
+4. Add tags:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -178,7 +180,7 @@ The Advisor alert `Advisor-Cost-Recommendations` and its action group `skycraft-
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-4. Click **Apply**
+5. Click **Apply**
 
 **Note**: If the tags are already there with these values, **Apply** stays greyed out and there is nothing to do (as in Step 1.3.1).
 
@@ -274,21 +276,25 @@ First, try to create a resource group **WITHOUT** the "Environment" tag:
 
 Now create one with the tag:
 
-6. Close the error details, or the form if the Tags tab showed the error, and click **+ Create** again
-7. On the **Basics** tab, fill in:
+6. In Azure Portal, search for **Resource groups**
+7. Click **+ Create**
+
+**Note**: Searching opens the list on top of whatever is still open (the first form or the error details), so there is nothing to close first. After **Create** the Portal may show the first form again; item 11 opens the list the same way.
+
+8. On the **Basics** tab, fill in:
 
 | Field               | Value            |
 | ------------------- | ---------------- |
 | Resource group name | rg-test-with-tag |
 | Region              | Sweden Central   |
 
-8. Click the **Tags** tab and add:
+9. Click the **Tags** tab and add:
 
 | Name        | Value |
 | ----------- | ----- |
 | Environment | Test  |
 
-9. Click **Review + create**, then **Create**
+10. Click **Review + create**, then **Create**
 
 **Expected Result**: Creation succeeds because the required tag is present.
 
@@ -298,14 +304,15 @@ Now create one with the tag:
 
 Finally, delete the test resource group `rg-test-with-tag` (the policy denied `rg-test-no-tag`, so it does not exist):
 
-10. Click **Refresh**, then click **rg-test-with-tag**
-11. Click **Delete resource group**
-12. Fill in the confirmation field:
+11. In Azure Portal, search for **Resource groups**
+12. Click **Refresh**, then click **rg-test-with-tag**
+13. Click **Delete resource group**
+14. Fill in the confirmation field:
 
 - **Enter resource group name to confirm deletion**: `rg-test-with-tag`
 
-13. Click outside the field, then click **Delete**
-14. In the **Delete confirmation** dialog, click **Delete**
+15. Click outside the field, then click **Delete**
+16. In the **Delete confirmation** dialog, click **Delete**
 
 **Note**: The **Delete** button stays greyed out until the name is typed and the field loses focus. That is why you click outside the field first.
 
@@ -490,7 +497,7 @@ Prevent resource creation in unintended regions:
 - **Assignment name**: `Restrict-Azure-Regions`
 - **Description**: `Resources can only be created in Sweden Central and North Europe`
 
-**Note**: The search returns three definitions: Azure Cosmos DB allowed locations, Allowed locations, and Allowed locations for resource groups. Take the one named exactly Allowed locations. As in Step 1.3.5, replace the definition's name that the wizard fills into **Assignment name**.
+**Note**: The search returns several definitions with similar names, such as Azure Cosmos DB allowed locations and Allowed locations for resource groups. Take the one named exactly Allowed locations. As in Step 1.3.5, replace the definition's name that the wizard fills into **Assignment name**.
 
 4. Click the **Parameters** tab and set:
 
@@ -506,8 +513,8 @@ The list is a multi-select with a filter box; with both regions ticked, the fiel
 
 ### Step 1.3.10: View Policy Compliance
 
-1. In **Policy** service, click **Compliance** in left menu
-2. Review the compliance dashboard
+1. In Azure Portal, search for **Policy**
+2. In the left menu, click **Compliance** and review the compliance dashboard
 
 **Expected View**:
 
@@ -528,29 +535,30 @@ The list is a multi-select with a filter box; with both regions ticked, the fiel
 
 **Note**: A role takes about five minutes to take effect after it is granted. Do not start the remediation task sooner than five minutes after Step 1.3.8 (in the Portal, or with the PowerShell or CLI commands there). If the task fails with an authorization error, wait a few minutes and create it again.
 
-5. In the left menu, click **Compliance**
-6. Click **Inherit-Project-Tag**
+5. In Azure Portal, search for **Policy**
+6. In the left menu, click **Compliance**
+7. Click **Inherit-Project-Tag**
 
 **Note**: **Compliance** lists an assignment by its display name, `Inherit-Project-Tag` on every path. An assignment made with the Bicep path or `scripts/Invoke-LabGovernance.ps1` before they used the guide's names shows as `Inherit Project Tag from Resource Group`: click that one instead.
 
-7. Click **Create remediation task**
-8. Click **Remediate**
+8. Click **Create remediation task**
+9. Click **Remediate**
 
 The **New remediation task** page opens with that assignment already selected, so **Remediate** is the only thing to click there.
 
 A task can finish as succeeded without remediating anything, so check its result a few minutes later:
 
-9. In the left menu, click **Remediation**
-10. Click the **Remediation tasks** tab
-11. Click your task, the newest in the list. In the list, its Remediated Resources column reads `1 out of 1`; its details page shows the status Complete and lists the resource it remediated, `advisor-cost-recommendations`. A task that reads `0 out of 0` remediated nothing, even when its status says Complete
-12. In Azure Portal, search for **Resource groups**
-13. Click on **prod-skycraft-swc-rg**
-14. Click on **Advisor-Cost-Recommendations**
-15. In the left menu, click **Tags**
+10. In the breadcrumb at the top of the page, click **Policy | Compliance**, then in the left menu, click **Remediation**
+11. Click the **Remediation tasks** tab
+12. Click your task, the newest in the list. In the list, its Remediated Resources column reads `1 out of 1`; its details page shows the status Complete and lists the resource it remediated, `advisor-cost-recommendations`. A task that reads `0 out of 0` remediated nothing, even when its status says Complete
+13. In Azure Portal, search for **Resource groups**
+14. Click on **prod-skycraft-swc-rg**
+15. Click on **Advisor-Cost-Recommendations**
+16. In the left menu, click **Tags**
 
 **Expected Result**: The Portal confirms with **Remediation task creation succeeded**. Once the task has finished (a few minutes), it lists one remediated resource, the **Tags** page of `Advisor-Cost-Recommendations` shows `Project` = `SkyCraft`, and after the next compliance evaluation `Inherit-Project-Tag` shows the alert as compliant.
 
-**Note**: If the task remediated 0 resources and the alert has no `Project` tag, wait until about ten minutes have passed since **Compliance** first listed the alert as non-compliant under `Inherit-Project-Tag`, then create a new task in the Portal (items 5-15 again). As an alternative, start the new task with the Az PowerShell command below (in Cloud Shell, for example) and check it with items 9-15. If you have run the command before, give the new task another `-Name` (for example `remediate-project-tag-2`) instead of reusing the earlier task's name. On new subscriptions, a task created about four minutes after the first non-compliant listing remediated nothing (2026-10-20), and one created about eleven minutes after it tagged the alert (2026-10-21).
+**Note**: If the task remediated 0 resources and the alert has no `Project` tag, wait until about ten minutes have passed since **Compliance** first listed the alert as non-compliant under `Inherit-Project-Tag`, then create a new task in the Portal (items 5-16 again). As an alternative, start the new task with the Az PowerShell command below (in Cloud Shell, for example) and check it with items 10-16. If you have run the command before, give the new task another `-Name` (for example `remediate-project-tag-2`) instead of reusing the earlier task's name. On new subscriptions, a task created about four minutes after the first non-compliant listing remediated nothing (2026-10-20), and one created about eleven minutes after it tagged the alert (2026-10-21).
 
 The same with Az PowerShell (the `Start-AzPolicyRemediation` cmdlet ships in the Az.PolicyInsights module):
 
@@ -633,16 +641,17 @@ Locks applied at parent scope (subscription/resource group) are inherited by chi
 
 ### Step 1.3.13: Apply CanNotDelete Lock to Platform Resource Group
 
-1. Navigate to **platform-skycraft-swc-rg**
-2. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks** → **+ Add**
-3. Create lock:
+1. In Azure Portal, search for **Resource groups**
+2. Click **platform-skycraft-swc-rg**
+3. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks** → **+ Add**
+4. Create lock:
    - Lock name: `lock-no-delete-platform`
    - Lock type: **Delete**
    - Notes: `Cannot delete resource or child resources.`
 
 **Note**: As in Step 1.3.11, **Lock type** starts at **Read-only**: change it to **Delete**.
 
-4. Click **OK**
+5. Click **OK**
 
 ### Step 1.3.14: Understand Lock Hierarchy and Remove the Two Locks
 
@@ -662,9 +671,14 @@ Locks applied at parent scope (subscription/resource group) are inherited by chi
 
 The locks taught what they were for in Step 1.3.12. Labs 2.1 to 5.3 create and delete resources in `platform-skycraft-swc-rg` and `prod-skycraft-swc-rg`, and a lock on those groups would refuse their cleanups and some of their steps (the Portal's delete of an alert rule or a flow log, for example), so remove both locks now.
 
-1. In `prod-skycraft-swc-rg`, in the left menu, under **Settings** (expand it if it is collapsed), click **Locks**.
-2. Select `lock-no-delete-prod` and click **Delete**, then confirm.
-3. In `platform-skycraft-swc-rg`, do the same for `lock-no-delete-platform`.
+1. In Azure Portal, search for **Resource groups**
+2. Click **prod-skycraft-swc-rg**
+3. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks**.
+4. Select `lock-no-delete-prod` and click **Delete**, then click **Delete** in the **Delete lock** dialog.
+5. In Azure Portal, search for **Resource groups**
+6. Click **platform-skycraft-swc-rg**
+7. In the left menu, under **Settings** (expand it if it is collapsed), click **Locks**.
+8. Select `lock-no-delete-platform` and click **Delete**, then click **Delete** in the **Delete lock** dialog.
 
 **With Az PowerShell**: `Remove-AzResourceLock -ResourceGroupName 'prod-skycraft-swc-rg' -LockName 'lock-no-delete-prod' -Force`, then the same for `platform-skycraft-swc-rg` and `lock-no-delete-platform`.
 
