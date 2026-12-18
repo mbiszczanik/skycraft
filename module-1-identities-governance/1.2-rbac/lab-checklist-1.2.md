@@ -25,7 +25,7 @@
   - Scope: Subscription
   - Type: User
   - Condition: none, so the **Condition** column shows the **Add** link, not **View/Edit** (**Allow user to assign all roles (highly privileged)** on the **Conditions** tab, Step 1.2.4)
-  - Assignment type: Active, Permanent (where the wizard shows an **Assignment type** tab)
+  - Optional (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance): Assignment type Active, Permanent, where the wizard shows an **Assignment type** tab
   - Purpose: Full administrative control
 
 ---

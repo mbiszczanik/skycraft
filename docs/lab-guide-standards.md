@@ -192,6 +192,15 @@ az [command] --name [value] --resource-group [rg] --output table
 - **Screenshots**: Place **after** Expected Result (Instructions → Result → Screenshot)
 - **PowerShell or Portal only**: a step that changes Azure (it clicks **Create**, **Save**, **Apply**, **Add**, **Delete** ...) holds a `powershell` block, or says `Portal only` with the reason (a demo, a test of a deny, a setting no cmdlet sets). `tools/Test-LabConsistency.ps1` (check `ChangeStepCommand`) fails on a step with neither
 
+### Steps That Need Microsoft Entra ID P1 or P2
+
+Learners do not have a paid Microsoft Entra ID license, so anything that needs one is an optional extra. P2 includes P1, so one rule covers both.
+
+- A step, checklist item or completion criterion that needs Microsoft Entra ID P1 or P2 is marked optional and names the license. In a guide, put the mark directly under the step heading: `> **Optional extra: needs Microsoft Entra ID P1.** Without that license, skip this step. No later step depends on it.` In a checklist item or a Lab Summary line, start the line with `Optional (needs Microsoft Entra ID P1):` (or `P2`).
+- No later step, checklist item or `Test-Lab.ps1` check depends on an optional step. A required step that has an optional field (the Assignment type tab) says the field is only for tenants with that license and names it. A check for the optional setting skips with a message when the setting is absent; it never fails because the step was skipped.
+- A feature counts even when the guide does not name its license. Look it up on [Microsoft Entra licensing](https://learn.microsoft.com/entra/fundamentals/licensing) or the feature's own Microsoft Learn page before you write a required step. Examples that need a paid license: self-service password reset for users who forgot a password (P1), dynamic membership groups (P1), Conditional Access (P1), custom Microsoft Entra roles (P1), Privileged Identity Management (P2) and the Assignment type tab of the Azure role assignment wizard (P2 or Microsoft Entra ID Governance). Access reviews and entitlement management split by capability between P2 and Microsoft Entra ID Governance: name the license of the capability the step uses.
+- Theory about paid features stays: Deep Dive text, Knowledge Check questions and `ARCHITECTURE.md` alternatives are exam material, not steps.
+
 ### Check Boxes, Switches and Places
 
 Say the state a control must end in, not the click that gets it there: a box may already be ticked (a Portal default, or a setting a deployment script created). The guide drift tool (`tools/guide-drift/parse.py`, which holds the full rules) reads these shapes and sets the control instead of toggling it:
@@ -305,6 +314,7 @@ Before finalizing any lab guide, verify:
 - [ ] **Infrastructure Deployed** table in Lab Summary
 - [ ] **Closing note** linking lab to broader project
 - [ ] Module navigation links work (← Back + ← Previous + Next →)
+- [ ] Every step, checklist item or completion criterion that needs Microsoft Entra ID P1 or P2 is marked optional with the license named, and no later step depends on it
 - [ ] **No validation commands** (belong in checklist)
 - [ ] **No open-ended reflection questions** (belong in checklist)
 

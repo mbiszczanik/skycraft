@@ -336,7 +336,7 @@ Now assign more specific roles at resource group level for the development team.
    - Click **Select**
    - Click **Next**
 
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -368,7 +368,7 @@ You are still on the **Access control (IAM)** page of `dev-skycraft-swc-rg`.
    - Click **Select**
    - Click **Next**
 
-4. Only if the wizard shows an Assignment type tab:
+4. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -401,7 +401,7 @@ You are still on the **Access control (IAM)** page of `dev-skycraft-swc-rg`.
    - Click **Select**
    - Click **Next**
 
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -436,7 +436,7 @@ For the external partner, grant access only to the shared services resource grou
    - Click **Select**
    - Click **Next**
 
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent

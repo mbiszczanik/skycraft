@@ -473,7 +473,7 @@ If you ran the optional Azure CLI commands of Lab 4.2 (Step 4.2.11), you hold th
    - Click **Next**
 
 6. The **Conditions** tab opens: storage data roles can carry a condition that narrows them, for example to one container. Add no condition here.
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
