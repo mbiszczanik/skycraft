@@ -393,7 +393,7 @@ Answer these questions to verify understanding:
 - ✅ Created identity structure for SkyCraft team (4 users, 3 groups)
 - ✅ Organized team into logical security groups
 - ✅ Configured user properties and reviewed license status
-- ✅ Optional (needs Microsoft Entra ID P1): enabled self-service password reset
+- Optional (needs Microsoft Entra ID P1): enabled self-service password reset
 - ✅ Established external collaboration framework
 
 **Time Spent**: ~3 hours
