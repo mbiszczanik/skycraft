@@ -151,6 +151,9 @@
 .PARAMETER ContextProbe
     Returns the current Azure context. Injectable so the tests stay offline.
 
+.PARAMETER TokenProbe
+    Given an Azure resource type, returns true if the current session can obtain its token.
+
 .PARAMETER PreflightRunner
     Runs the preflight checks. Injectable for the same reason.
 
@@ -284,6 +287,9 @@ param(
     # console; CI has neither credentials nor a human, and a test needing either would never run.
     [Parameter()]
     [scriptblock]$ContextProbe = { Get-AzContext },
+
+    [Parameter()]
+    [scriptblock]$TokenProbe,
 
     [Parameter()]
     [scriptblock]$PreflightRunner,
@@ -536,12 +542,18 @@ Write-Host ''
 # run, and Azure was measured to recover that name rather than refuse it. Treating it as fatal
 # would mean a successful run stopped the next one from ever starting.
 if (-not $PreflightRunner) {
+    $tokenProbeArgument = @{}
+    if ($TokenProbe) { $tokenProbeArgument.TokenProbe = $TokenProbe }
+    $tokenRequirements = @($manifest.TokenRequirements | Where-Object { $_ })
+    $selectedPhaseIds = @($live | ForEach-Object { $_.Id })
     $PreflightRunner = {
         Test-LabCyclePreflight -SubscriptionId $SubscriptionId `
             -Guards $guards `
             -RequireSshKey $requireSshKey `
             -LockPath $LockPath `
-            -ContextProbe $ContextProbe
+            -ContextProbe $ContextProbe `
+            -TokenRequirements $tokenRequirements `
+            -SelectedPhaseIds $selectedPhaseIds @tokenProbeArgument
     }.GetNewClosure()
 }
 

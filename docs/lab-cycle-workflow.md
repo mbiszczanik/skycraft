@@ -23,6 +23,10 @@ It does not replace the Portal pass: the Portal accepts only a person with MFA, 
 - **teardown**: on by default. Off leaves the labs standing for a look in the Portal; tear them down later with `tools/Remove-LabCycle.ps1`.
 - **ops_email**: only for the alert labs (5.1). The run masks it in the log.
 
+Before it prints the plan, the cycle checks that the current Azure PowerShell session can obtain the tokens required by the selected labs. Lab 1.2 (phases `1.2` and `1.2r`) and Lab 5.2 require a Microsoft Graph token. Lab 5.1 requires a Log Analytics token. If a required token is missing or its probe fails or times out, the cycle exits with code 3 and lists the token and all selected phases that need it. The check reports availability only.
+
+For a token-only session, give the workflow's **labs** input (or the script's `-Labs` parameter) an explicit list of phases that the session supports. Omit `1.2`, `1.2r` and `5.2` if Microsoft Graph is unavailable, and omit `5.1` if Log Analytics is unavailable. For example, use `1.3,2.1` if neither token is available and the prerequisites for those phases already exist. The cycle treats dependencies outside the selection as already satisfied.
+
 ## The shared subscription
 
 The course and agent sessions build in the same subscription. Before it changes anything, the run takes the subscription tag `SkyCraftHold` = `<holder> until <UTC time>` with [`tools/Set-LabTenantHold.ps1`](../tools/Set-LabTenantHold.ps1); while another holder's hold has not expired, the run stops as **not executed**. It releases the tag at the end, also after a failure. A hold that was never released expires after its hours. The tag is a convention, not a lock: reading and writing it are two calls, so two holders that start within seconds of each other can both take it. Sessions that build by hand take and release the same tag:

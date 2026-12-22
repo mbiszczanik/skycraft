@@ -487,6 +487,11 @@
     # Recorded rather than omitted. The manifest accounting test requires every .bicepparam in the
     # repository to appear exactly once across Phases and CompileOnly, so a file that quietly stops
     # being deployed cannot also quietly stop being counted.
+    TokenRequirements = @(
+        @{ Name = 'Microsoft Graph'; ResourceTypeName = 'MSGraph'; PhaseIds = @('1.2', '1.2r', '5.2') }
+        @{ Name = 'Log Analytics'; ResourceTypeName = 'OperationalInsights'; PhaseIds = @('5.1') }
+    )
+
     CompileOnly = @(
         @{
             Lab       = 'module-3-compute/3.1-infrastructure-as-code'

@@ -1185,24 +1185,25 @@ function Test-LabCyclePreflight {
 
         Order, and why each earns its place:
           1. subscription   the context holds the id the run was given - see Test-LabCycleSubscription
-          2. deploy perm    the identity holding that context may actually deploy. Right
+          2. lab tokens     the session can obtain every token required by the selected phases
+          3. deploy perm    the identity holding that context may actually deploy. Right
                             subscription and wrong identity passes every other check and then
                             fails an hour in, having already created partial resources
-          3. tools on PATH  standalone bicep, because Az PowerShell compiles .bicep client-side by
+          4. tools on PATH  standalone bicep, because Az PowerShell compiles .bicep client-side by
                             shelling out to a bare 'bicep' and 'az bicep install' puts its copy
                             where only the CLI can see it; pwsh, because every phase is a pwsh
                             child; az, because lab 3.3 builds its image with 'az acr build' and
                             the teardown clears protected items with 'az backup'
-          4. bicep runs     and reports its version, not merely that a file named bicep exists.
+          5. bicep runs     and reports its version, not merely that a file named bicep exists.
                             The version is the one every deployment in the run compiles with
-          5. ssh key        ~/.ssh/skycraft-dev.pub, which lab 3.2 requires
-          6. run lock       no live process is already running a cycle
-          7. leftovers      soft-deleted resources holding names this run needs. A reserved Log
+          6. ssh key        ~/.ssh/skycraft-dev.pub, which lab 3.2 requires
+          7. run lock       no live process is already running a cycle
+          8. leftovers      soft-deleted resources holding names this run needs. A reserved Log
                             Analytics name warns rather than stops: measured on 2026-08-04, Azure
                             recovers the workspace when the same name is redeployed to the same
                             resource group, and lab 5.1's teardown reserves that name on every
                             clean run - so stopping would make a good run block the next one
-          8. pester canary  Pester can still tell a pass from a failure
+          9. pester canary  Pester can still tell a pass from a failure
 
     .PARAMETER SubscriptionId
         The subscription the run is allowed to touch.
@@ -1239,6 +1240,16 @@ function Test-LabCyclePreflight {
         on 2026-08-04 showed an Owner assignment belonging to a different account than the one
         the context was actually using.
 
+    .PARAMETER TokenRequirements
+        Resource types, display names and affected phase IDs from the manifest.
+
+    .PARAMETER SelectedPhaseIds
+        IDs of the phases selected to run.
+
+    .PARAMETER TokenProbe
+        Given an Azure resource type, returns a boolean. Throws on failure or timeout.
+        The default uses the current Azure context and allows 30 seconds per token.
+
     .PARAMETER CanaryProbe
         Returns true when Pester can still assert.
 
@@ -1259,6 +1270,7 @@ function Test-LabCyclePreflight {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'LeftoverProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'PermissionProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'CanaryProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'TokenProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -1336,10 +1348,44 @@ function Test-LabCyclePreflight {
         },
 
         [Parameter()]
-        [scriptblock]$CanaryProbe = { Invoke-LabCycleCanary }
+        [scriptblock]$CanaryProbe = { Invoke-LabCycleCanary },
+
+        [Parameter()]
+        [hashtable[]]$TokenRequirements = @(),
+
+        [Parameter()]
+        [string[]]$SelectedPhaseIds = @(),
+
+        [Parameter()]
+        [scriptblock]$TokenProbe = {
+            param($ResourceTypeName)
+            $context = & $ContextProbe
+            $command = Get-Command Get-AzAccessToken -ErrorAction Stop
+            # A thread job can use the current process's Azure context and token cache.
+            $job = Start-ThreadJob -ScriptBlock {
+                $ProgressPreference = 'SilentlyContinue'
+                [bool](& $using:command -ResourceTypeName $using:ResourceTypeName -DefaultProfile $using:context `
+                    -AsSecureString -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null).Token
+            }
+            try {
+                if (-not (Wait-Job -Job $job -Timeout 30)) {
+                    throw [System.TimeoutException]::new()
+                }
+                Receive-Job -Job $job -ErrorAction Stop
+            }
+            finally {
+                Remove-Job -Job $job -Force -WhatIf:$false -Confirm:$false
+            }
+        }
     )
 
     $results = [System.Collections.Generic.List[hashtable]]::new()
+    $requiredTokens = @(foreach ($requirement in $TokenRequirements) {
+        $labs = @($requirement.PhaseIds | Where-Object { $_ -in $SelectedPhaseIds })
+        if ($labs.Count -gt 0) {
+            @{ Name = $requirement.Name; ResourceTypeName = $requirement.ResourceTypeName; Labs = $labs }
+        }
+    })
 
     # Each check is a scriptblock so the order is a list rather than control flow, and so the loop
     # can stop at the first failure without every check needing its own early return.
@@ -1347,8 +1393,30 @@ function Test-LabCyclePreflight {
         { Test-LabCycleSubscription -SubscriptionId $SubscriptionId -ContextProbe $ContextProbe }
 
         {
-            # Second, because it is the other half of 'am I who I need to be'. The subscription
-            # check proves the context points at the right subscription; this proves the identity
+            if ($requiredTokens.Count -eq 0) { return }
+            $missing = @(foreach ($requirement in $requiredTokens) {
+                $reason = ''
+                try {
+                    $obtained = & {
+                        $ErrorActionPreference = 'Stop'
+                        & $TokenProbe $requirement.ResourceTypeName 3>$null 4>$null 5>$null 6>$null
+                    }
+                    if ($obtained -is [bool] -and $obtained) { continue }
+                }
+                catch [System.TimeoutException] { $reason = ' (probe timed out)' }
+                catch { $reason = ' (probe failed)' }
+                "$($requirement.Name) token missing for labs $($requirement.Labs -join ', ')$reason"
+            })
+            if ($missing.Count -gt 0) {
+                ConvertTo-CheckResult -Name 'lab tokens' -Ok $false -Detail ($missing -join '; ')
+            }
+            else {
+                ConvertTo-CheckResult -Name 'lab tokens' -Ok $true -Detail 'the session provided every required token'
+            }
+        }
+
+        {
+            # The subscription check proves the context points at the right subscription; this proves the identity
             # holding that context can actually deploy into it. On 2026-08-04 the first passed and
             # the second would not have: same id, same tenant, a principal with '*/read'.
             $permissions = @(& $PermissionProbe $SubscriptionId)
@@ -1424,6 +1492,7 @@ function Test-LabCyclePreflight {
 
     foreach ($check in $checks) {
         $result = & $check
+        if ($null -eq $result) { continue }
         $results.Add($result)
         if (-not $result.Ok) { break }
     }
