@@ -2274,7 +2274,7 @@ def find_in_menu(page: Page, label: str) -> Locator | None:
     """The entry called `label` in the menu a click just opened: the newest visible element of role
     menu (a popup is added after the page's own controls), so the toolbar's 'Delete' behind a pane
     is not taken for the row menu's (4.4.4 item 10, #745). None when no menu is open or it holds
-    none; the label is looked for on screen then."""
+    none (the caller then leaves the item unresolved: the page's same-named controls are not the menu's)."""
     menus = visible_across_frames(page, lambda f: f.get_by_role("menu"))
     if not menus:
         return None
@@ -2352,11 +2352,11 @@ def find_exact(page: Page, label: str, field: bool = False, decorated: bool = Tr
     one closest below it is taken (below_place), and one past the heading's section is not
     taken (past_section). Without `within`, a control found by its name is
     refused (Ambiguous) when another button shows the same text (same_name_buttons).
-    `row`: the list row the guide says the control is in (parse.py's "row", #745); its control
-    comes first (find_in_named_row), the lookups above when no row names it.
-    `near`: the text the guide says the control is next to (parse.py's "nextTo", #745); the
-    control in the smallest container that also holds it comes first (find_next_to), the lookups
-    above when no container tells the controls apart.
+    `row`: the list row the guide says the control is in (parse.py's "row", #745): only its control
+    counts (find_in_named_row), None when no row names it; no other row's control is taken.
+    `near`: the text the guide says the control is next to (parse.py's "nextTo", #745): only the
+    control in the smallest container that also holds it counts (find_next_to), None when no
+    container tells the controls apart or holds the text; no other control is taken.
     `role`: the role word after the label in the sentence (parse.py's "roles", #745: 'Click the
     **Check access** tab', then 'Click the **Check access** button'): the one element of that role
     and name comes first, the lookups above when there is none or several.
@@ -2366,13 +2366,9 @@ def find_exact(page: Page, label: str, field: bool = False, decorated: bool = Tr
         found = visible_across_frames(page, lambda f: f.get_by_role("tab", name=label, exact=True))
         return newest_blade(found, False)       # no plain-text fallback: that text may be a button's
     if row is not None and not field:
-        element = find_in_named_row(page, row, label)
-        if element is not None:
-            return element
+        return find_in_named_row(page, row, label)      # the guide's row is a must: no row, no control
     if near is not None and not field:
-        element = find_next_to(page, label, near)
-        if element is not None:
-            return element
+        return find_next_to(page, label, near)          # likewise 'next to X': never another X's control
     if role and not field and not within:
         try:
             element = newest_blade(visible_across_frames(page, lambda f: f.get_by_role(role, name=label, exact=True)), False)
@@ -4619,6 +4615,7 @@ class Runner:
         self.failure_on_screen = False
         record = self.new_record(step, kind, label)
         searched = kind == "search"     # a result of the Portal's search: highlighted, never selected
+        scoped = False                  # the guide names a row, a neighbour or the menu just opened (below)
         if kind == "search" and item.get("scope") == "blade":
             return self.search_in_blade(label, record)
         try:
@@ -4636,16 +4633,20 @@ class Runner:
                                             role_of(item, label))
 
                 element = None
-                if self.menu_opened and kind in ("navigation", "action") and not open_field:
-                    element = find_in_menu(self.page, label)     # its entries, not the page's same-named controls
-                if element is not None:
+                in_menu = self.menu_opened and kind in ("navigation", "action") and not open_field
+                scoped = bool(in_menu or row_of(item, label) or next_to_of(item, label))
+                if in_menu:
+                    # Its entries, not the page's same-named controls: the menu may open late, so the
+                    # lookup waits; a menu or entry that never shows leaves the item unresolved.
+                    element = in_time(self.page, lambda: find_in_menu(self.page, label))
+                if element is not None or in_menu:
                     pass
                 elif self.open_list is not None and kind in ("navigation", "action") and not open_field:
                     self.list_consulted = True
                     element = find_in_list(self.page, self.open_list, label)
                 elif self.listed is not None and kind in ("navigation", "action") and not open_field:
                     element = self.find_in_reopened(self.listed, label)
-                if element is None:
+                if element is None and not in_menu:
                     look = renew()
                     if form_start and not self.recorded(step, item, label):
                         element = self.find_form(step, item, label, value or "", look, renew)
@@ -4680,11 +4681,14 @@ class Runner:
             candidates = [Candidate(role=c.role, name=self.redactor.redact(c.name), count=c.count,
                                     in_entry=c.in_entry, names_entry=c.names_entry)
                           for c in candidates_on_screen(self.page)]
-            same = self.same_after_restore(candidates, label)
+            same = None if scoped else self.same_after_restore(candidates, label)
             if same is not None:
                 decision = Decision(kind="use", name=same.name, role=same.role, decided_by="exact")
             else:
-                decision = decide(step, item, label, candidates, self.deciders)
+                # A control the guide scoped (row, neighbour, menu) that is not there is the person's call:
+                # no recording or model may pick another one's.
+                decision = decide(step, item, label, candidates,
+                                  [d for d in self.deciders if isinstance(d, HumanDecider)] if scoped else self.deciders)
             if decision.decided_by == "human":
                 if decision.name and not decision.workaround and not self.recordable(decision.name):
                     # The rule a typed result text follows (#212, #315): a name the recording

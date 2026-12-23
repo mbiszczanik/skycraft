@@ -3955,14 +3955,44 @@ class FindOnScreenTests(RunnerTestCase):
             with self.assertRaises(run.Ambiguous):
                 run.find_exact(FakePage(), "Rotate key")
 
-    def test_no_container_that_tells_the_controls_apart_leaves_the_lookup_as_it_was(self) -> None:
+    def test_no_container_that_tells_the_controls_apart_finds_nothing_never_a_page_wide_match(self) -> None:
         screen = Screen(("button", "Rotate key", ScreenNode()), ("button", "Rotate key", ScreenNode()))
         with mock.patch.object(run, "all_frames", lambda page: [screen]):
-            with self.assertRaises(run.Ambiguous):
-                run.find_exact(FakePage(), "Rotate key", near="key1")
+            self.assertIsNone(run.find_exact(FakePage(), "Rotate key", near="key1"))
         lone = ScreenNode()
         with mock.patch.object(run, "all_frames", lambda page: [Screen(("button", "Manage", lone))]):
-            self.assertIs(run.find_exact(FakePage(), "Manage", near="Public network access"), lone)
+            self.assertIsNone(run.find_exact(FakePage(), "Manage", near="Public network access"))
+            self.assertIs(run.find_exact(FakePage(), "Manage"), lone)
+
+    def test_the_named_neighbours_control_missing_leaves_the_item_unresolved_with_no_click_on_another(self) -> None:
+        # Review of 9960534: with key1's control missing and key2's visible, 'next to key1' took key2's.
+        key2 = ScreenNode()
+        key2.around = "key2 Last rotated"
+        screen = Screen(("button", "Rotate key", key2))
+        item = {"kind": "action", "labels": ["Rotate key"], "nextTo": "key1", "line": 1}
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIsNone(run.find_exact(FakePage(), "Rotate key", near="key1"))
+        record, r = self.act(screen, item, "Rotate key")
+        self.assertEqual((record["outcome"], key2.clicked), ("unknown", 0))
+
+    def test_a_named_row_without_the_control_leaves_the_item_unresolved_with_no_click_on_another_row(self) -> None:
+        # Review of 9960534: a missing named row resolved to another row's lone menu button.
+        other = ScreenNode()
+        screen = Screen(("row", "Select row $logs Private Available",
+                         ScreenNode(children=Screen(("rowheader", "$logs", ScreenNode()), ("button", "...", other)))))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIsNone(run.find_exact(FakePage(), "...", row="dev-assets"))
+        item = {"kind": "action", "labels": ["...", "Access policy"], "row": "dev-assets", "line": 1}
+        record, _ = self.act(screen, item, "...")
+        self.assertEqual((record["outcome"], other.clicked), ("unknown", 0))
+
+    def test_a_scoped_item_that_is_not_found_is_never_given_to_a_recording_or_a_page_wide_name(self) -> None:
+        wrong = ScreenNode()
+        screen = Screen(("button", "Rotate key", wrong))
+        item = {"kind": "action", "labels": ["Rotate key"], "nextTo": "key1", "line": 1}
+        with mock.patch.object(run, "decide", side_effect=lambda *a: run.Decision(kind="skip", decided_by="human")) as decided:
+            self.act(screen, item, "Rotate key")
+        self.assertEqual([type(d) for d in decided.call_args.args[4]], [run.HumanDecider])
 
     def test_the_neighbour_belongs_to_the_first_label_only(self) -> None:
         item = {"labels": ["Manage", "Save"], "nextTo": "Public network access"}
@@ -8631,11 +8661,28 @@ class OpenedListTests(RunnerTestCase):
         self.assertTrue(done)
         self.assertEqual((dots.clicked, entry.clicked, toolbar.clicked), (1, 1, 0))
 
-    def test_without_a_menu_open_the_label_is_looked_for_on_screen_as_before(self) -> None:
+    def test_a_menu_that_never_opens_leaves_the_entry_unresolved_and_the_toolbars_same_name_unclicked(self) -> None:
+        # Review of 9960534: a late or failed menu opening selected the background toolbar's Delete.
         toolbar, dots = ScreenNode(), ScreenNode()
         screen = Screen(("menuitem", "Delete", toolbar), ("button", "...", dots))     # the click opens nothing
         r, done = self.perform(screen, [{"kind": "action", "labels": ["...", "Delete"], "line": 9}])
-        self.assertEqual((done, toolbar.clicked), (True, 1))
+        self.assertEqual((done, dots.clicked, toolbar.clicked), (False, 1, 0))
+
+    def test_a_menu_that_opens_late_is_waited_for(self) -> None:
+        toolbar, entry, dots = ScreenNode(), ScreenNode(), ScreenNode()
+        screen = Screen(("menuitem", "Delete", toolbar), ("button", "...", dots))
+        shown = {"calls": 0}
+        menu = ("menu", "", ScreenNode(children=Screen(("menuitem", "Delete", entry))))
+        original = run.find_in_menu
+
+        def late(page, label):
+            shown["calls"] += 1
+            if shown["calls"] == 3:
+                screen.add(menu)
+            return original(page, label)
+        with mock.patch.object(run, "find_in_menu", late):
+            r, done = self.perform(screen, [{"kind": "action", "labels": ["...", "Delete"], "line": 9}])
+        self.assertEqual((done, entry.clicked, toolbar.clicked), (True, 1, 0))
 
     def test_close_is_the_newest_panes_close_content_button(self) -> None:
         # 4.4.4 item 8 (#745): the pane's X is named "Close content 'Generate SAS'".

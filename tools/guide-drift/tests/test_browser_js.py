@@ -150,10 +150,9 @@ class NextToTests(BrowserTestCase):
         with self.assertRaises(run.Ambiguous):
             run.find_exact(self.page, "Rotate key")
 
-    def test_a_container_of_both_keys_tells_nothing_and_the_old_lookup_is_ambiguous(self) -> None:
+    def test_a_container_of_both_keys_tells_nothing_and_finds_no_control(self) -> None:
         self.show('<div>key1 key2<button>Rotate key</button><button>Rotate key</button></div>')
-        with self.assertRaises(run.Ambiguous):
-            run.find_exact(self.page, "Rotate key", near="key1")
+        self.assertIsNone(run.find_exact(self.page, "Rotate key", near="key1"))
 
     def test_a_cards_layout_with_the_text_in_a_heading_works_too(self) -> None:
         self.show('<section><h4>key1</h4><div><div><button id=r1>Rotate key</button></div></div></section>'
