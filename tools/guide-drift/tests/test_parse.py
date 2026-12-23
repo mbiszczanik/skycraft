@@ -1444,6 +1444,107 @@ class YourSubscriptionTests(unittest.TestCase):
                 self.assertNotIn("[yoursubscription]", (item or {}).get("labels", []))
 
 
+class SecondControlSentenceTests(unittest.TestCase):
+    """'The page has a second **X**' describes the page: its bold is no step (4.4.2, 4.4.3)."""
+
+    MANAGE = ("Next to *Public network access*, click **Manage**. The *Public network access* page opens. "
+              "The page has a second **Manage**, under *Resource settings*; use the one next to "
+              "*Public network access*.")
+
+    def test_the_second_control_the_page_has_is_not_a_second_label(self) -> None:
+        self.assertEqual(parse.list_item(self.MANAGE, 3), {"kind": "action", "labels": ["Manage"], "nextTo": "Public network access", "line": 3})
+        item = parse.list_item("Under **Stored access policies**, click **+ Add policy**. The *Add policy* pane "
+                               "opens. The page has a second **+ Add policy**, under **Immutable blob "
+                               "storage**: it creates a retention policy. Do not use it.", 7)
+        self.assertEqual(item["labels"], ["+ Add policy"])
+
+    def test_the_same_words_without_a_full_stop_before_them_or_another_subject_are_left_alone(self) -> None:
+        for text in ("Click **Save**, the page has a second **Save**", "Click **Next**. Then click **Review + create**"):
+            with self.subTest(text=text):
+                self.assertEqual(len(parse.list_item(text, 7)["labels"]), 2)
+
+    def test_the_guide_items_of_4_4_name_each_control_once(self) -> None:
+        guide = parse.parse_guide(Path(__file__).resolve().parents[3] / "module-4-storage" / "4.4-storage-security"
+                                  / "lab-guide-4.4.md")
+        labels = {item["line"]: item["labels"] for step in guide["steps"] for item in step["items"]
+                  if "labels" in item}
+        self.assertEqual(labels[203], ["Manage"])
+        self.assertEqual(labels[283], ["+ Add policy"])
+
+
+class RowItemTests(unittest.TestCase):
+    """'On the `dev-assets` row, click **...** (More)' names the list row whose control is clicked (4.4, #745)."""
+
+    def test_the_row_before_the_first_label_is_the_items_row(self) -> None:
+        for text, row in (("In the containers list, on the `dev-assets` row, click **...** (More), then **Access policy**."
+                           " You do not need to open the container first.", "dev-assets"),
+                          ("On the `DevRevokePolicy` row, click **...** (More), then **Delete**", "DevRevokePolicy"),
+                          ("Back in the Portal, on the `dev-assets` row of the containers list, click **...** (More), "
+                           "then **Access policy**", "dev-assets")):
+            with self.subTest(text=text):
+                self.assertEqual(parse.list_item(text, 7)["row"], row)
+
+    def test_an_item_with_no_row_before_its_label_has_none(self) -> None:
+        for text in ("Click **...** (More), then **Delete**", "Click **Save**, then check the `dev-assets` row",
+                     "Click **Save**. On the `dev-assets` row you see the policy."):
+            with self.subTest(text=text):
+                self.assertNotIn("row", parse.list_item(text, 7))
+
+    def test_the_guide_items_of_4_4_with_dots_name_their_row(self) -> None:
+        guide = parse.parse_guide(Path(__file__).resolve().parents[3] / "module-4-storage" / "4.4-storage-security"
+                                  / "lab-guide-4.4.md")
+        rows = {item["line"]: item.get("row") for step in guide["steps"] for item in step["items"]
+                if "..." in item.get("labels", [])}
+        self.assertEqual(rows, {282: "dev-assets", 328: "dev-assets", 348: "dev-assets", 349: "DevRevokePolicy"})
+
+
+class RoleWordTests(unittest.TestCase):
+    """'Click the **Check access** tab' and 'Click the **Check access** button' (1.2.10) name the role of the label (#745)."""
+
+    def test_the_word_after_a_label_is_its_role(self) -> None:
+        for text, roles in (("Click the **Check access** tab", ["tab"]), ("Click the **Check access** button", ["button"]),
+                            ("Click the **Edit** link", ["link"]), ("Click the **Share** menu item", ["menuitem"]),
+                            ("Click **Basics** tab, then **Next**", ["tab", None])):
+            with self.subTest(text=text):
+                self.assertEqual(parse.list_item(text, 7)["roles"], roles)
+
+    def test_a_label_with_no_role_word_has_no_roles(self) -> None:
+        for text in ("Click **Check access**", "Click **Save** button of the toolbar", "Click the **Basics** tabs"):
+            with self.subTest(text=text):
+                self.assertNotIn("roles", parse.list_item(text, 7))
+
+    def test_the_two_check_access_items_of_step_1_2_10_name_a_tab_and_a_button(self) -> None:
+        guide = parse.parse_guide(Path(__file__).resolve().parents[3] / "module-1-identities-governance" / "1.2-rbac"
+                                  / "lab-guide-1.2.md")
+        roles = {item["line"]: item["roles"] for step in guide["steps"] if step["id"] == "1.2.10" for item in step["items"]
+                 if "roles" in item}
+        self.assertEqual(roles, {462: ["tab"], 463: ["button"]})
+
+
+class NextToItemTests(unittest.TestCase):
+    """'Next to `key1`, click **Rotate key**' names the text the control is next to (4.4.5, #745)."""
+
+    def test_the_text_before_the_first_label_is_what_the_control_is_next_to(self) -> None:
+        for text, near in (("Next to `key1`, click **Rotate key**", "key1"),
+                           ("On the *Access keys* page of `acct`, next to `key2`, click **Rotate key**", "key2"),
+                           ("Next to *Public network access* (it shows *Enabled*), click **Manage**.", "Public network access"),
+                           ("Next to key1, click **Rotate key**", "key1")):
+            with self.subTest(text=text):
+                self.assertEqual(parse.list_item(text, 7)["nextTo"], near)
+
+    def test_other_phrasing_names_no_neighbour(self) -> None:
+        for text in ("Click **Save** next to `key1`", "Under **key1**, click **Show** next to _Key_",
+                     "Click **Rotate key**. Next to `key1` you see the date."):
+            with self.subTest(text=text):
+                self.assertNotIn("nextTo", parse.list_item(text, 7))
+
+    def test_the_4_4_guide_items_with_next_to_name_their_neighbour(self) -> None:
+        guide = parse.parse_guide(Path(__file__).resolve().parents[3] / "module-4-storage" / "4.4-storage-security"
+                                  / "lab-guide-4.4.md")
+        near = {item["line"]: item["nextTo"] for step in guide["steps"] for item in step["items"] if "nextTo" in item}
+        self.assertEqual(near, {203: "Public network access", 401: "key1", 419: "key2", 509: "Authentication method"})
+
+
 class DateRangeButtonTests(unittest.TestCase):
     """A control the guide names only by its role and what it shows is opened by the runner (#716)."""
 
@@ -1526,7 +1627,8 @@ class UnderPlaceTests(unittest.TestCase):
                 ("Click **Containers** under **Data storage**", ["Containers"]),                               # 4.2.2
                 ("Click **Containers** under the **Data storage** group.", ["Containers"])):
             with self.subTest(text=text):
-                self.assertEqual(without_place(self.item(text)), {"kind": "action", "labels": labels, "line": 7})
+                self.assertEqual(without_place(self.item(text)), {"kind": "action", "labels": labels, "line": 7,
+                                                                   **({"roles": [None, None, "tab"]} if "General settings" in labels else {})})
 
     def test_an_item_that_names_only_a_place_is_no_item(self) -> None:
         self.assertIsNone(self.item("Under **Blob access tier (default)**, select the desired tier"))   # 4.2.4
@@ -1539,14 +1641,49 @@ class UnderPlaceTests(unittest.TestCase):
         # A tab is clicked to show what is under it.
         for text, item in (
                 ("Under the **Advanced** tab, check **Enable hierarchical namespace**",
-                 {"kind": "action", "labels": ["Advanced", "Enable hierarchical namespace"], "checked": [1]}),
+                 {"kind": "action", "labels": ["Advanced", "Enable hierarchical namespace"], "checked": [1],
+                  "roles": ["tab", None]}),
                 ("Under **Networking** tab, select **Public endpoint**",
-                 {"kind": "action", "labels": ["Networking", "Public endpoint"]}),
+                 {"kind": "action", "labels": ["Networking", "Public endpoint"], "roles": ["tab", None]}),
                 ("Under the **Basics** tabs, click **Next**", {"kind": "action", "labels": ["Basics", "Next"]}),
                 ("Under **Settings** tabular data, click **Next**",
                  {"kind": "action", "labels": ["Next"], "within": "Settings"})):
             with self.subTest(text=text):
                 self.assertEqual(self.item(text), {**item, "line": 7})
+
+    def test_a_label_that_repeats_and_is_named_a_tab_once_carries_the_tab_s_index(self) -> None:
+        # 1.2.4, 1.2.6 to 1.2.9: the tab and the wizard's button are named the same.
+        self.assertEqual(self.item("Click the **Review + assign** tab, then click **Review + assign**"),
+                         {"kind": "action", "labels": ["Review + assign", "Review + assign"], "roles": ["tab", None],
+                          "tabs": [0], "line": 7})
+
+    def test_no_tab_index_without_a_repeated_label(self) -> None:
+        for text in ("Click the **Review + assign** tab", "Click the **Members** tab, then click **Next**",
+                     "Three tabs: **ARM** and **Bicep**; this section works with the **ARM** tab",   # 3.1.1
+                     "Click **Delete**, then **Delete** in the dialog",                       # 1.3.14: two buttons
+                     "Click **Upload**, then **Upload** (the Overwrite box is ticked)"):
+            with self.subTest(text=text):
+                self.assertNotIn("tabs", self.item(text))
+
+    def test_your_own_account_is_the_signed_in_accounts_token(self) -> None:
+        # 4.4.7: no bold label; the runner finds the account by its display name (#745).
+        self.assertEqual(self.item("Search for your own account (the one you are signed in with)"),
+                         {"kind": "search", "labels": ["[youraccount]"], "scope": "blade", "line": 7})
+        for text in ("Click your account", "Select your account.", "click your account"):
+            with self.subTest(text=text):
+                self.assertEqual(self.item(text), {"kind": "action", "labels": ["[youraccount]"], "line": 7})
+
+    def test_other_account_sentences_are_read_as_before(self) -> None:
+        for text in ("Click your account name in the top bar", "Search for your subscription", "Click your accounts"):
+            with self.subTest(text=text):
+                self.assertNotIn("[youraccount]", str(self.item(text)))
+
+    def test_only_step_4_4_7_has_the_account_token(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        found = [(step["id"], item["kind"]) for guide in sorted(root.glob("module-*/*/lab-guide-*.md"))
+                 for step in parse.parse_guide(guide)["steps"] for item in step["items"]
+                 if item.get("labels") == ["[youraccount]"]]
+        self.assertEqual(found, [("4.4.7", "search"), ("4.4.7", "action")])
 
     def test_an_action_under_a_place_names_the_place_it_is_below(self) -> None:
         # Step 2.2.10 item 4: two 'Create new' links are on the form, the one below the public IP wanted (#703).
@@ -1877,6 +2014,99 @@ class ProseValueTests(unittest.TestCase):
                                 self.assertIsNone(parse.CONDITIONAL.match(parse.LIST_ITEM.match(line)["text"]))
                                 self.assertIn((number, m["label"], m["value"]), fields)
         self.assertGreaterEqual(found, 2)          # a sweep that reads nothing proves nothing
+
+
+class SelectOptionsRowTests(unittest.TestCase):
+    """A field row that says 'Select **A** and **B** only' picks options of a multi-select list
+    (4.4.3's Permissions, #745): a navigation item that opens the field and sets each bold name."""
+
+    def guide(self, value: str) -> str:
+        return ("### Step 9.9.1: Policy\n\n8. Fill in:\n\n| Field | Value |\n| ----- | ----- |\n"
+                f"| Permissions | {value} |\n| Start time | leave empty |\n")
+
+    def test_the_bold_names_are_the_options_set_checked_and_never_clicked(self) -> None:
+        items = step_items(self.guide("Select **Read** and **List** only"))
+        self.assertEqual(items[0], {"kind": "navigation", "field": "Permissions", "labels": ["Read", "List"],
+                                    "checked": [0, 1], "stateOnly": [0, 1], "line": 7, "only": True})
+        self.assertEqual(items[1]["kind"], "field")
+
+    def test_without_only_the_item_does_not_say_so_and_commas_list_the_names(self) -> None:
+        item = step_items(self.guide("Select **Read**, **Write** and **List**"))[0]
+        self.assertEqual((item["labels"], "only" in item), (["Read", "Write", "List"], False))
+
+    def test_any_other_value_stays_a_field(self) -> None:
+        for value in ("Select your permissions", "Select **Read** or **List**", "`Read`"):
+            with self.subTest(value=value):
+                self.assertEqual(step_items(self.guide(value))[0]["kind"], "field")
+
+
+class OnlyIfTabTests(unittest.TestCase):
+    """'Only if the wizard shows an Assignment type tab:' governs the items nested under it (#745)."""
+
+    GUIDE = (
+        "### Step 9.9.1: Assign\n"
+        "\n"
+        "1. On the **Members** tab:\n"
+        "\n"
+        "   - **Assign access to**: User, group, or service principal\n"
+        "\n"
+        "2. Only if the wizard shows an Assignment type tab (see above):\n"
+        "\n"
+        "   - **Assignment type**: Active\n"
+        "   - **Assignment duration**: Permanent\n"
+        "\n"
+        "3. Click the **Review + assign** tab, then click **Review + assign**\n")
+
+    def test_the_items_nested_under_the_lead_carry_its_tab_and_no_other_does(self) -> None:
+        items = step_items(self.GUIDE)
+        self.assertEqual([(i.get("label") or i["labels"][0], i.get("onlyIf")) for i in items],
+                         [("Members", None), ("Assign access to", None),
+                          ("Assignment type", {"tab": "Assignment type"}),
+                          ("Assignment duration", {"tab": "Assignment type"}),
+                          ("Review + assign", None)])
+
+    def test_a_table_under_the_lead_is_governed_too(self) -> None:
+        items = step_items("### Step 9.9.1: Assign\n\n1. Only if the wizard shows an Assignment type tab:\n\n"
+                           "   | Field | Value |\n   |---|---|\n   | Assignment type | Active |\n\n2. Click **Next**\n")
+        self.assertEqual([(i["kind"], i.get("onlyIf")) for i in items],
+                         [("field", {"tab": "Assignment type"}), ("action", None)])
+
+    def test_other_only_if_items_are_read_as_before(self) -> None:
+        for lead in ("Only if `dev-assets` is not in the containers list: click **+ Add container**.",   # no target
+                     "Only if you leave the course here: remove the endpoints",
+                     "Only if the wizard shows an Assignment type tab, click **Next**"):
+            with self.subTest(lead=lead):
+                items = step_items(f"### Step 9.9.1: X\n\n1. {lead}\n2. Click **Next**\n")
+                self.assertTrue(all("onlyIf" not in item for item in items))
+
+    LISTED = (
+        "### Step 9.9.1: Container\n\n"
+        "1. Select `acct` → **Containers**\n"
+        "2. Only if `dev-assets` is not in the containers list: click **+ Add container**. If it is there "
+        "already - from an earlier run - go on to item 5.\n\n"
+        "   A note about the name.\n\n"
+        "3. In the *New container* pane, fill in:\n\n"
+        "| Field | Value |\n| ----- | ----- |\n| Name  | `dev-assets` |\n\n"
+        "4. Click **Create**\n"
+        "5. On the `dev-assets` row, click **...** (More)\n")
+
+    def test_the_items_up_to_the_target_carry_the_resource_and_the_lead_s_line(self) -> None:
+        gate = {"absent": "dev-assets", "lead": 4}
+        self.assertEqual([(i.get("label") or i["labels"][0], i.get("onlyIf")) for i in step_items(self.LISTED)],
+                         [("acct", None), ("+ Add container", gate), ("Name", gate),
+                          ("Create", gate), ("...", None)])
+
+    def test_the_guides_gate_the_assignment_type_fields_and_the_missing_container_and_nothing_else(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        found = {}
+        for guide in sorted(root.glob("module-*/*/lab-guide-*.md")):
+            for step in parse.parse_guide(guide)["steps"]:
+                for item in step["items"]:
+                    if "onlyIf" in item:
+                        found.setdefault(step["id"], []).append(item.get("label") or item["labels"][0])
+        self.assertEqual(found, {**{step: ["Assignment type", "Assignment duration"]
+                                    for step in ("1.2.4", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "4.4.7")},
+                                 "4.4.3": ["+ Add container", "Name", "Create"]})
 
 
 if __name__ == "__main__":

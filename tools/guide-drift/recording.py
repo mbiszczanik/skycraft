@@ -31,6 +31,7 @@ tests (tools/guide-drift/tests/test_redact.py) run on the CI runner, which has n
                        for ('"lateLabels": {"<label>": <minutes>}', #342), or None
   late_label_problems  every 'lateLabels' entry that is not whole minutes from 1 to 60, or no label of its step (run.py
                        refuses to start on one, as for a skip without a reason)
+  account_steps        the steps a run performs whose labels hold '[youraccount]' (#745)
   subscription_steps   the steps a run performs whose labels hold '[yoursubscription]' (run.py
                        refuses to start on one without the subscription's name, #342)
   view_blade           the blade part of a recorded view, what a step's start is compared by (#207)
@@ -58,6 +59,7 @@ tests (tools/guide-drift/tests/test_redact.py) run on the CI runner, which has n
 """
 from __future__ import annotations
 
+import datetime as dt
 import difflib
 import json
 import os
@@ -88,6 +90,17 @@ ADDRESS_ENV = frozenset({"SKYCRAFT_GUIDE_DRIFT_GUEST_EMAIL", "SKYCRAFT_GUIDE_DRI
 # refuses a placeholder or valueOverride that does, and typed_secrets masks it in every run log
 # whether or not the recording refers to it.
 SUBSCRIPTION_ENV = "SKYCRAFT_GUIDE_DRIFT_SUBSCRIPTION"
+# The display name of the signed-in account (#745), set by Invoke-GuideDrift.ps1: the members pane
+# lists it as 'Name(Guest) <address>', and the guide's 'Search for your own account' / 'Click your
+# account' (parse.py's ACCOUNT_TOKEN, Redactor.ACCOUNT) are looked up by it. Like the subscription's
+# name it is identifying: no recording may read it (env_override_problems), and typed_secrets masks
+# it in every run log.
+ACCOUNT_ENV = "SKYCRAFT_GUIDE_DRIFT_ACCOUNT"
+
+
+def account_display_name() -> str:
+    """The signed-in account's display name (ACCOUNT_ENV), '' when it is not set."""
+    return os.environ.get(ACCOUNT_ENV, "").strip()
 # The guides' spellings of the field's value: '[Your subscription]', '[Your Subscription]' and a
 # bare 'Your subscription'; the whole value, in any case.
 SUBSCRIPTION_VALUE = re.compile(r"\s*(?:\[\s*your subscription\s*\]|your subscription)\s*", re.IGNORECASE)
@@ -221,13 +234,14 @@ class Redactor:
     NAME = "[tenantname]"
     PREFIX = "[yourtenant]"
     SUBSCRIPTION = "[yoursubscription]"
+    ACCOUNT = "[youraccount]"
     # Every fixed token above; an address from the environment becomes its '${NAME}' (ENV_REF).
     # A new token goes here too, so that REDACTION_TOKENS covers it (#211).
-    TOKENS = frozenset({DOMAIN, TENANT, NAME, PREFIX, SUBSCRIPTION})
+    TOKENS = frozenset({DOMAIN, TENANT, NAME, PREFIX, SUBSCRIPTION, ACCOUNT})
     PREFIX_MIN = 4
 
     def __init__(self, domain: str, tenant_id: str, secrets: dict[str, str] | None = None,
-                 tenant_name: str = "", subscription_name: str = "") -> None:
+                 tenant_name: str = "", subscription_name: str = "", account_name: str = "") -> None:
         # The Portal shows domains in lower case; restore() must give back what is on screen.
         self.domain = domain.lower()
         self.tenant_id = tenant_id.lower()
@@ -246,7 +260,8 @@ class Redactor:
         # and the subscription's name go before the prefix they often contain ('Contoso Ltd' in
         # contoso.onmicrosoft.com), the longer of the two first, so one that holds the other
         # ('Contoso Ltd Production' and 'Contoso Ltd') is redacted whole (block review of #640).
-        names = [(tenant_name.strip(), self.NAME), (subscription_name.strip(), self.SUBSCRIPTION)]
+        names = [(tenant_name.strip(), self.NAME), (subscription_name.strip(), self.SUBSCRIPTION),
+                 (account_name.strip(), self.ACCOUNT)]
         for text, token in sorted(names, key=lambda pair: -len(pair[0])):
             if len(text) >= self.PREFIX_MIN:
                 self._pairs.append((re.compile(rf"(?<![\w-]){re.escape(text)}(?![\w-])", re.IGNORECASE),
@@ -522,6 +537,18 @@ def late_label_problems(recording: dict, steps: dict | None = None) -> list[str]
     return problems
 
 
+def account_steps(steps: dict, recording: dict) -> list[str]:
+    """The ids of the steps a run performs with a label that holds Redactor.ACCOUNT, the guide's
+    '[youraccount]' ('Search for your own account', 4.4.7, #745). Only the signed-in account's
+    display name (ACCOUNT_ENV) finds such a label (Redactor.restore) and keeps it out of what the
+    run writes; run.py refuses to start (254) when this is not empty and the name is missing or
+    too short to redact (Redactor.PREFIX_MIN)."""
+    return [step["id"] for step in steps.get("steps", [])
+            if step.get("portal") and skip_reason(recording, step["id"]) is None
+            and any(Redactor.ACCOUNT in label for item in step.get("items", ())
+                    for label in item.get("labels", ()))]
+
+
 def subscription_steps(steps: dict, recording: dict) -> list[str]:
     """The ids of the steps a run performs (a portal part, no 'skip' in the recording) with a label
     that holds Redactor.SUBSCRIPTION, the guide's '[yoursubscription]' (1.3.18 item 2, #342). Only
@@ -611,11 +638,30 @@ def subscription_name(text: str) -> str | None:
     return name if name.strip() and SUBSCRIPTION_VALUE.fullmatch(text) else None
 
 
+def local_now() -> dt.datetime:
+    """The current date and time in the computer's time zone."""
+    return dt.datetime.now().astimezone()
+
+
+def moving_values(text: str) -> str:
+    """`text` with the run-time tokens replaced (#745), as a valueOverride of a date or a time
+    holds them: '[tomorrow]' the next day's date, '[today]' today's, as the Portal's en-US date
+    boxes show them ('12/24/2026'), and '[now]' the time ('3:07:09 PM'), all in the local time
+    zone, so a guide's 'Enter tomorrow's date and the current time' is '[tomorrow]' and '[now]'
+    in two valueOverrides or '[tomorrow] [now]' in one."""
+    if "[" not in text:
+        return text
+    now = local_now()
+    for token, moment in (("[today]", now), ("[tomorrow]", now + dt.timedelta(days=1))):
+        text = text.replace(token, moment.strftime("%m/%d/%Y"))
+    return text.replace("[now]", now.strftime("%I:%M:%S %p").lstrip("0"))
+
+
 def resolve_value(recording: dict, step: dict, label: str, value: str) -> str:
     override = value_override(recording, step, label)
     if override is not None:
-        return expand_env(override)
-    filled = fill_placeholders(recording, value)
+        return moving_values(expand_env(override))
+    filled = moving_values(fill_placeholders(recording, value))
     name = subscription_name(filled)
     return filled if name is None else name
 
@@ -833,7 +879,7 @@ def typed_secrets(recording: dict, steps: dict) -> set[str]:
                         if value.strip() and value_action(value) == "type" and not only_checkbox_state(value)}
     shown = {token[2:-1] for token in env_secrets(recording)} | {TENANT_PREFIX_ENV}
     # The subscription's name is masked even when no recording refers to it: the built-in does.
-    secrets |= {os.environ[name] for name in (env_names(recording) | {SUBSCRIPTION_ENV}) - shown
+    secrets |= {os.environ[name] for name in (env_names(recording) | {SUBSCRIPTION_ENV, ACCOUNT_ENV}) - shown
                 if os.environ.get(name, "").strip()}
     return secrets
 

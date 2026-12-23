@@ -155,6 +155,25 @@ class NothingToSaveTests(RunnerTestCase):
                 record = self.act("All", element)
                 self.assertEqual((record["outcome"], record["observed"], element.clicked), ("match", "already set", 0))
 
+    def test_a_label_the_sentence_names_a_tab_is_looked_up_as_a_tab_and_a_selected_one_is_not_clicked(self) -> None:
+        # 1.2.4: 'Click the **Review + assign** tab, then click **Review + assign**'.
+        item = {"kind": "action", "labels": ["Review + assign", "Review + assign"], "tabs": [0], "line": 3}
+        tab, button = FakeElement(), FakeElement()
+        tab.attributes["aria-selected"] = "true"
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        seen = []
+
+        def find(page, label, **where):
+            seen.append(bool(where.get("tab")))
+            return tab if where.get("tab") else button
+
+        step = {**self.STEP, "items": [item]}
+        with mock.patch.object(run, "find_exact", side_effect=find), \
+                mock.patch.object(run, "candidates_on_screen", return_value=[]):
+            done = self.quietly(lambda: r.run_step(step))
+        self.assertTrue(done)
+        self.assertEqual((seen, tab.clicked, button.clicked), ([True, False], 0, 1))
+
     def test_an_option_that_is_not_selected_is_clicked(self) -> None:
         element = FakeElement()
         element.attributes["aria-pressed"] = "false"
@@ -785,6 +804,14 @@ class SummaryTests(RunnerTestCase):
         summary = (self.r.run_dir / "summary.md").read_text(encoding="utf-8")
         self.assertIn("## skipped (2)\n- step 9.9.2 skipped after it failed: no spare licences\n"
                       "- step 9.9.2 skipped on resume\n", summary)
+
+    def test_finish_lists_a_conditional_item_that_was_not_exercised_with_its_reason(self) -> None:
+        reason = "conditional, not present in this tenant: the wizard shows no 'Assignment type' tab"
+        self.add("field", "Assignment type", outcome="skipped", skippedBecause="9.9.2", category=run.CONDITIONAL_SKIP,
+                 observed=reason)
+        self.assertEqual(self.quietly(self.r.finish), 0)        # not a finding: the case is not in this tenant
+        summary = (self.r.run_dir / "summary.md").read_text(encoding="utf-8")
+        self.assertIn(f"## skipped (1)\n- step 9.9.2 **Assignment type** skipped, conditional: {reason}\n", summary)
 
     def test_finish_lists_unconfirmed_searches_after_unknown_without_counting_them(self) -> None:
         observed = run.search_outcome("Owner", before=True, after=True)[1]
@@ -1838,6 +1865,38 @@ class SubscriptionNameTests(RunnerTestCase):
         self.assertIn("Could not open the Portal", out)
 
 
+class AccountNameTests(SubscriptionNameTests):
+    """The same for '[youraccount]' (4.4.7, #745): without the signed-in account's display name
+    in SKYCRAFT_GUIDE_DRIFT_ACCOUNT, at least Redactor.PREFIX_MIN characters, the run refuses to
+    start before the browser opens, and never prints the variable's value."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.steps["steps"][3]["items"] = [{"kind": "search", "labels": ["[youraccount]"], "scope": "blade",
+                                            "line": 7}]
+
+    def test_a_label_naming_the_account_without_its_name_refuses_to_start(self) -> None:
+        for env in ({}, {run.ACCOUNT_ENV: "   "}, {run.ACCOUNT_ENV: "Al"}):
+            with self.subTest(env=env), mock.patch.dict(os.environ, env):
+                if not env:
+                    os.environ.pop(run.ACCOUNT_ENV, None)      # restored when the patch ends
+                code, out, playwright = self.main("--subscription-name", "Example Subscription")
+                self.assertEqual(code, run.NOT_STARTED)
+                playwright.assert_not_called()
+                self.assertIn("step 9.9.4", out)
+                self.assertIn(run.ACCOUNT_ENV, out)
+
+    def test_with_the_account_name_it_starts_and_the_name_is_not_printed(self) -> None:
+        with mock.patch.dict(os.environ, {run.ACCOUNT_ENV: "Zara Testname"}):
+            code, out, _ = self.main()
+        self.assertIn("Could not open the Portal", out)
+        self.assertNotIn("Zara", out)
+
+    test_a_label_naming_the_subscription_without_its_name_refuses_to_start = None
+    test_with_the_subscription_name_it_starts = None
+    test_steps_without_the_token_need_no_name = None
+
+
 class GuardAndLookupTests(RunnerTestCase):
     def test_tree_text_reads_text_and_text_boxes_but_never_link_targets(self) -> None:
         snapshot = ('- link "Switch directory":\n'
@@ -2309,6 +2368,20 @@ class CommandBarTests(unittest.TestCase):
         header, body = self.button("header"), self.button("body")
         self.assertIs(run.only_one([body, header]), header)
 
+    def test_the_wizard_footers_button_wins_over_the_lists_paging(self) -> None:
+        # 1.2.7: the role list's 'Next' (pagination) and the wizard's own 'Next' (footer bar).
+        footer, pager = self.button("footer"), self.button("pager")
+        self.assertIs(run.only_one([pager, footer]), footer)
+        self.assertIs(run.only_one([footer, pager, self.button("pager")]), footer)
+
+    def test_a_paging_button_never_wins_and_two_footer_buttons_stay_ambiguous(self) -> None:
+        for places in (("pager", "pager"), ("footer", "footer"), ("footer", "footer", "pager"),
+                       ("footer", "body"), ("footer", ""), ("pager", "body")):
+            with self.subTest(places=places):
+                with self.assertRaises(run.Ambiguous):
+                    run.only_one([self.button(place) for place in places])
+        self.assertIs((header := self.button("header")), run.only_one([self.button("pager"), header]))
+
     def test_two_in_the_content_or_two_in_the_command_bar_stay_ambiguous(self) -> None:
         for places in (("body", "body"), ("header", "header"), ("header", ""), ("header", "body", "")):
             with self.subTest(places=places):
@@ -2485,6 +2558,10 @@ class ScreenNode(FakeElement):
     first, or no control), which the script marks with the token it is given. `on_scroll`: as a
     list, what LIST_SCROLL_JS answers (true: the list moved); it shows the options of the next page."""
 
+    container: "Screen | None" = None       # the entries LIST_CONTROLS_JS marks: the list this option is in
+    around = ""                # the text of the smallest container that tells it from its twins (NEXT_TO_JS)
+    past_section = False        # what PAST_SECTION_JS answers: it sits after the section of the heading asked for
+
     def __init__(self, interactive: bool = True, on_click=None, on_fill=None, attrs=None, children=None,
                  rect=None, section=("", "", ""), unreadable: int = 0, tree: str = "", tag: str = "div",
                  text: str = "", fill_fail: Exception | None = None, shown: bool = True,
@@ -2504,6 +2581,7 @@ class ScreenNode(FakeElement):
         self.more_labels: list = []
         self.flips_after: int | None = None
         self.in_top_bar = False             # inside the Portal's top bar, [role=banner]
+        self.in_pane = False                # inside a pane or dialog opened over the blades
         self.checked = checked
         self.check_error = check_error
         self.label = label
@@ -2553,6 +2631,12 @@ class ScreenNode(FakeElement):
             return self.read_only
         if script == run.LABEL_CHECK_JS:
             return [self.label_for is arg, self.has_link]
+        if script == run.LIST_CONTROLS_JS:      # marks what the list holding this option holds
+            for _, _, node in (self.container.everything() if self.container else ()):
+                node.attrs[arg[0]] = arg[1]
+            return 0
+        if script == run.PAST_SECTION_JS:
+            return self.past_section
         if script == run.BLADE_OF_JS:
             return list(self.blade) if self.blade else None
         if script == run.NEXT_CONTROL_JS:
@@ -2562,6 +2646,12 @@ class ScreenNode(FakeElement):
             return True
         if script == run.IN_TOP_BAR_JS:
             return self.in_top_bar
+        if script == run.IN_PANE_JS:
+            return self.in_pane
+        if script == run.ENTRY_SELECTED_JS:
+            return self.attrs.get("aria-selected") == "true"
+        if script == run.ENTRY_TITLE_JS:
+            return re.sub(r"\s*\(Guest\)$", "", self.text.split("\n")[0].strip()) == arg
         if script == run.IN_GRID_JS:
             return self.attrs.get("in-grid", False)
         if script == run.FRAME_URL_JS:
@@ -2770,6 +2860,28 @@ class Screen:
             POPUP_RECORD["popups"] = None
         elif script == run.SHOWN_TEXT_JS:     # no field drawn as text here (test_browser_js has it)
             return False
+        elif script == run.SECTION_CONTROLS_JS:     # SECTION_CONTROLS_JS over the entries, in document order
+            place, label, attr, token = arg
+            bare = lambda text: re.sub(r"^\+\s*", "", text or "").strip()
+            marks, hits, inside = 0, 0, False
+            for role, name, node in self.everything():
+                if role == "heading":
+                    inside = name == place
+                    marks += inside
+                elif inside and role != "text" and node.interactive and bare(label) in (bare(name), bare(node.attrs.get("aria-label"))):
+                    node.attrs[attr] = token
+                    hits += 1
+            return [marks, hits]
+        elif script == run.NEXT_TO_JS:     # the controls whose container (ScreenNode.around) holds the text
+            near, label, attr, token = arg
+            hits = 0
+            for role, name, node in self.everything():
+                if role == "button" and name == label and near in node.around:
+                    node.attrs[attr] = token
+                    hits += 1
+            return hits
+        elif script == run.BLADE_EDGES_JS:    # the left edges of the blades the nodes sit in (ScreenNode.blade)
+            return sorted({node.blade[1] for _, _, node in self.everything() if node.blade})
         else:
             raise NotImplementedError(script)
 
@@ -3072,6 +3184,34 @@ class FindOnScreenTests(RunnerTestCase):
             with self.subTest(boxes=boxes):
                 self.assertEqual(run.choose_search_box(boxes), expected)
 
+    def test_several_boxes_are_narrowed_by_pane_then_blade_then_name_and_otherwise_stay_ambiguous(self) -> None:
+        # 1.2.10: two 'Search box' behind the 'Check access' pane, whose box is 'Search by name or email address'.
+        behind = self.box("searchbox", "Search box")
+        pane = {**self.box("textbox", "Search by name or email address"), "pane": True}
+        wizard = {**self.box("searchbox", "Search by role name or description"), "left": 600.0}
+        page = {**self.box("searchbox", "Search"), "left": 0.0}
+        for boxes, expected in (
+                ([behind, dict(behind), pane], (2, None)),
+                ([page, wizard], (1, None)),                                                         # 1.2.5: the wizard blade is right of the page
+                ([self.box("searchbox", "Search"), self.box("textbox", "", "Filter by name")], (1, None)),
+                ([self.box("searchbox", "Search"), self.box("textbox", "", "Filter items")],
+                 (None, "ambiguous: 2 search boxes ('Search', 'Filter items')")),
+                ([{**page, "pane": True}, {**wizard, "pane": True}], (1, None)),                     # two panes: the right-most blade
+                ([{**page, "left": 0.0}, {**self.box("searchbox", "Search 2"), "left": 0.0}],
+                 (None, "ambiguous: 2 search boxes ('Search', 'Search 2')"))):
+            with self.subTest(boxes=boxes):
+                self.assertEqual(run.choose_search_box(boxes), expected)
+
+    def test_a_blade_search_types_into_the_box_of_the_pane_the_last_item_opened(self) -> None:
+        # Step 1.2.10 item 8: 3 boxes, two behind the pane ('Search box', 'Search box').
+        behind1, behind2 = ScreenNode(tag="input", tree='- searchbox "Search box"'), ScreenNode(tag="input", tree='- searchbox "Search box"')
+        inside = ScreenNode(tag="input", tree='- textbox "Search by name or email address"')
+        inside.in_pane = True
+        screen = Screen(("searchbox", "Search box", behind1), ("searchbox", "Search box", behind2),
+                        ("textbox", "Search by name or email address", inside))
+        record, _ = self.act(screen, self.BLADE_SEARCH, "Owner")
+        self.assertEqual((behind1.filled, behind2.filled, inside.filled), ([], [], ["Owner"]))
+
     BLADE_SEARCH = {"kind": "search", "labels": ["Owner"], "scope": "blade", "line": 191}
 
     def test_a_blade_search_types_into_its_box_and_checks_the_result_without_clicking_it(self) -> None:
@@ -3092,6 +3232,49 @@ class FindOnScreenTests(RunnerTestCase):
         record, _ = self.act(screen, self.BLADE_SEARCH, "Owner")
         self.assertEqual((record["outcome"], record["observed"]),
                          ("match", "'Owner' was listed before the search too; the search's effect is not confirmed"))
+
+    def test_a_blade_search_lists_a_guest_row_named_with_its_guest_mark(self) -> None:
+        # 1.2.9: the members pane names a guest 'Illidan Stormrage(Guest)' in one text node.
+        search = {"kind": "search", "labels": ["Illidan Stormrage"], "scope": "blade", "line": 431}
+        for row, outcome in (("Illidan Stormrage(Guest)", "match"), ("Illidan Stormrage (Guest)", "match"),
+                             ("Illidan Stormrage", "match"), ("Illidan Stormrage Jr", "unknown"),
+                             ("Not Illidan Stormrage(Guest)", "unknown")):
+            with self.subTest(row=row):
+                box = ScreenNode(tag="input", tree='- searchbox "Search"')
+                screen = Screen(("searchbox", "Search", box))
+                box.on_fill = lambda screen=screen, row=row: screen.add(("text", row, ScreenNode()))
+                record, _ = self.act(screen, search, "Illidan Stormrage")
+                self.assertEqual((record["outcome"], record["observed"]),
+                                 (outcome, "Illidan Stormrage" if outcome == "match"
+                                  else "no result for 'Illidan Stormrage' after the search"))
+
+    ACCOUNT = "Zara Testname"        # made up
+
+    def account_runner(self) -> run.Runner:
+        with mock.patch.dict(os.environ, {run.ACCOUNT_ENV: self.ACCOUNT}):
+            return run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+
+    def test_the_account_token_is_typed_as_the_display_name_and_recorded_as_the_token(self) -> None:
+        # 4.4.7 'Search for your own account': the pane lists the signed-in guest as 'Name(Guest)'.
+        search = {"kind": "search", "labels": ["[youraccount]"], "scope": "blade", "line": 470}
+        box = ScreenNode(tag="input", tree='- searchbox "Search"')
+        screen = Screen(("searchbox", "Search", box))
+        box.on_fill = lambda: screen.add(("text", f"{self.ACCOUNT}(Guest)", ScreenNode()))
+        record, r = self.act(screen, search, "[youraccount]", runner=self.account_runner())
+        self.assertEqual((record["outcome"], record["observed"], box.filled), ("match", "[youraccount]", [self.ACCOUNT]))
+        self.assertNotIn(self.ACCOUNT, json.dumps(record))
+        self.assertNotIn(self.ACCOUNT, r.redactor.redact(f"{self.ACCOUNT}(Guest)"))
+
+    def test_the_account_token_finds_the_accounts_row_by_its_name(self) -> None:
+        r = self.account_runner()
+        row, looked_up = FakeElement(), []
+
+        def find_exact(page, label, **where):
+            looked_up.append(label)
+            return row if label == self.ACCOUNT else None
+        with mock.patch.object(run, "find_exact", find_exact):
+            self.assertIs(r.looking_for("[youraccount]", "action")(), row)
+        self.assertEqual(looked_up, [self.ACCOUNT])
 
     def test_a_blade_search_with_a_results_list_looks_only_there(self) -> None:
         results = ScreenNode(attrs={"id": "roles"})
@@ -3133,10 +3316,10 @@ class FindOnScreenTests(RunnerTestCase):
                              self.BLADE_SEARCH, "Owner")
         self.assertEqual((record["outcome"], record["observed"]), ("unknown", "no search box on the open blade"))
         two = Screen(("searchbox", "Search", ScreenNode(tree='- searchbox "Search"')),
-                     ("textbox", "Filter", ScreenNode(tree='- textbox "Filter by name"')))
+                     ("textbox", "Filter", ScreenNode(tree='- textbox "Filter items"')))
         record, r = self.act(two, self.BLADE_SEARCH, "Owner")
         self.assertEqual((record["outcome"], record["observed"], r.ask.prompts),
-                         ("unknown", "ambiguous: 2 search boxes ('Search', 'Filter by name')", []))
+                         ("unknown", "ambiguous: 2 search boxes ('Search', 'Filter items')", []))
 
     def test_a_search_result_gone_before_the_click_is_searched_for_once_more(self) -> None:
         # Run 20261017-123546, 1.3.6: the dropdown re-rendered and is_disabled() timed out on the
@@ -3216,6 +3399,21 @@ class FindOnScreenTests(RunnerTestCase):
                 mock.patch.object(run, "option_selected", return_value=True):
             record = self.quietly(lambda: r.act_on_label(step, item, "Private DNS zones", from_anywhere=True))
         self.assertEqual((record["outcome"], found.clicked), ("match", 1))
+
+    def test_the_menu_entry_of_the_blade_that_is_shown_is_clicked_all_the_same(self) -> None:
+        # 4.4.4 item 1: 'Containers' is the selected entry, and a pane is open on top of its blade (#745).
+        item = {"kind": "navigation", "labels": ["Containers"], "line": 327}
+        for role in ("menuitem", "treeitem", "link"):
+            with self.subTest(role=role):
+                entry = ScreenNode(attrs={"role": role, "aria-selected": "true"})
+                record, _ = self.act(Screen((role, "Containers", entry)), item, "Containers")
+                self.assertEqual((record["outcome"], record["observed"] != "already set", entry.clicked), ("match", True, 1))
+
+    def test_a_selected_choice_of_a_pivot_is_still_not_clicked(self) -> None:
+        item = {"kind": "action", "labels": ["All"], "line": 3}
+        choice = ScreenNode(attrs={"role": "button", "aria-pressed": "true"})
+        record, _ = self.act(Screen(("button", "All", choice)), item, "All")
+        self.assertEqual((record["observed"], choice.clicked), ("already set", 0))
 
     def test_a_label_not_opening_a_chain_from_anywhere_is_never_searched_for(self) -> None:
         item = {"kind": "navigation", "labels": ["Settings", "Locks"], "line": 9}
@@ -3514,6 +3712,23 @@ class FindOnScreenTests(RunnerTestCase):
         self.assertEqual(record["outcome"], "unknown")
         self.assertIn("holds 2 text box(es), 0 combo box(es) and 0 radio(s)", record["observed"])
 
+    def expiry(self):
+        """4.4.3's Expiry time: a date box, a time box and a time zone combo box under one label."""
+        date, time_, zone = ScreenNode(tag="input"), ScreenNode(tag="input"), ScreenNode(attrs={"role": "combobox"})
+        group = ScreenNode(children=Screen(("textbox", "", date), ("textbox", "", time_), ("combobox", "", zone)))
+        return Screen(("label", "Expiry time", group)), date, time_, zone
+
+    def test_a_date_and_a_time_box_under_one_label_take_the_two_parts_of_the_value(self) -> None:
+        screen, date, time_, zone = self.expiry()
+        record, _ = self.act(screen, dict(self.UPN, label="Expiry time"), "Expiry time", value="12/24/2026 3:07:09 PM")
+        self.assertEqual((record["outcome"], date.filled, time_.filled), ("match", ["12/24/2026"], ["3:07:09 PM"]))
+        self.assertEqual((date.pressed, time_.pressed, zone.clicked, zone.filled), (["Tab"], ["Tab"], 0, []))
+
+    def test_two_boxes_and_a_value_of_one_word_stay_unknown(self) -> None:
+        screen, date, time_, _ = self.expiry()
+        record, _ = self.act(screen, dict(self.UPN, label="Expiry time"), "Expiry time", value="12/24/2026")
+        self.assertEqual((record["outcome"], date.filled, time_.filled), ("unknown", [], []))
+
     PERFORMANCE = {"kind": "field", "label": "Performance", "value": "x", "line": 8}
 
     @staticmethod
@@ -3680,6 +3895,93 @@ class FindOnScreenTests(RunnerTestCase):
                                 ([Box(10), Box(380)], None)):             # two places that pick different links
             with mock.patch.object(run, "visible_across_frames", lambda page, make, anywhere=False, m=marks: m):
                 self.assertIs(run.nearest_below(None, "x", [resource_group, public_ip]), expected)
+
+    def access_policy_pane(self, with_stored: bool = True):
+        """The container's Access policy pane (4.4.3, #745): the stored access policy button is named
+        'Add stored access policy' and shows '+ Add policy'; the immutable storage one is named
+        'Add policy'. Returns (screen, stored, immutable)."""
+        stored = ScreenNode(attrs={"aria-label": "+ Add policy"})
+        immutable = ScreenNode()
+        entries = [("heading", "Stored access policies", ScreenNode(interactive=False))]
+        entries += [("button", "Add stored access policy", stored)] if with_stored else []
+        entries += [("heading", "Immutable blob storage", ScreenNode(interactive=False)),
+                    ("button", "Add policy", immutable), ("text", "Add policy", ScreenNode())]
+        if with_stored:
+            entries.append(("text", "Add policy", ScreenNode()))
+        return Screen(*entries), stored, immutable
+
+    def test_a_control_under_a_named_heading_is_the_one_in_that_section_not_the_other_sections_of_its_name(self) -> None:
+        # Step 4.4.3 item 7: the run clicked the immutable storage '+ Add policy' (a legal hold), because
+        # it was the only button that the name 'Add policy' matched.
+        screen, stored, immutable = self.access_policy_pane()
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIs(run.find_exact(FakePage(), "+ Add policy", within="Stored access policies"), stored)
+            self.assertIs(run.find_exact(FakePage(), "+ Add policy", within="Immutable blob storage"), immutable)
+
+    def test_a_section_without_the_control_never_gives_another_sections(self) -> None:
+        screen, _, immutable = self.access_policy_pane(with_stored=False)
+        immutable.past_section = True      # it sits after the end of the 'Stored access policies' section
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIsNone(run.find_exact(FakePage(), "+ Add policy", within="Stored access policies"))
+
+    def test_a_place_that_is_no_heading_leaves_the_lookup_as_it_was(self) -> None:
+        # 'Under **Settings**' names a menu group, not a heading: the control is taken as before.
+        control = ScreenNode()
+        screen = Screen(("button", "Networking", control))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIs(run.find_exact(FakePage(), "Networking", within="Settings"), control)
+
+    def test_a_control_next_to_a_text_is_the_one_in_the_container_that_holds_it(self) -> None:
+        # Step 4.4.5 item 4: the Access keys page has a Rotate key button per key, so 'Rotate key' was ambiguous.
+        key1, key2 = ScreenNode(), ScreenNode()
+        key1.around, key2.around = "key1 Last rotated", "key2 Last rotated"
+        screen = Screen(("button", "Rotate key", key1), ("button", "Rotate key", key2))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIs(run.find_exact(FakePage(), "Rotate key", near="key1"), key1)
+            self.assertIs(run.find_exact(FakePage(), "Rotate key", near="key2"), key2)
+            with self.assertRaises(run.Ambiguous):
+                run.find_exact(FakePage(), "Rotate key")
+
+    def test_no_container_that_tells_the_controls_apart_leaves_the_lookup_as_it_was(self) -> None:
+        screen = Screen(("button", "Rotate key", ScreenNode()), ("button", "Rotate key", ScreenNode()))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            with self.assertRaises(run.Ambiguous):
+                run.find_exact(FakePage(), "Rotate key", near="key1")
+        lone = ScreenNode()
+        with mock.patch.object(run, "all_frames", lambda page: [Screen(("button", "Manage", lone))]):
+            self.assertIs(run.find_exact(FakePage(), "Manage", near="Public network access"), lone)
+
+    def test_the_neighbour_belongs_to_the_first_label_only(self) -> None:
+        item = {"labels": ["Manage", "Save"], "nextTo": "Public network access"}
+        self.assertEqual((run.next_to_of(item, "Manage"), run.next_to_of(item, "Save")), ("Public network access", None))
+
+    def test_the_role_word_of_the_sentence_picks_the_tab_or_the_button_of_the_same_name(self) -> None:
+        # Step 1.2.10: the IAM blade has a 'Check access' tab and a 'Check access' button.
+        tab, button = ScreenNode(), ScreenNode()
+        screen = Screen(("tab", "Check access", tab), ("button", "Check access", button))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIs(run.find_exact(FakePage(), "Check access", role="tab"), tab)
+            self.assertIs(run.find_exact(FakePage(), "Check access", role="button"), button)
+
+    def test_without_the_role_word_or_with_no_control_of_that_role_the_lookup_is_as_before(self) -> None:
+        only = ScreenNode()
+        with mock.patch.object(run, "all_frames", lambda page: [Screen(("button", "Save", only))]):
+            self.assertIs(run.find_exact(FakePage(), "Save", role="link"), only)
+            self.assertIs(run.find_exact(FakePage(), "Save"), only)
+
+    def test_the_role_belongs_to_the_label_it_follows_and_not_to_a_repeated_label(self) -> None:
+        item = {"labels": ["Check access", "Add"], "roles": ["tab", None]}
+        self.assertEqual((run.role_of(item, "Check access"), run.role_of(item, "Add")), ("tab", None))
+        self.assertIsNone(run.role_of({"labels": ["A", "A"], "roles": ["tab", None]}, "A"))
+
+    def test_one_button_of_a_name_is_ambiguous_when_another_shows_the_same_text_and_no_section_is_named(self) -> None:
+        screen, _, immutable = self.access_policy_pane()
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            with self.assertRaises(run.Ambiguous):
+                run.find_exact(FakePage(), "+ Add policy")
+        lone = Screen(("button", "Add policy", ScreenNode()), ("text", "Add policy", ScreenNode()))
+        with mock.patch.object(run, "all_frames", lambda page: [lone]):
+            self.assertIsNotNone(run.find_exact(FakePage(), "+ Add policy"))
 
     def test_an_option_may_carry_a_remark_in_parentheses_after_its_name(self) -> None:
         # Step 2.3.8: the Public IP address list shows 'dev-skycraft-swc-lb-pip (172.130.76.70)'.
@@ -4344,6 +4646,58 @@ class NewestBladeTests(RunnerTestCase):
         record, _ = self.act(screen, self.ACTION, "Tags")
         self.assertEqual(record["outcome"], "unknown")
         self.assertEqual((nodes["pane_tags"].clicked, nodes["list_tags"].clicked, second.clicked), (0, 0, 0))
+
+    def test_a_control_only_the_older_blade_shows_is_held_back_then_taken(self) -> None:
+        # 1.2.4: '+ Add' right after Access control (IAM) is clicked: the subscription blade has not
+        # rendered its command bar yet, and the Subscriptions list's 'Add' opens 'Create a subscription'.
+        list_add, pane_add = ScreenNode(blade=self.LIST), ScreenNode(blade=self.PANE)
+        screen = Screen(("button", "Add", list_add), ("heading", "Access control (IAM)", ScreenNode(blade=self.PANE)))
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        now = [0.0]
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: now[0]):
+            look = r.looking_for("+ Add", "navigation")
+            self.assertIsNone(look())                      # held: the newest blade may still render its own
+            screen.add(("button", "Add", pane_add))
+            self.assertIs(look(), pane_add)                # rendered: the newest blade's control wins
+            screen.entries.pop()
+            now[0] = run.BLADE_HOLD_MS / 1000
+            self.assertIs(look(), list_add)                # never rendered: the guide may mean the list's
+
+    def test_a_field_in_the_older_blade_is_not_held_back(self) -> None:
+        field = ScreenNode(blade=self.LIST)
+        screen = Screen(("textbox", "Name", field), ("heading", "pane", ScreenNode(blade=self.PANE)))
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: 0.0):
+            self.assertIs(r.looking_for("Name", "field")(), field)
+
+    ROW_ITEM = {"kind": "action", "labels": ["...", "Access policy"], "row": "dev-assets", "line": 1}
+
+    def container_rows(self) -> tuple[Screen, dict[str, ScreenNode]]:
+        """The containers list of 4.4.3 (run 20261222-153206): every row ends in a 'Context menu'
+        button, and the row's cells and selection box name the container."""
+        menus = {name: ScreenNode() for name in ("$logs", "dev-assets")}
+        rows = [("row", f"Select row {name} Private Available",
+                 ScreenNode(children=Screen(("gridcell", f"Select row {name}", ScreenNode()),
+                                            ("rowheader", name, ScreenNode()),
+                                            ("button", name, ScreenNode()),
+                                            ("button", "Context menu", menus[name]))))
+                for name in menus]
+        return Screen(*rows), menus
+
+    def test_the_row_menu_of_the_named_row_is_the_guides_dots_button(self) -> None:
+        screen, menus = self.container_rows()
+        record, r = self.act(screen, self.ROW_ITEM, "...")
+        self.assertEqual((record["outcome"], menus["dev-assets"].clicked, menus["$logs"].clicked, r.ask.prompts),
+                         ("match", 1, 0, []))
+
+    def test_a_row_menu_is_not_taken_when_no_row_has_the_name_or_the_item_names_none(self) -> None:
+        screen, menus = self.container_rows()
+        record, _ = self.act(screen, dict(self.ROW_ITEM, row="dev-assets-2"), "...")
+        self.assertEqual((record["outcome"], menus["dev-assets"].clicked, menus["$logs"].clicked), ("unknown", 0, 0))
+        record, _ = self.act(screen, {k: v for k, v in self.ROW_ITEM.items() if k != "row"}, "...")
+        self.assertEqual((record["outcome"], menus["dev-assets"].clicked, menus["$logs"].clicked), ("unknown", 0, 0))
 
     def test_a_match_outside_any_region_keeps_it_ambiguous(self) -> None:
         outside = ScreenNode()
@@ -7322,7 +7676,8 @@ class PickerRowTests(RunnerTestCase):
         self.assertIsNone(self.find(screen))
 
     def test_a_row_without_one_selection_control_is_not_found(self) -> None:
-        for controls in ((), (("radio", self.radio()), ("radio", self.radio())),
+        # A row with no control at all is a list entry, clicked by its name cell (EntryCellTests, #745).
+        for controls in ((("radio", self.radio()), ("radio", self.radio())),
                          (("checkbox", self.box()), ("checkbox", self.box()))):
             with self.subTest(controls=len(controls)):
                 self.assertIsNone(self.find(Screen(self.row("Allowed locations", *controls))))
@@ -7343,6 +7698,252 @@ class PickerRowTests(RunnerTestCase):
         link = ScreenNode()
         screen = Screen(("link", "Allowed locations", link), self.row("Allowed locations", ("radio", self.radio())))
         self.assertIs(self.find(screen), link)
+
+
+class EntryCellTests(RunnerTestCase):
+    """A list entry with no control in it (the Add role assignment blade's role grid, the Select
+    members pane's user grid) is selected by a click on its name cell (find_entry_cell, #745)."""
+
+    PICK = {"kind": "action", "labels": ["Owner"], "line": 3}
+    HEADER = PickerRowTests.HEADER
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.tmp / "guide.md").write_text("# Lab\n\n3. Click **Owner**\n", encoding="utf-8")
+
+    @staticmethod
+    def cell(selected: bool = False) -> ScreenNode:
+        return ScreenNode(interactive=False, attrs={"aria-selected": "true"} if selected else {})
+
+    @classmethod
+    def row(cls, name: str, cell: ScreenNode | None = None, *extra: tuple[str, str, ScreenNode]) -> tuple[str, str, ScreenNode]:
+        parts = [("gridcell", name, cell or cls.cell()), ("gridcell", "Grants full access", ScreenNode(interactive=False)),
+                 *extra]
+        return "row", f"{name} Grants full access", ScreenNode(children=Screen(*parts))
+
+    @staticmethod
+    def find(screen: Screen, label: str = "Owner"):
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            return run.find_exact(FakePage(), label)
+
+    def act(self, screen: Screen):
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        step = {"id": "9.9.1", "title": "One", "items": [self.PICK], "images": []}
+        listed = [run.Candidate(role, name) for role, name, _ in screen.everything() if name]
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "candidates_on_screen", return_value=listed):
+            record = self.quietly(lambda: r.act_on_label(step, self.PICK, "Owner"))
+        return record, r
+
+    def test_the_name_cell_of_the_row_is_the_guides_element_and_is_clicked(self) -> None:
+        cell = self.cell()
+        screen = Screen(self.HEADER, self.row("Contributor"), self.row("Owner", cell))
+        self.assertIs(self.find(screen), cell)
+        self.assertTrue(getattr(cell, run.ENTRY_CELL_MARK, False))
+        record, r = self.act(screen)
+        self.assertEqual((record["outcome"], record["severity"], record.get("proposedEdit")), ("match", None, None))
+        self.assertEqual((r.ask.prompts, cell.clicked), ([], 1))
+
+    def test_only_the_whole_name_is_the_cell(self) -> None:
+        screen = Screen(self.HEADER, self.row("Owner Access Reviewer"), self.row("Co-Owner"))
+        self.assertIsNone(self.find(screen))
+
+    def test_a_row_that_was_already_selected_is_not_clicked_again(self) -> None:
+        cell = self.cell(selected=True)
+        record, _ = self.act(Screen(self.HEADER, self.row("Owner", cell)))
+        self.assertEqual((record["outcome"], record["observed"]), ("match", run.ALREADY_SET))
+        self.assertEqual(cell.clicked, 0)
+
+    def test_two_rows_of_that_name_are_ambiguous(self) -> None:
+        with self.assertRaises(run.Ambiguous):
+            self.find(Screen(self.row("Owner"), self.row("Owner")))
+
+    def test_the_header_row_is_no_entry(self) -> None:
+        self.assertIsNone(self.find(Screen(self.HEADER), "Name"))
+
+    def test_a_row_with_a_radio_or_check_box_is_the_pickers_and_not_this_ones(self) -> None:
+        radio = ("radio", "Select", ScreenNode(attrs={"role": "radio"}, tree='- radio "Select"'))
+        picked = PickerRowTests.row("Owner", ("radio", radio[2]))
+        self.assertIs(self.find(Screen(picked)), radio[2])
+        two = PickerRowTests.row("Owner", ("radio", ScreenNode()), ("radio", ScreenNode()))
+        self.assertIsNone(self.find(Screen(two)))
+
+    @classmethod
+    def entry(cls, title: str, subtitle: str, cell: ScreenNode | None = None) -> tuple[str, str, ScreenNode]:
+        """A members pane row: the name cell runs its two lines together as its accessible name."""
+        cell = cell or cls.cell()
+        cell.text = f"{title}\n{subtitle}"
+        return cls.row(f"{title} {subtitle}", cell)
+
+    def test_a_user_group_or_guest_is_found_by_the_first_line_of_its_name_cell(self) -> None:
+        for title, subtitle, label in (("Malfurion Stormrage", "malfurion@example.test", "Malfurion Stormrage"),
+                                       ("SkyCraft-Developers", "Development team for SkyCraft deployment",
+                                        "SkyCraft-Developers"),
+                                       ("Illidan Stormrage(Guest)", "illidan_example.test#EXT#@t.example.test",
+                                        "Illidan Stormrage")):
+            with self.subTest(label=label):
+                cell = self.cell()
+                self.assertIs(self.find(Screen(self.HEADER, self.entry(title, subtitle, cell)), label), cell)
+
+    def test_a_cell_that_only_starts_with_the_name_is_another_entry(self) -> None:
+        for title in ("Malfurion Stormrage the Elder", "Malfurion"):
+            with self.subTest(title=title):
+                screen = Screen(self.HEADER, self.entry(title, "malfurion@example.test"))
+                self.assertIsNone(self.find(screen, "Malfurion Stormrage"))
+        self.assertIsNone(self.find(Screen(self.HEADER, self.entry("Owner Access Reviewer", "reviews")), "Owner"))
+
+    @classmethod
+    def result_row(cls, name: str, text: str, cell: ScreenNode | None = None) -> tuple[str, str, ScreenNode]:
+        """The Check access pane's 'Search results' row (1.2.10): named by the display name, one cell
+        that names itself by its whole text (guid, initials, display name, address)."""
+        return "row", name, ScreenNode(children=Screen(("gridcell", text, cell or cls.cell())))
+
+    def test_a_row_named_by_the_display_name_is_clicked_by_its_only_cell(self) -> None:
+        cell = self.cell()
+        grid = ("grid", "Search results", ScreenNode(children=Screen(
+            self.result_row("Khadgar Archmage", "1b4e KA Khadgar Archmage khadgar@example.test", cell))))
+        screen = Screen(("radio", "User, group, or service principal", ScreenNode()),
+                        ("textbox", "Search by name or email address", ScreenNode()), grid)
+        self.assertIs(self.find(screen, "Khadgar Archmage"), cell)
+        self.assertTrue(getattr(cell, run.ENTRY_CELL_MARK, False))
+
+    def test_another_display_name_or_an_address_only_is_not_the_row(self) -> None:
+        for name, text in (("Khadgar Archmage2", "1b4e KA Khadgar Archmage2 k2@example.test"),
+                           ("Khadgar Archmage Jr", "1b4e KJ Khadgar Archmage Jr kj@example.test"),
+                           ("Someone Else", "1b4e SE Someone Else khadgar.archmage@example.test")):
+            with self.subTest(name=name):
+                self.assertIsNone(self.find(Screen(self.result_row(name, text)), "Khadgar Archmage"))
+
+    def test_two_rows_named_alike_in_the_results_are_ambiguous(self) -> None:
+        with self.assertRaises(run.Ambiguous):
+            self.find(Screen(self.result_row("Khadgar Archmage", "a"), self.result_row("Khadgar Archmage", "b")),
+                      "Khadgar Archmage")
+
+    def test_a_results_row_with_no_cell_is_clicked_itself(self) -> None:
+        row = ScreenNode()
+        self.assertIs(self.find(Screen(("row", "Khadgar Archmage", row)), "Khadgar Archmage"), row)
+
+    def test_the_plain_name_wins_over_the_name_with_an_address(self) -> None:
+        plain = self.cell()
+        screen = Screen(self.entry("Owner", "owner@example.test"), self.row("Owner", plain))
+        self.assertIs(self.find(screen), plain)
+
+    def test_two_users_of_that_name_are_ambiguous(self) -> None:
+        with self.assertRaises(run.Ambiguous):
+            self.find(Screen(self.entry("Owner", "a@example.test"), self.entry("Owner", "b@example.test")))
+
+
+class OnlyIfTests(RunnerTestCase):
+    """An item under 'Only if the wizard shows an Assignment type tab:' (parse.py's "onlyIf", #745) is
+    performed only when that tab is on screen; Entra ID Free has none, and that is no drift."""
+
+    GATE = {"tab": "Assignment type"}
+    FIELDS = [{"kind": "field", "label": "Assignment type", "value": "Active", "line": 4, "onlyIf": GATE},
+              {"kind": "field", "label": "Assignment duration", "value": "Permanent", "line": 5, "onlyIf": GATE}]
+
+    @staticmethod
+    def tabs(*names: str) -> Screen:
+        return Screen(*[("tab", name, ScreenNode()) for name in names])
+
+    def go(self, screen: Screen, items=None):
+        step = {"id": "9.9.1", "title": "One", "expected": None, "images": [], "items": items or self.FIELDS}
+        r = run.Runner(FakePage(), {**STEPS, "steps": [step]}, self.recording, self.args(), ask=Answers())
+
+        def typed(step, item, label, *args, **kwargs) -> dict:
+            return {**r.new_record(step, item["kind"], label), "outcome": "match", "observed": "typed"}
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.Runner, "act_on_label", side_effect=typed) as act, \
+                mock.patch.object(run.Runner, "check_result"):
+            self.quietly(lambda: r.run_step(step))
+        return r, act
+
+    def test_no_such_tab_skips_each_item_with_the_reason_and_asks_nobody(self) -> None:
+        r, act = self.go(self.tabs("Role", "Members", "Conditions", "Review + assign"))
+        act.assert_not_called()
+        self.assertEqual([(x["label"], x["outcome"], x["category"]) for x in r.records if x["label"]],
+                         [("Assignment type", "skipped", run.CONDITIONAL_SKIP),
+                          ("Assignment duration", "skipped", run.CONDITIONAL_SKIP)])
+        self.assertIn("not present in this tenant", r.records[0]["observed"])
+        self.assertEqual(r.ask.prompts, [])
+
+    def test_the_tab_on_screen_gives_the_items_as_today(self) -> None:
+        r, act = self.go(self.tabs("Role", "Members", "Assignment type", "Review + assign"))
+        self.assertEqual([c.args[2] for c in act.call_args_list], ["Assignment type", "Assignment duration"])
+        self.assertEqual({x["outcome"] for x in r.records if x["label"]}, {"match"})
+
+    def test_a_tab_that_only_starts_with_the_name_is_the_tab(self) -> None:
+        _, act = self.go(self.tabs("Role", "Members", "Assignment type (preview)"))
+        self.assertEqual(act.call_count, 2)
+
+    def test_a_blade_without_a_tab_strip_yet_is_no_evidence(self) -> None:
+        for screen in (Screen(), self.tabs("Members")):
+            with self.subTest(tabs=screen.entries):
+                _, act = self.go(screen)
+                self.assertEqual(act.call_count, 2)
+
+    def test_a_missing_label_of_an_unconditional_item_is_never_skipped(self) -> None:
+        plain = [{k: v for k, v in item.items() if k != "onlyIf"} for item in self.FIELDS]
+        r, act = self.go(self.tabs("Role", "Members", "Conditions", "Review + assign"), plain)
+        self.assertEqual(act.call_count, 2)
+        self.assertNotIn("skipped", {x["outcome"] for x in r.records})
+
+    def test_an_item_after_the_conditional_ones_is_performed(self) -> None:
+        after = {"kind": "action", "labels": ["Review + assign"], "line": 7}
+        r, act = self.go(self.tabs("Role", "Members", "Review + assign"), self.FIELDS + [after])
+        self.assertEqual([x["outcome"] for x in r.records if x["label"]], ["skipped", "skipped", "match"])
+        self.assertEqual(act.call_args_list[-1].args[2], "Review + assign")
+
+
+class OnlyIfListedTests(RunnerTestCase):
+    """'Only if `dev-assets` is not in the containers list: click **+ Add container**. ... go on to
+    item 6' (parse.py's "onlyIf" with "absent", #745): the items it governs are skipped when the
+    resource is listed on the blade, and performed as today when it is not."""
+
+    GATE = {"absent": "dev-assets", "lead": 3}
+    ITEMS = [{"kind": "action", "labels": ["+ Add container"], "line": 3, "onlyIf": GATE},
+             {"kind": "field", "label": "Name", "value": "dev-assets", "line": 5, "onlyIf": GATE},
+             {"kind": "action", "labels": ["Create"], "line": 7, "onlyIf": GATE},
+             {"kind": "action", "labels": ["...", "Access policy"], "row": "dev-assets", "line": 8}]
+
+    def go(self, screen: Screen, after_first=None):
+        step = {"id": "9.9.1", "title": "One", "expected": None, "images": [], "items": self.ITEMS}
+        r = run.Runner(FakePage(), {**STEPS, "steps": [step]}, self.recording, self.args(), ask=Answers())
+
+        def typed(step, item, label, *args, **kwargs) -> dict:
+            if after_first and label == "+ Add container":
+                after_first()        # the pane the click opens covers the list
+            return {**r.new_record(step, item["kind"], label), "outcome": "match", "observed": "typed"}
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.Runner, "act_on_label", side_effect=typed) as act, \
+                mock.patch.object(run.Runner, "check_result"):
+            self.quietly(lambda: r.run_step(step))
+        return r, act
+
+    def test_a_listed_container_skips_the_governed_items_and_not_the_one_after_them(self) -> None:
+        for role in ("button", "link", "rowheader", "gridcell"):
+            with self.subTest(role=role):
+                r, act = self.go(Screen((role, "dev-assets", ScreenNode())))
+                self.assertEqual([(x["label"], x["outcome"]) for x in r.records if x["label"]],
+                                 [("+ Add container", "skipped"), ("Name", "skipped"), ("Create", "skipped"),
+                                  ("...", "match"), ("Access policy", "match")])
+                self.assertEqual([c.args[2] for c in act.call_args_list], ["...", "Access policy"])
+                self.assertEqual((r.records[0]["category"], r.ask.prompts), (run.CONDITIONAL_SKIP, []))
+                self.assertIn("resource already exists", r.records[0]["observed"])
+
+    def test_a_container_that_is_not_listed_gives_the_items_as_today(self) -> None:
+        r, act = self.go(Screen(("button", "$logs", ScreenNode())))
+        self.assertEqual([c.args[2] for c in act.call_args_list], ["+ Add container", "Name", "Create", "...", "Access policy"])
+        self.assertNotIn("skipped", {x["outcome"] for x in r.records})
+
+    def test_the_decision_is_taken_at_the_lead_before_its_click_opens_the_pane(self) -> None:
+        screen = Screen()
+        r, act = self.go(screen, after_first=lambda: screen.add(("button", "dev-assets", ScreenNode())))
+        self.assertEqual(len(act.call_args_list), 5)      # not listed at the lead: Name and Create go on
+
+    def test_the_name_of_a_row_that_only_contains_the_name_is_not_the_container(self) -> None:
+        r, act = self.go(Screen(("button", "dev-assets-2", ScreenNode())))
+        self.assertEqual(act.call_count, 5)
 
 
 class TextLabelTests(RunnerTestCase):
@@ -7643,6 +8244,27 @@ class ListOptionTests(RunnerTestCase):
         screen.add(("combobox", "Field", box))
         return screen, page, box, options
 
+    def test_a_multi_select_list_that_stays_open_is_closed_before_the_next_field(self) -> None:
+        # 4.4.2: 'Virtual networks' of the Add networks pane keeps its check box list open after the
+        # pick and covers 'Subnets', whose click timed out (run 20261222-152714).
+        screen, page, box, options = self.opened("option", ["dev-skycraft-swc-vnet", "prod-skycraft-swc-vnet"])
+        box.attrs["aria-expanded"] = "true"
+        box.press = lambda key, timeout=None: (box.pressed.append(key), box.attrs.update({"aria-expanded": "false"}))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIsNone(self.pick(page, box, "prod-skycraft-swc-vnet"))
+        self.assertEqual((options["prod-skycraft-swc-vnet"].clicked, box.pressed, box.attrs["aria-expanded"]),
+                         (1, ["Escape"], "false"))
+
+    def test_a_single_select_list_that_closed_itself_gets_no_escape(self) -> None:
+        # Escape on a pane's combo box that is not open could close the whole pane.
+        screen, page, box, options = self.opened("option", ["Sweden Central"])
+        box.attrs["aria-expanded"] = "true"
+        options["Sweden Central"].on_click = lambda: (setattr(box, "text", "Sweden Central"),
+                                                      box.attrs.update({"aria-expanded": "false"}))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIsNone(self.pick(page, box, "Sweden Central"))
+        self.assertEqual(box.pressed, [])
+
     def test_reset_period_monthly_is_a_treeitem_under_calendar_months(self) -> None:
         # blade-1.3.16: combobox "Reset period", dialog > tree "List of options" > treeitem "Monthly"
         names = ["Billing month", "Monthly", "Quarterly", "Annually"]
@@ -7827,7 +8449,7 @@ class OpenedListTests(RunnerTestCase):
         options by name, filter box)."""
         screen, combo = Screen(), ScreenNode(attrs={"role": "combobox", "aria-controls": "locations"}, tag="div")
         options = {name: ScreenNode(attrs={"role": "option", "aria-selected": "true" if name in ticked else "false"},
-                                    selects_on_click=True)
+                                    selects_on_click=True, text=name)
                    for name in ("North Europe", "Sweden Central", "West Europe")}
         children = Screen(("text", "Europe", ScreenNode(interactive=False)))
         for name, option in options.items():
@@ -7842,6 +8464,8 @@ class OpenedListTests(RunnerTestCase):
         filter_box = ScreenNode(tag="input", on_fill=type_in_filter)
         children.add(("searchbox", "Filter", filter_box))
         popup = ScreenNode(attrs={"id": "locations"}, children=children)
+        for option in options.values():
+            option.container = children
         shown = ("listbox", "Location", popup)
         combo.on_click = lambda: shown in screen.entries or screen.add(shown)
 
@@ -7925,6 +8549,96 @@ class OpenedListTests(RunnerTestCase):
             next(e for e in screen.entries if e[0] == "listbox"))
         self.perform(screen, [dict(self.ITEM, labels=["Allowed locations", "Sweden Central"], checked=[1])])
         self.assertEqual(combo.pressed, [])
+
+    SELECT = {"kind": "navigation", "field": "Allowed locations", "labels": ["Sweden Central", "North Europe"],
+              "checked": [0, 1], "stateOnly": [0, 1], "line": 5}
+
+    def test_a_field_row_that_selects_options_ticks_each_and_closes_the_list(self) -> None:
+        # 4.4.3's Permissions: 'Select **Read** and **List** only' (#745).
+        screen, combo, options, _ = self.parameters()
+        r, done = self.perform(screen, [self.SELECT])
+        self.assertTrue(done)
+        self.assertEqual([options[n].attrs["aria-selected"] for n in ("Sweden Central", "North Europe", "West Europe")],
+                         ["true", "true", "false"])
+        self.assertEqual((combo.clicked, combo.pressed, [e for e in screen.entries if e[0] == "listbox"]),
+                         (1, ["Escape"], []))
+
+    def test_only_passes_when_no_other_option_is_ticked(self) -> None:
+        screen, _, _, _ = self.parameters()
+        r, done = self.perform(screen, [dict(self.SELECT, only=True)])
+        self.assertTrue(done)
+        self.assertEqual([(x["label"], x["outcome"]) for x in r.records if x["label"] == "Allowed locations only"],
+                         [("Allowed locations only", "match")])
+
+    def test_only_reports_another_option_that_was_ticked_and_clears_nothing(self) -> None:
+        screen, _, options, _ = self.parameters(ticked=("West Europe",))
+        r, done = self.perform(screen, [dict(self.SELECT, only=True)])
+        self.assertFalse(done)
+        record = next(x for x in r.records if x["label"] == "Allowed locations only")
+        self.assertEqual(record["outcome"], "unknown")
+        self.assertIn("West Europe", record["observed"])
+        self.assertEqual((options["West Europe"].clicked, options["West Europe"].attrs["aria-selected"]), (0, "true"))
+
+    def test_only_looks_in_the_list_not_at_the_page_s_other_check_boxes(self) -> None:
+        # Live 4.4.3: the policies grid behind the pane has 'Select row ...' check boxes, ticked or not.
+        screen, _, _, _ = self.parameters()
+        screen.add(("checkbox", "Select row dev-policy", ScreenNode(tag="input", attrs={"type": "checkbox"}, checked=True, text="Select row dev-policy")),
+                   ("checkbox", "Select all rows", ScreenNode(tag="input", attrs={"type": "checkbox"}, checked=True, text="Select all rows")),
+                   ("checkbox", "Another box", ScreenNode(tag="input", attrs={"type": "checkbox"}, checked=True, text="Another box")))
+        r, done = self.perform(screen, [dict(self.SELECT, only=True)])
+        self.assertTrue(done)
+        self.assertEqual(next(x for x in r.records if x["label"] == "Allowed locations only")["outcome"], "match")
+
+    def test_a_grid_row_selector_inside_the_list_is_not_an_option(self) -> None:
+        screen = Screen()
+        box = ScreenNode(tag="input", attrs={"type": "checkbox", "aria-label": "Select row x"}, checked=True)
+        read = ScreenNode(tag="input", attrs={"type": "checkbox", "aria-label": "Read"}, checked=True)
+        write = ScreenNode(tag="input", attrs={"type": "checkbox", "aria-label": "Write"}, checked=True)
+        inside = Screen(("checkbox", "Read", read), ("checkbox", "Select row x", box), ("checkbox", "Write", write))
+        for node in (read, box, write):
+            node.container = inside
+        screen.add(*inside.entries)
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertEqual(run.ticked_others(FakePage(), ["Read"]), ["Write"])
+
+    def test_without_only_another_ticked_option_is_not_looked_at(self) -> None:
+        screen, _, _, _ = self.parameters(ticked=("West Europe",))
+        r, done = self.perform(screen, [self.SELECT])
+        self.assertTrue(done)
+        self.assertFalse([x for x in r.records if (x["label"] or "").endswith(" only")])
+
+    def test_a_then_entry_after_the_row_menu_is_looked_up_in_the_menu_that_opened(self) -> None:
+        # 4.4.4 item 10: the toolbar's 'Delete' behind the pane and the row menu's 'Delete' (#745).
+        toolbar, entry, dots = ScreenNode(), ScreenNode(), ScreenNode()
+        screen = Screen(("menuitem", "Delete", toolbar), ("button", "...", dots))
+        menu = ("menu", "", ScreenNode(children=Screen(("menuitem", "Delete", entry))))
+        dots.on_click = lambda: screen.add(menu)
+        item = {"kind": "action", "labels": ["...", "Delete"], "line": 9}
+        r, done = self.perform(screen, [item])
+        self.assertTrue(done)
+        self.assertEqual((dots.clicked, entry.clicked, toolbar.clicked), (1, 1, 0))
+
+    def test_without_a_menu_open_the_label_is_looked_for_on_screen_as_before(self) -> None:
+        toolbar, dots = ScreenNode(), ScreenNode()
+        screen = Screen(("menuitem", "Delete", toolbar), ("button", "...", dots))     # the click opens nothing
+        r, done = self.perform(screen, [{"kind": "action", "labels": ["...", "Delete"], "line": 9}])
+        self.assertEqual((done, toolbar.clicked), (True, 1))
+
+    def test_close_is_the_newest_panes_close_content_button(self) -> None:
+        # 4.4.4 item 8 (#745): the pane's X is named "Close content 'Generate SAS'".
+        older = ScreenNode(blade=("Containers", 0))
+        newest = ScreenNode(blade=("Generate SAS", 700))
+        screen = Screen(("button", "Close content 'Containers'", older), ("button", "Close content 'Generate SAS'", newest))
+        with mock.patch.object(run, "all_frames", lambda page: [screen]):
+            self.assertIs(run.find_exact(FakePage(), "Close"), newest)
+
+    def test_an_exact_close_button_wins_and_a_blade_still_loading_is_not_a_close(self) -> None:
+        exact, pane, loading = ScreenNode(), ScreenNode(), ScreenNode()
+        with mock.patch.object(run, "all_frames", lambda page: [Screen(("button", "Close", exact),
+                                                                     ("button", "Close content 'Generate SAS'", pane))]):
+            self.assertIs(run.find_exact(FakePage(), "Close"), exact)
+        with mock.patch.object(run, "all_frames", lambda page: [Screen(("button", "Close content 'undefined'", loading))]):
+            self.assertIsNone(run.find_exact(FakePage(), "Close", decorated=False))
 
     def test_a_label_not_in_the_list_is_looked_for_on_screen(self) -> None:
         screen, combo, options, _ = self.parameters()

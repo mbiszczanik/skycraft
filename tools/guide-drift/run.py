@@ -395,6 +395,11 @@ So are the findings of a step completed in an earlier part and skipped in the re
 the resume lists it as skipped by the recording, once. All of this is written only once the
 resume has its answers, so a run that does not start (254) leaves results.jsonl as it was.
 
+A step the run performs whose label holds '[youraccount]' ('Search for your own account', 4.4.7,
+recording.account_steps) needs the signed-in account's display name in the environment variable
+SKYCRAFT_GUIDE_DRIFT_ACCOUNT (Invoke-GuideDrift.ps1 reads it from Azure), else the run refuses to
+start (254) as for the subscription's name.
+
 A step the run performs whose label holds '[yoursubscription]' (1.3.18 item 2,
 recording.subscription_steps) needs the run's subscription name: without --subscription-name, or
 with one shorter than the Redactor redacts (Redactor.PREFIX_MIN), the run refuses to start (254)
@@ -436,7 +441,7 @@ from decide import Candidate, Decision, HumanDecider, ReplayDecider, decide, lab
 from recording import (LABEL_ROLES, REMARK, EntryNames, Redactor, checkbox_state, env_secrets,  # noqa: E402
                        missing_env, field_action, late_label_problems, late_minutes, rejected_candidates,
                        resource_name, skip_reason, subscription_steps, fully_decoded, same_blade,
-                       start_blade, view_blade, write_json)
+                       start_blade, view_blade, write_json, account_display_name, account_steps, ACCOUNT_ENV)
 from recording import (error_text, one_line, prompt_value, redaction_tokens, scrub, tag_action,  # noqa: E402
                        typed_secrets)
 
@@ -520,6 +525,7 @@ REFRESH = "Refresh"
 # A blade's or pane's close button, named after its title: "Close content 'New Group'". The title
 # reads 'undefined' while the blade's content is still loading.
 BLADE_CLOSE = re.compile(r"^Close content '(?P<title>.*)'$")
+BLADE_CLOSE_LOADED = re.compile(r"^Close content '(?!undefined'$).*'$")      # not of a blade still loading
 # The close button of a callout the Portal opens over a form after a choice; while it is open the
 # form's controls are out of the accessibility tree (#656: 'Compare workloads' after a storage
 # account's Primary service).
@@ -550,6 +556,7 @@ RESULT_ROLES = ("option", "link", "button", "menuitem")    # entries of the glob
 RESOURCE_ROLES = ("link", "gridcell", "row")
 MISSING_RESOURCE = "missing-resource"    # the category of a resource that is not on screen
 RECORDED_SKIP = "recorded-skip"          # the category of a step the recording skips (#200)
+CONDITIONAL_SKIP = "conditional-skip"    # the category of an item whose "Only if" does not hold (#745)
 # The category of a step that starts on another blade than the recorded one, or of a form whose
 # first field cannot be filled in on the open blade: the guide leaves out how to get there (#207).
 WRONG_BLADE = "wrong-blade"
@@ -565,6 +572,11 @@ SEARCH_BOX = re.compile(r"^Search resources")
 # name or placeholder says search or filter.
 BLADE_SEARCH_NAME = re.compile(r"search|filter", re.IGNORECASE)
 IN_TOP_BAR_JS = "e => e.closest('[role=banner]') !== null"     # the Portal's top bar, not a blade
+# A side pane or dialog the Portal opened over its blades ('Check access' in the IAM blade, 1.2.10).
+IN_PANE_JS = ("e => e.closest('[role=dialog], [role=complementary], [aria-modal=true], "
+              "[class*=contextpane], [class*=ContextPane]') !== null")
+# A box whose name says what it searches by ('Search by name or email address').
+BOX_BY_NAME = re.compile(r"\b(?:name|e-?mail)\b", re.IGNORECASE)
 # A line of an aria_snapshot() as Playwright writes it (snapshot_key): '- ' and a YAML key,
 # 'role "name" [flags]', with the name JSON-escaped; the whole key is single-quoted, a quote in it
 # doubled, when YAML needs it, as for a ': ' in the name ("- 'radio \"Standard: Recommended
@@ -818,6 +830,7 @@ FIELD_CANDIDATE_JS = r"""e => {
 FIELD_CANDIDATES_JS = f"els => els.map({FIELD_CANDIDATE_JS})"
 # Roles of an entry of a multi-select list, whose state is aria-selected or aria-checked (toggle_kind).
 OPTION_ROLES = ("option", "treeitem", "menuitemcheckbox", "menuitemradio")
+CHECK_ROLES = ("checkbox", "option", "menuitemcheckbox")      # ticked_others: what a multi-select list holds
 # What pick_option picks from (#342): an entry of a drop-down list, or of the tree that is one
 # (Cost Management's 'Reset period').
 PICK_ROLES = ("option", "treeitem")
@@ -1421,21 +1434,33 @@ def visible_across_frames(page: Page, make_locator: Callable[[Frame], Locator],
     return found
 
 
-# Where an element sits in a React view: its command bar ('header') or its content ('body'). An
-# empty list shows '+ Create' in both (#647).
-VIEW_PLACE_JS = "e => e.closest('.reactviewheader') ? 'header' : (e.closest('.reactviewbody') ? 'body' : '')"
+# Where an element sits in a view: its command bar ('header') or its content ('body'). An empty
+# list shows '+ Create' in both (#647); a subscription's Access control (IAM) shows '+ Add' in its
+# command bar and an 'Add' button in its 'Grant access' card. React views mark them
+# .reactviewheader and .reactviewbody, the classic blades .fxs-commandBar and .fxs-part. A wizard's
+# footer bar ('Previous', 'Next', 'Review + assign': .msportalfx-docking-footer) is 'footer', and a
+# list's paging bar or anything inside a grid or table is 'pager' (the Add role assignment blade's
+# role list pages with its own 'Next', #745).
+VIEW_PLACE_JS = ("e => e.closest('.reactviewheader, .fxs-commandBar') ? 'header' : "
+                 "(e.closest('nav[aria-label=Pagination], .fxc-gc-pager, [role=grid], [role=table]') ? 'pager' : "
+                 "(e.closest('.msportalfx-docking-footer') ? 'footer' : "
+                 "(e.closest('.reactviewbody, .fxs-part') ? 'body' : '')))")
 
 
 def only_one(found: list[Locator], by_text: bool = False) -> Locator | None:
     """The one element of `found`, or None when it is empty; raises Ambiguous when there are
     several, unless exactly one sits in a React view's command bar and every other in its content
-    (VIEW_PLACE_JS, #647): that one is the command. The default choice of find_in_roles, whose
-    signature `by_text` belongs to."""
+    (VIEW_PLACE_JS, #647): that one is the command; or exactly one sits in a wizard's footer bar
+    and every other in a list's paging bar or a grid (#745): the footer's 'Next', not the list's.
+    The default choice of find_in_roles, whose signature `by_text` belongs to."""
     if len(found) > 1:
         try:
             places = [element.evaluate(VIEW_PLACE_JS, timeout=1000) for element in found]
         except PlaywrightError:
             places = []
+        if places.count("footer") == 1 and places.count("pager") == len(found) - 1:
+            return found[places.index("footer")]
+        places = ["body" if place == "pager" else place for place in places]    # a grid is content
         if places.count("header") == 1 and places.count("body") == len(found) - 1:
             return found[places.index("header")]
         raise Ambiguous(f"{len(found)} visible elements match")
@@ -1464,7 +1489,7 @@ def newest_blade(found: list[Locator], by_text: bool = False) -> Locator | None:
     newest = [element for element, blade in zip(found, blades) if blade[1] == right]
     if len(newest) == 1:
         return newest[0]
-    return only_one(found, by_text)
+    return only_one(newest, by_text)      # the older blades' controls are not in the running
 
 
 def nearest_below(page: Page, place: str, found: list[Locator]) -> Locator | None:
@@ -1489,6 +1514,121 @@ def nearest_below(page: Page, place: str, found: list[Locator]) -> Locator | Non
     return found[picks.pop()] if len(picks) == 1 else None
 
 
+# The controls of the section a heading starts (#745): every element after the heading `place` in
+# document order and before the next heading of the same or a higher level, a button or link
+# (role or tag) named `label` by its accessible name or by its text, leading '+' and icon glyphs
+# dropped. The Portal's Access policy pane has two buttons that show '+ Add policy': the stored
+# access policy one under 'Stored access policies' (named 'Add stored access policy') and the
+# immutable storage one under 'Immutable blob storage' (named 'Add policy'). Marks every hit with
+# [attr=token]; answers [headings named place, hits].
+SECTION_CONTROLS_JS = (
+    "([place, label, attr, token]) => { "
+    "const norm = s => (s || '').replace(/[\\uE000-\\uF8FF]/g, '').replace(/\\s+/g, ' ').trim(); "
+    "const bare = s => norm(s).replace(/^\\+\\s*/, ''); "
+    "const level = h => +(h.getAttribute('aria-level') || (/^H[1-6]$/.test(h.tagName) ? h.tagName[1] : 2)); "
+    "const heads = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]')]; "
+    "const marks = heads.filter(h => norm(h.textContent) === norm(place)); "
+    "const controls = [...document.querySelectorAll('button,a,[role=button],[role=link],[role=menuitem]')]; "
+    "let hits = 0; "
+    "for (const mark of marks) { "
+    "const after = new Set(heads.filter(h => (mark.compareDocumentPosition(h) & 4) && level(h) <= level(mark))); "
+    "const end = heads.find(h => after.has(h)); "
+    "for (const e of controls) { "
+    "if (!(mark.compareDocumentPosition(e) & 4) || mark.contains(e)) continue; "
+    "if (end && !(end.compareDocumentPosition(e) & 2)) continue; "
+    "const names = [e.getAttribute('aria-label'), e.textContent]; "
+    "if (!names.some(n => n && bare(n) === bare(label))) continue; "
+    "e.setAttribute(attr, token); hits++; } } "
+    "return [marks.length, hits]; }")
+
+
+def find_under_heading(page: Page, label: str, place: str) -> Locator | None:
+    """The visible control `label` in the section of the heading `place` (SECTION_CONTROLS_JS), or
+    None when the place is no heading on screen or its section holds none; raises Ambiguous when
+    the section holds two (newest_blade)."""
+    token = str(next(NEXT_CONTROL_TOKENS))
+    controls: list[Locator] = []
+    viewport = page.viewport_size
+    for frame in all_frames(page):
+        try:
+            _, hits = frame.evaluate(SECTION_CONTROLS_JS, [place, label, NEXT_CONTROL_ATTR, token])
+            if hits:
+                controls += [e for e in visible_in(frame.locator(f'[{NEXT_CONTROL_ATTR}="{token}"]'), viewport)
+                             if receives_click(e)]
+        except PlaywrightError:     # the frame detached or navigated: nothing to find there
+            continue
+    return newest_blade(controls)
+
+
+# The control `label` next to the text `near` ('Next to `key1`, click **Rotate key**', #745): from each
+# button or link of that name (accessible name or text, leading '+' and icon glyphs dropped) the walk
+# goes up to the first ancestor whose text holds `near`; that container counts only when it holds
+# exactly one control of the name, so a container of both rows ('key1' and 'key2' in one table) is
+# no answer. Marks every hit with [attr=token]; answers the number of hits.
+NEXT_TO_JS = (
+    "([near, label, attr, token]) => { "
+    "const norm = s => (s || '').replace(/[\\uE000-\\uF8FF]/g, '').replace(/\\s+/g, ' ').trim(); "
+    "const bare = s => norm(s).replace(/^\\+\\s*/, ''); "
+    "const named = e => [e.getAttribute('aria-label'), e.textContent].some(n => n && bare(n) === bare(label)); "
+    "const controls = [...document.querySelectorAll('button,a,[role=button],[role=link]')].filter(named); "
+    "let hits = 0; "
+    "for (const e of controls) { "
+    "for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { "
+    "if (!norm(a.textContent).includes(norm(near))) continue; "
+    "if (controls.filter(c => a.contains(c)).length === 1) { e.setAttribute(attr, token); hits++; } "
+    "break; } } "
+    "return hits; }")
+
+
+def find_next_to(page: Page, label: str, near: str) -> Locator | None:
+    """The visible control `label` in the smallest container that also holds the text `near`
+    (NEXT_TO_JS), or None when no container tells the controls apart (the caller looks up as it
+    did before); raises Ambiguous when several of them are left (newest_blade)."""
+    token = str(next(NEXT_CONTROL_TOKENS))
+    controls: list[Locator] = []
+    viewport = page.viewport_size
+    for frame in all_frames(page):
+        try:
+            if frame.evaluate(NEXT_TO_JS, [near, label, NEXT_CONTROL_ATTR, token]):
+                controls += [e for e in visible_in(frame.locator(f'[{NEXT_CONTROL_ATTR}="{token}"]'), viewport)
+                             if receives_click(e)]
+        except PlaywrightError:     # the frame detached or navigated: nothing to find there
+            continue
+    return newest_blade(controls)
+
+
+# Whether the element lies after the section that the heading `place` starts (past its end): in
+# another section, such as 'Immutable blob storage' after 'Stored access policies'. False when
+# `place` is no heading on screen, or the element is before or inside its section.
+PAST_SECTION_JS = (
+    "(e, place) => { "
+    "const norm = s => (s || '').replace(/\\s+/g, ' ').trim(); "
+    "const level = h => +(h.getAttribute('aria-level') || (/^H[1-6]$/.test(h.tagName) ? h.tagName[1] : 2)); "
+    "const heads = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]')]; "
+    "const marks = heads.filter(h => norm(h.textContent) === norm(place)); "
+    "return marks.length > 0 && marks.every(mark => { "
+    "const end = heads.find(h => (mark.compareDocumentPosition(h) & 4) && level(h) <= level(mark)); "
+    "return !!end && !!(end.compareDocumentPosition(e) & 4); }); }")
+
+
+def past_section(element: Locator, place: str) -> bool:
+    """Whether `element` sits after the end of the section the heading `place` starts
+    (PAST_SECTION_JS): a control the guide's 'Under **place**' does not mean."""
+    try:
+        return bool(element.evaluate(PAST_SECTION_JS, place, timeout=1000))
+    except PlaywrightError:
+        return False
+
+
+def same_name_buttons(page: Page, name: str) -> Locator | None:
+    """The one visible button that shows the text `name`, or None when there is none; raises
+    Ambiguous when several do and they are not told apart by newest_blade. A button may be named
+    differently from its text ('Add stored access policy' shows '+ Add policy'), so the second
+    button that shows the same text is not seen by an accessible-name lookup (#745)."""
+    return newest_blade(visible_across_frames(
+        page, lambda f: f.get_by_text(name, exact=True).and_(f.locator(":is(button, [role=button]), :is(button, [role=button]) *"))))
+
+
 # The date range button of Cost analysis, named by the period it shows: 'Dec 2026', 'Sep-Nov 2026',
 # 'Nov 11-Dec 10' (the Daily costs view), 'Last 30 days' (1.3.18, #716). The name ends in a space and
 # an icon glyph of the private use area (the drop-down arrow).
@@ -1501,6 +1641,51 @@ def within_of(item: dict, label: str) -> str | None:
     """The place the item's first label is under (parse.py's "within"); None for any other label."""
     labels = item.get("labels") or []
     return item.get("within") if labels and labels[0] == label else None
+
+
+def row_of(item: dict, label: str) -> str | None:
+    """The list row the item's first label is in (parse.py's "row", #745); None for any other label."""
+    labels = item.get("labels") or []
+    return item.get("row") if labels and labels[0] == label else None
+
+
+def role_of(item: dict, label: str) -> str | None:
+    """The ARIA role the sentence names the label ('Click the **Check access** button', parse.py's
+    "roles", #745); None for none, and for a label the item repeats (its "tabs" tell those apart)."""
+    labels, roles = item.get("labels") or [], item.get("roles") or []
+    return roles[labels.index(label)] if label in labels and labels.count(label) == 1 and len(roles) == len(labels) else None
+
+
+def next_to_of(item: dict, label: str) -> str | None:
+    """The text the item's first label is next to (parse.py's "nextTo", #745); None for any other label."""
+    labels = item.get("labels") or []
+    return item.get("nextTo") if labels and labels[0] == label else None
+
+
+# What the Portal calls the button at the end of a list row that the guide calls '...' (More):
+# the containers list's is 'Context menu' (run 20261222-153206, 4.4.3).
+ROW_MENU_NAMES = ("...", "More", "More actions", "Context menu")
+
+
+def find_in_named_row(page: Page, row_name: str, label: str) -> Locator | None:
+    """The one visible button named `label` in the list row that names `row_name` in a cell, row
+    header or selection box ('Select row dev-assets'): every row of a list has its own '...' menu,
+    so the guide names the row (parse.py's "row"). For '...' and its other names (ROW_MENU_NAMES)
+    the row's menu button is the control. None when no row names it; raises Ambiguous when
+    several controls do."""
+    names = ROW_MENU_NAMES if label in ROW_MENU_NAMES else (label,)
+    named = (row_name, f"Select row {row_name}")
+    viewport = page.viewport_size
+    found: list[Locator] = []
+    for row in visible_across_frames(page, lambda f: f.get_by_role("row")):
+        try:
+            if any(row.get_by_role(role, name=name, exact=True).count()
+                   for role in ("gridcell", "cell", "rowheader", "checkbox") for name in named):
+                found += [e for name in names for e in visible_in(row.get_by_role("button", name=name, exact=True),
+                                                                  viewport)]
+        except PlaywrightError:     # the row went away while the list re-rendered
+            continue
+    return only_one(found)
 
 
 def below_place(page: Page, place: str) -> Choose:
@@ -1560,6 +1745,30 @@ def blade_of(element: Locator) -> list | None:
             outermost = box["x"]
         frame = frame.parent_frame
     return None if outermost is None else [IFRAME_BLADE, outermost]
+
+
+# The left edges of the blades the Portal has open side by side: sections that no other blade holds.
+BLADE_EDGES_JS = r"""() => [...document.querySelectorAll('section.fxs-blade')]
+  .filter(b => b.getClientRects().length && !b.parentElement.closest('section.fxs-blade'))
+  .map(b => b.getBoundingClientRect().left)"""
+# How long a control that only an older blade shows is not taken (in_older_blade, looking_for):
+# less than FIND_TIMEOUT_MS, so the lookup still ends with the older blade's control.
+BLADE_HOLD_MS = 4000
+
+
+def in_older_blade(page: Page, element: Locator) -> bool:
+    """Whether another blade is open to the right of the blade the element sits in (blade_of).
+    The Portal keeps the earlier blades beside the newest one, and a click that opens a view in
+    the newest blade renders its controls a moment later: until then a name such as '+ Add'
+    is found only in the list to the left, which clicks into another form (run 20261222-131141,
+    1.2.4: the Subscriptions list's 'Add', 'Create a subscription', instead of Access control (IAM)'s).
+    False when the blade cannot be told (the element is in no blade, the page cannot be read)."""
+    try:
+        blade = blade_of(element)
+        edges = all_frames(page)[0].evaluate(BLADE_EDGES_JS) if blade is not None else []
+    except PlaywrightError:
+        return False
+    return bool(edges) and blade[1] < max(edges) - 1
 
 
 def unique_visible(page: Page, make_locator: Callable[[Frame], Locator]) -> Locator | None:
@@ -1944,6 +2153,98 @@ def find_row_control(page: Page, label: str) -> Locator | None:
     return control[0]
 
 
+# Set on the cell find_entry_cell returns: act_on_label leaves a row that is already selected alone.
+ENTRY_CELL_MARK = "skycraft_entry_cell"
+ENTRY_SELECTED_JS = "e => (e.closest('[role=row]') || e).getAttribute('aria-selected') === 'true'"
+# The members pane's name cell: the name on its first line, a guest's marked '(Guest)', then a
+# second line (a user's address, a group's description) that the accessible name runs on with.
+ENTRY_TITLE_JS = ("(e, label) => e.innerText.split(/\\r?\\n/)[0].trim().replace(/\\s*\\(Guest\\)$/, '') === label")
+
+
+def find_entry_cell(page: Page, label: str) -> Locator | None:
+    """The name cell of the list entry the guide's 'Click **Owner**' names (#745): the Add role
+    assignment blade lists roles in a grid of rows and cells with no control in them, and the
+    Select members pane lists users and groups the same way; a click on the row's name cell
+    selects it. The rows are the visible `row` elements that are no header row and hold no radio
+    or check box (those are find_row_control's), and hold a `gridcell` or `cell` named exactly
+    `label`; only when no row does, a cell whose first line is `label` (ENTRY_TITLE_JS: the
+    members pane names a user 'Malfurion Stormrage <address>', a group 'SkyCraft-Developers
+    <description>' and a guest 'Illidan Stormrage(Guest) <address>'). Of several, the newest
+    blade's one is taken (newest_blade); otherwise they raise Ambiguous. Last, a row whose own
+    accessible name is exactly `label` (the 'Check access' pane's 'Search results' grid: row
+    'Khadgar Archmage', one cell 'guid KA Khadgar Archmage address', 1.2.10): its first cell, or
+    the row. The cell is marked (ENTRY_CELL_MARK)."""
+    viewport = page.viewport_size
+    for name in (label, re.compile("^" + re.escape(label) + r"\s*(?:\(Guest\))?\s")):
+        cells = []
+        for row in visible_across_frames(page, lambda f: f.get_by_role("row")):
+            try:
+                if any(row.get_by_role(role).count() for role in ("columnheader", "radio", "checkbox")):
+                    continue
+                for role in ("gridcell", "cell"):
+                    found = visible_in(row.get_by_role(role, name=name, exact=isinstance(name, str)), viewport)
+                    cells += found if isinstance(name, str) else [c for c in found if c.evaluate(ENTRY_TITLE_JS, label,
+                                                                                                 timeout=1000)]
+            except PlaywrightError:     # the row went away while the Portal re-rendered the list
+                continue
+        cell = newest_blade(cells)
+        if cell is not None:
+            setattr(cell, ENTRY_CELL_MARK, True)
+            return cell
+    targets = []
+    for row in visible_across_frames(page, lambda f: f.get_by_role("row", name=label, exact=True)):
+        try:
+            if any(row.get_by_role(role).count() for role in ("columnheader", "radio", "checkbox")):
+                continue
+            cells = visible_in(row.get_by_role("gridcell"), viewport) or visible_in(row.get_by_role("cell"), viewport)
+            targets.append(cells[0] if cells else row)
+        except PlaywrightError:     # the row went away while the Portal re-rendered the list
+            continue
+    cell = newest_blade(targets)
+    if cell is not None:
+        setattr(cell, ENTRY_CELL_MARK, True)
+    return cell
+
+
+def entry_selected(cell: Locator) -> bool:
+    """Whether the row of a find_entry_cell's cell is selected (aria-selected): clicking a row of
+    the members pane that is picked already would clear it."""
+    try:
+        return bool(cell.evaluate(ENTRY_SELECTED_JS, timeout=1000))
+    except PlaywrightError:
+        return False
+
+
+def tab_missing(page: Page, name: str) -> bool:
+    """Whether a wizard's tab strip is on screen and has no tab named `name` (parse.py's "onlyIf",
+    #745: 'Only if the wizard shows an Assignment type tab'). The strip counts as shown only with
+    TAB_STRIP_MIN visible tabs, so a blade that has not rendered yet is no evidence; a tab whose
+    name only starts with `name` (any case) is the tab. A screen that cannot be read says False:
+    the item is performed as any other."""
+    try:
+        tabs = visible_across_frames(page, lambda f: f.get_by_role("tab"))
+        if len(tabs) < TAB_STRIP_MIN:
+            return False
+        named = re.compile("^" + re.escape(name), re.I)
+        return not visible_across_frames(page, lambda f: f.get_by_role("tab", name=named))
+    except PlaywrightError:
+        return False
+
+
+TAB_STRIP_MIN = 2
+
+
+def resource_listed(page: Page, name: str) -> bool:
+    """Whether a visible link, button (the containers list's name is a button in a row header),
+    grid cell, row header or row of the current view is named exactly `name`: the resource a 'Only if `X` is not in the list' item (parse.py's "onlyIf",
+    #745) looks for in the list on the blade."""
+    try:
+        return any(visible_across_frames(page, lambda f, role=role: f.get_by_role(role, name=name, exact=True))
+                   for role in RESOURCE_ROLES + ("button", "rowheader"))
+    except PlaywrightError:
+        return False
+
+
 def opens_a_list(element: Locator) -> bool:
     """Whether the control opens a list: a combo box, or an element with aria-haspopup listbox.
     One that cannot be inspected does not. act_on_label asks before it clicks the control, which
@@ -1953,6 +2254,39 @@ def opens_a_list(element: Locator) -> bool:
     except PlaywrightError:
         return False
     return role == "combobox" or popup == "listbox"
+
+
+def opens_a_menu(element: Locator, name: str) -> bool:
+    """Whether the control opens a menu: a row's '...' (ROW_MENU_NAMES), or an element with
+    aria-haspopup menu. One that cannot be inspected does not (read before the click)."""
+    if name in ROW_MENU_NAMES:
+        return True
+    try:
+        return element.evaluate(FIELD_KIND_JS, timeout=1000)[3] == "menu"
+    except PlaywrightError:
+        return False
+
+
+MENU_ENTRY_ROLES = ("menuitem", "menuitemcheckbox", "menuitemradio", "button", "link")
+
+
+def find_in_menu(page: Page, label: str) -> Locator | None:
+    """The entry called `label` in the menu a click just opened: the newest visible element of role
+    menu (a popup is added after the page's own controls), so the toolbar's 'Delete' behind a pane
+    is not taken for the row menu's (4.4.4 item 10, #745). None when no menu is open or it holds
+    none; the label is looked for on screen then."""
+    menus = visible_across_frames(page, lambda f: f.get_by_role("menu"))
+    if not menus:
+        return None
+    return find_in_roles(page, label, MENU_ENTRY_ROLES, root=menus[-1])
+
+
+def find_blade_close(page: Page) -> Locator | None:
+    """The close button of the newest blade or pane (BLADE_CLOSE: "Close content 'Generate SAS'"),
+    which the guide calls **Close**; one of a blade still loading ('undefined') is not counted
+    (#745). Raises Ambiguous as newest_blade does."""
+    buttons = visible_across_frames(page, lambda f: f.get_by_role("button", name=BLADE_CLOSE_LOADED))
+    return newest_blade(buttons)
 
 
 def text_label(label: str) -> re.Pattern:
@@ -1994,7 +2328,8 @@ def find_by_text_label(page: Page, label: str, opens_list: bool = False) -> Loca
 
 def find_exact(page: Page, label: str, field: bool = False, decorated: bool = True,
                within: str | None = None, section: str | None = None,
-               prefer_frame: str | None = None) -> Locator | None:
+               prefer_frame: str | None = None, row: str | None = None,
+               tab: bool = False, near: str | None = None, role: str | None = None) -> Locator | None:
     """The visible element whose accessible name is exactly `label`: for a field, find_field;
     otherwise the interactive roles, then plain text (find_in_roles). When nothing has the name
     and the label starts with '+' ('+ New user'), it is looked up again without the '+': the
@@ -2005,18 +2340,64 @@ def find_exact(page: Page, label: str, field: bool = False, decorated: bool = Tr
     is False (looking_for, while a blade may still render the plain one). A plain name on screen
     as interactive text more than once is not found, as before, and is no reason to take a
     decorated one: the person decides. After the decorated names, for an action, the control of
-    the picker row whose cell names the label (find_row_control, #342); then, for a field, and
+    the picker row whose cell names the label (find_row_control, #342) or else the name cell of a
+    list entry with no control (find_entry_cell, #745); then, for a field, and
     for an action when the control opens a list, the control after the plain text of that label
     (find_by_text_label, #342). The text-label lookup sits here, last, and not in find_field, so
     every name a control carries itself, plain or decorated, is tried before a text beside one.
-    `within`: the place the guide says the control is under (parse.py's "within", #703); of
-    several controls of the name, the one closest below it is taken (below_place)."""
+    `within`: the place the guide says the control is under (parse.py's "within", #703); a
+    heading's section holds the control, and no other section does (find_under_heading, #745); a
+    place that is no heading (a field's label), or a heading whose section holds no such
+    control (a menu group named like a page heading): of several controls of the name, the
+    one closest below it is taken (below_place), and one past the heading's section is not
+    taken (past_section). Without `within`, a control found by its name is
+    refused (Ambiguous) when another button shows the same text (same_name_buttons).
+    `row`: the list row the guide says the control is in (parse.py's "row", #745); its control
+    comes first (find_in_named_row), the lookups above when no row names it.
+    `near`: the text the guide says the control is next to (parse.py's "nextTo", #745); the
+    control in the smallest container that also holds it comes first (find_next_to), the lookups
+    above when no container tells the controls apart.
+    `role`: the role word after the label in the sentence (parse.py's "roles", #745: 'Click the
+    **Check access** tab', then 'Click the **Check access** button'): the one element of that role
+    and name comes first, the lookups above when there is none or several.
+    `tab`: the sentence calls the label a tab (parse.py's "tabs", #745): only a tab of that name
+    counts, so the wizard's 'Review + assign' button is not taken for the tab named the same."""
+    if tab:
+        found = visible_across_frames(page, lambda f: f.get_by_role("tab", name=label, exact=True))
+        return newest_blade(found, False)       # no plain-text fallback: that text may be a button's
+    if row is not None and not field:
+        element = find_in_named_row(page, row, label)
+        if element is not None:
+            return element
+    if near is not None and not field:
+        element = find_next_to(page, label, near)
+        if element is not None:
+            return element
+    if role and not field and not within:
+        try:
+            element = newest_blade(visible_across_frames(page, lambda f: f.get_by_role(role, name=label, exact=True)), False)
+        except Ambiguous:
+            element = None
+        if element is not None:
+            return element
     bare = LEADING_PLUS.sub("", label, count=1)
     names = [label] + ([bare] if bare and bare != label else [])
+    if within and not field:
+        element = find_under_heading(page, label, within)
+        if element is not None:     # the control in that heading's section, whatever its name
+            return element
     for name in names:
         element = (find_field(page, name, section, prefer_frame) if field else
                    find_in_roles(page, name, ACTION_LOOKUP_ROLES, reachable=True,
                                  **({"choose": below_place(page, within)} if within else {})))
+        if element is not None:
+            if within and past_section(element, within):
+                return None     # that heading's section holds none: this is another section's control
+            if not field and not within:
+                same_name_buttons(page, bare or label)      # a second button of that text: Ambiguous
+            return element
+    if label == "Close" and not field:      # no button of that name: the pane's 'Close content ...'
+        element = find_blade_close(page)
         if element is not None:
             return element
     if not decorated or (not field and any(visible_across_frames(page, lambda f, name=name: interactive_text(f, name))
@@ -2028,7 +2409,8 @@ def find_exact(page: Page, label: str, field: bool = False, decorated: bool = Tr
             return element
     if field:
         return find_by_text_label(page, label)
-    return find_row_control(page, label) or find_by_text_label(page, label, opens_list=True)
+    return (find_row_control(page, label) or find_entry_cell(page, label)
+            or find_by_text_label(page, label, opens_list=True))
 
 
 ALERT_GRID = "Alert conditions"
@@ -2348,14 +2730,28 @@ def choose_search_box(boxes: list[dict]) -> tuple[int | None, str | None]:
     role: it is in the top bar, or named like it (SEARCH_BOX).
     Returns (index, None), or (None, why): 'no search box on the open blade', or 'ambiguous: N
     search boxes (names)'. The Portal offers no marker the runner could rely on for the blade or
-    pane opened last, so several boxes are never narrowed down by guess; blades parked off to
-    the left are already left out (visible_in)."""
+    pane opened last. Several boxes are narrowed down only by what the page shows: the ones inside
+    a pane or dialog ('pane'), then the ones in the right-most blade ('left', the left edge of the
+    region), then the ones whose name or placeholder says name or e-mail, each step only when it
+    keeps some and not all (1.2.10: two 'Search box' behind the 'Check access' pane, whose own box
+    is 'Search by name or email address'); else it is ambiguous, never a guess. Blades parked off
+    to the left are already left out (visible_in)."""
     candidates = [index for index, box in enumerate(boxes)
                   if not box["global"] and not SEARCH_BOX.match(box["name"]) and (box["role"] == "searchbox" or (
                       box["role"] == "textbox"
                       and BLADE_SEARCH_NAME.search(f"{box['name']} {box['placeholder']}")))]
     if not candidates:
         return None, "no search box on the open blade"
+    if len(candidates) > 1:
+        panes = [i for i in candidates if boxes[i].get("pane")]
+        candidates = panes or candidates
+    if len(candidates) > 1:
+        lefts = [boxes[i]["left"] for i in candidates if boxes[i].get("left") is not None]
+        if lefts and len(set(lefts)) > 1:
+            candidates = [i for i in candidates if boxes[i].get("left") == max(lefts)]
+    if len(candidates) > 1:
+        named = [i for i in candidates if BOX_BY_NAME.search(f"{boxes[i]['name']} {boxes[i]['placeholder']}")]
+        candidates = named or candidates
     if len(candidates) > 1:
         names = ", ".join(f"'{boxes[i]['name'] or boxes[i]['placeholder'] or '(no name)'}'" for i in candidates)
         return None, f"ambiguous: {len(candidates)} search boxes ({names})"
@@ -2379,10 +2775,16 @@ def blade_search_boxes(page: Page) -> list[tuple[Locator, dict]]:
         try:
             for role in ("searchbox", "textbox"):
                 for element in visible_in(frame.get_by_role(role), page.viewport_size):
+                    try:
+                        blade = blade_of(element)
+                    except PlaywrightError:
+                        blade = None
                     found.append((element, {
                         "role": role, "name": accessible_name(element),
                         "placeholder": element.get_attribute("placeholder", timeout=1000) or "",
-                        "global": bool(element.evaluate(IN_TOP_BAR_JS, timeout=1000))}))
+                        "global": bool(element.evaluate(IN_TOP_BAR_JS, timeout=1000)),
+                        "pane": bool(element.evaluate(IN_PANE_JS, timeout=1000)),
+                        "left": blade[1] if blade else None}))
         except PlaywrightError as error:
             raise Ambiguous(f"a search box changed while it was read ({type(error).__name__})") from error
     return found
@@ -2405,15 +2807,21 @@ def results_of(page: Page, box: Locator) -> Locator | None:
     return None
 
 
+def listed_text(label: str) -> re.Pattern[str]:
+    """The text of a result row's name: `label`, with the '(Guest)' the members pane appends to a
+    guest's name in the same text node ('Illidan Stormrage(Guest)', #745, 1.2.9)."""
+    return re.compile("^" + re.escape(label) + r"\s*(?:\(Guest\))?$")
+
+
 def listed(page: Page, box: Locator, label: str) -> bool:
-    """Whether a visible element's text is exactly `label`: inside the box's results list when it
-    names one (results_of), else anywhere in the window. The box's own value is not a text node,
-    so typing `label` does not list it."""
+    """Whether a visible element's text is exactly `label` (listed_text): inside the box's results
+    list when it names one (results_of), else anywhere in the window. The box's own value is not a
+    text node, so typing `label` does not list it."""
     area = results_of(page, box)
     if area is None:
-        return bool(visible_across_frames(page, lambda f: f.get_by_text(label, exact=True)))
+        return bool(visible_across_frames(page, lambda f: f.get_by_text(listed_text(label))))
     try:
-        return bool(visible_in(area.get_by_text(label, exact=True), page.viewport_size))
+        return bool(visible_in(area.get_by_text(listed_text(label)), page.viewport_size))
     except PlaywrightError:     # the list went away while the blade reloaded it
         return False
 
@@ -2518,6 +2926,18 @@ def option_selected(element: Locator) -> bool:
         return False
 
 
+def is_menu_entry(element: Locator) -> bool:
+    """Whether `element` is a link or menu entry (a blade's left menu: role menuitem, treeitem or
+    link, or an <a>), whose click opens a view. Such an entry the Portal marks selected while its
+    view is shown is clicked all the same: a learner's click reloads the blade and closes any pane
+    open on top of it (4.4.4 item 1, #745)."""
+    try:
+        role = element.get_attribute("role", timeout=1000) or ""
+        return role in ("menuitem", "treeitem", "link") or (not role and element.evaluate(TAG_TYPE_JS)[0] == "a")
+    except PlaywrightError:
+        return False
+
+
 def find_in_row(page: Page, role: str, name: str | re.Pattern[str],
                 label: str | re.Pattern[str]) -> Locator | None:
     """The one visible `role`/`name` element inside the visible list rows that have a cell named
@@ -2580,6 +3000,17 @@ def open_list(page: Page, element: Locator) -> Locator | None:
         if found is not None:
             return found
     return None
+
+
+def close_if_open(page: Page, element: Locator) -> None:
+    """Close the list of the combo box `element` when it is still open (it names a popup that is
+    on screen, or says aria-expanded), with Escape on the combo box (Runner.close_list, #342)."""
+    try:
+        if open_list(page, element) is None and element.get_attribute("aria-expanded", timeout=1000) != "true":
+            return
+        element.press("Escape", timeout=FIND_TIMEOUT_MS)
+    except (PlaywrightError, Ambiguous):    # it closed itself, or the page moved on
+        return
 
 
 def option_names(name: str | re.Pattern[str]) -> list[str | re.Pattern[str]]:
@@ -2779,6 +3210,11 @@ def pick_option(page: Page, element: Locator, tag: str, value: str, ignore_case:
         shown = current_text(element, tag)
     if not shows(shown):
         raise LookupError(f"option '{value}' was clicked, but the field shows '{shown}'")
+    # A multi-select list (its options are check boxes) stays open for the next pick and covers the
+    # field below it ('Virtual networks' above 'Subnets', 4.4.2): the click on that field timed out
+    # (#745). A single-select list closes itself a moment after the click, so look again before Escape.
+    page.wait_for_timeout(SETTLE_MS // 2)
+    close_if_open(page, element)
     return None
 
 
@@ -2796,7 +3232,8 @@ def fill_parts(page: Page, container: Locator, value: str,
     text box is there (an 'Other' option's): the value names a radio, and nothing is typed.
     'already set' when every part held its value before. Raises LookupError for any other
     container, when the domain cannot be picked or when no radio is named so; Ambiguous when
-    several options or radios are."""
+    several options or radios are. With two text boxes and a value of two words, the first word
+    goes into the first box and the rest into the second, each followed by Tab."""
     textboxes, comboboxes = parts_of(container, "textbox"), parts_of(container, "combobox")
     radios = parts_of(container, "radio")
     if radios and not comboboxes:
@@ -2819,6 +3256,14 @@ def fill_parts(page: Page, container: Locator, value: str,
             raise LookupError(f"the domain combo box: {error}") from error
         typed = fill_field(page, textboxes[0], local, diagnose)
         return "already set" if typed and picked else None
+    if len(textboxes) == 2 and not radios and len(value.split(None, 1)) == 2:
+        # A date and a time box, with a time zone combo box left as it is: a stored access policy's
+        # 'Expiry time' (4.4.3, #745). The value is '12/24/2026 3:07:09 PM': the date, then the time.
+        parts = value.split(None, 1)
+        typed = [fill_field(page, box, part, diagnose) for box, part in zip(textboxes, parts)]
+        for box in textboxes:
+            box.press("Tab", timeout=FIND_TIMEOUT_MS)       # the Portal validates a box when it loses focus
+        return "already set" if all(typed) else None
     raise LookupError(f"the labelled element is not a field: it holds {len(textboxes)} text box(es), "
                       f"{len(comboboxes)} combo box(es) and {len(radios)} radio(s)")
 
@@ -3029,6 +3474,46 @@ def set_state(page: Page, element: Locator, checked: bool, kind: str) -> str | N
     set_check_state(page, element, checked)
     page.wait_for_timeout(SETTLE_MS // 2)
     return None
+
+
+# Marks the check boxes and options in the list that holds the element: its closest listbox, menu,
+# tree, group or dialog, else its parent. [attr=token]; answers how many it marked.
+LIST_CONTROLS_JS = (
+    "(e, [attr, token]) => { "
+    "const box = e.closest('[role=listbox],[role=menu],[role=tree],[role=group],[role=radiogroup],[role=dialog]') "
+    "|| e.parentElement; let n = 0; "
+    "for (const c of box.querySelectorAll('[role=checkbox],[role=option],[role=menuitemcheckbox],input[type=checkbox]')) "
+    "{ c.setAttribute(attr, token); n++; } return n; }")
+# A grid's selectors ('Select row dev-assets', 'Select all rows'), no option of any list.
+GRID_SELECTOR = re.compile(r"^Select (?:all|row)\b", re.IGNORECASE)
+
+
+def ticked_others(page: Page, wanted: list[str]) -> list[str]:
+    """The names of the visible check boxes and options in the list that holds the option `wanted`[0]
+    (LIST_CONTROLS_JS), not the whole page, that are ticked and are none of `wanted`: what 'Select
+    **Read** and **List** only' forbids (#745). A grid's row selectors (GRID_SELECTOR) and an
+    element whose state cannot be read are not counted."""
+    token = str(next(NEXT_CONTROL_TOKENS))
+    for role in CHECK_ROLES:
+        for element in visible_across_frames(page, lambda f, role=role: f.get_by_role(role, name=wanted[0], exact=True)):
+            try:
+                element.evaluate(LIST_CONTROLS_JS, [NEXT_CONTROL_ATTR, token], timeout=1000)
+            except PlaywrightError:
+                continue
+    others: list[str] = []
+    for element in visible_across_frames(page, lambda f: f.locator(f'[{NEXT_CONTROL_ATTR}="{token}"]')):
+        try:
+            name = (element.get_attribute("aria-label", timeout=1000)
+                    or " ".join(element.inner_text(timeout=1000).split()))
+            kind, role, _ = toggle_kind(element)
+            if kind == "check" and role in OPTION_ROLES:
+                element = option_box(element)        # an option holding one check box
+            if (name and not GRID_SELECTOR.match(name) and name.lower() not in {w.lower() for w in wanted}
+                    and kind and toggle_state(element, kind)):
+                others.append(name)
+        except PlaywrightError:
+            continue
+    return others
 
 
 def fill_field(page: Page, element: Locator, value: str,
@@ -3354,7 +3839,8 @@ class Runner:
                                       say=lambda text: print(scrub(text, self.redactor, self.secrets, whole=True)),
                                       value_to_type=lambda step, item: prompt_value(self.recording, step, item))]
         self.redactor = Redactor(args.tenant_domain, args.tenant_id, env_secrets(recording),
-                                 getattr(args, "tenant_name", ""), getattr(args, "subscription_name", ""))
+                                 getattr(args, "tenant_name", ""), getattr(args, "subscription_name", ""),
+                                 account_display_name())
         # What the runner types into a password or secret field, never written to a run log (#212).
         self.secrets = typed_secrets(recording, steps)
         self.records: list[dict] = self.earlier_results() if args.resume else []
@@ -3365,6 +3851,7 @@ class Runner:
         self.filtered: set[str] = set()         # labels the current item typed into a list's filter
         self.reloaded = False                   # whether the current item reloaded the page (#614)
         self.refreshes: list[float] = []        # when the current item clicked Refresh (#677)
+        self.listed_before: dict[tuple[str, int], bool] = {}    # (step, lead line) -> the resource was listed (#745)
         self.step_changed = False               # whether the current step set a value a reload would lose
         # The blade the current step started on, to record once its first item went through; None
         # when there is none to record (one is recorded already, or the view has none), and after
@@ -3391,6 +3878,7 @@ class Runner:
         # The control that opened a list for the current item (a label of an action or navigation
         # item that opens one), and whether a later label was looked up in it; reset per item (#342).
         self.open_list: Locator | None = None
+        self.menu_opened = False       # the item's last click opened a menu (opens_a_menu): later labels are its entries
         self.list_consulted = False
         self.field_frame: str | None = None     # the frame the last field was filled in (one_field, #730)
         # The control whose list an item left open for the next one to pick from, kept for the
@@ -3499,7 +3987,9 @@ class Runner:
         return matches[0] if len(matches) == 1 and matches[0].count == 1 else None
 
     def looking_for(self, label: str, kind: str, within: str | None = None,
-                    section: str | None = None) -> Callable[[], Locator | None]:
+                    section: str | None = None, row: str | None = None,
+                    tab: bool = False, near: str | None = None,
+                    role: str | None = None) -> Callable[[], Locator | None]:
         """One look for `label` (find_exact), for in_time to repeat. For a navigation or action
         item, once looks have found nothing for SETTLE_MS, the blade menu's collapsed groups are
         opened (expand_menu_groups) and the looks go on to the same deadline, so a label that
@@ -3508,14 +3998,23 @@ class Runner:
         show the plain one a moment later, and the plain one wins. A label that holds a Redactor
         token ('[yoursubscription]', the guide's placeholder) is looked up by the name the token
         stands for (redactor.restore, the name matcher() matches), so the run's own subscription
-        link is a match."""
+        link is a match. A control that only an older blade shows (in_older_blade) is not taken
+        in the first BLADE_HOLD_MS: the newest blade may not have rendered its own yet. `row`: the
+        list row the label's control is in (row_of, find_exact); `tab`: the label is a tab (find_exact);
+        `near`: the text the control is next to (next_to_of, find_exact);
+        `role`: the role word after the label (role_of, find_exact)."""
         started = time.monotonic()
         label = self.redactor.restore(label)
 
         def look() -> Locator | None:
             settled = time.monotonic() - started >= SETTLE_MS / 1000
             element = find_exact(self.page, label, field=(kind == "field"), decorated=settled, within=within,
-                                 section=section, prefer_frame=self.field_frame)
+                                 section=section, prefer_frame=self.field_frame,
+                                 **({"row": row} if row else {}), **({"tab": True} if tab else {}),
+                                 **({"near": near} if near else {}), **({"role": role} if role else {}))
+            if (element is not None and kind in ("navigation", "action")
+                    and time.monotonic() - started < BLADE_HOLD_MS / 1000 and in_older_blade(self.page, element)):
+                return None
             if element is None and kind in ("navigation", "action") and settled:
                 self.expand_menu_groups(label)
                 self.open_overflow(label)
@@ -4010,9 +4509,10 @@ class Runner:
                 record.update(outcome="unknown", observed="no search box on the open blade")
                 return record
             self.page.wait_for_timeout(SETTLE_MS)       # a list still rendering is not 'not listed'
-            before = listed(self.page, box, label)
-            box.fill(label, timeout=FIND_TIMEOUT_MS)
-            after = bool(in_time(self.page, lambda: listed(self.page, box, label) or None,
+            typed = self.redactor.restore(label)        # '[youraccount]' is typed as the name it stands for
+            before = listed(self.page, box, typed)
+            box.fill(typed, timeout=FIND_TIMEOUT_MS)
+            after = bool(in_time(self.page, lambda: listed(self.page, box, typed) or None,
                                  ms=RESULT_TIMEOUT_S * 1000))
         except Ambiguous as error:
             record.update(outcome="unknown", observed=str(error))
@@ -4072,7 +4572,8 @@ class Runner:
 
     def act_on_label(self, step: dict, item: dict, label: str, value: str | None = None,
                      form_start: bool = False, open_field: bool = False, state: bool | None = None,
-                     state_only: bool = False, looked_again: bool = False, from_anywhere: bool = False) -> dict:
+                     state_only: bool = False, looked_again: bool = False, from_anywhere: bool = False,
+                     as_tab: bool = False) -> dict:
         """Find the element the guide calls `label`, act on it, return the result record.
         `from_anywhere`: the label opens a 'Navigate to **X**' chain (parse.py's "fromAnywhere",
         #689); when it is not on screen it is looked up in the Portal's search before anyone is asked.
@@ -4109,7 +4610,11 @@ class Runner:
         When the lookup and the blade check found nothing, a label the recording lists under the
         step's "lateLabels" is waited for (wait_for_late_view: the view refreshed every
         LATE_POLL_S, for up to its minutes) before the recording's decision or the person is
-        asked."""
+        asked.
+
+        `as_tab`: the sentence names the label a tab (parse.py's "tabs", #745: 'Click the **Review
+        + assign** tab, then click **Review + assign**'): only a tab is looked for, and one already
+        selected is 'already set', not clicked."""
         kind, line = item["kind"], item["line"]
         self.failure_on_screen = False
         record = self.new_record(step, kind, label)
@@ -4126,10 +4631,16 @@ class Runner:
 
                 def renew() -> Callable[[], Locator | None]:     # a fresh SETTLE_MS for a view just rendered
                     return self.looking_for(label, lookup, within_of(item, label),
-                                            item.get("section") if kind == "field" else None)
+                                            item.get("section") if kind == "field" else None,
+                                            row_of(item, label), as_tab, next_to_of(item, label),
+                                            role_of(item, label))
 
                 element = None
-                if self.open_list is not None and kind in ("navigation", "action") and not open_field:
+                if self.menu_opened and kind in ("navigation", "action") and not open_field:
+                    element = find_in_menu(self.page, label)     # its entries, not the page's same-named controls
+                if element is not None:
+                    pass
+                elif self.open_list is not None and kind in ("navigation", "action") and not open_field:
                     self.list_consulted = True
                     element = find_in_list(self.page, self.open_list, label)
                 elif self.listed is not None and kind in ("navigation", "action") and not open_field:
@@ -4242,7 +4753,10 @@ class Runner:
                               observed=f"the guide sets '{acted_on}' to {'checked' if state else 'unchecked'}, "
                                        "but it is no switch, check box or radio")
                 return record
-            elif kind != "field" and not toggle and not searched and option_selected(element):
+            elif (kind != "field" and not toggle and not searched
+                  and not (kind in ("navigation", "action") and is_menu_entry(element))
+                  and (option_selected(element)
+                       or (getattr(element, ENTRY_CELL_MARK, False) and entry_selected(element)))):
                 note = "already set"      # an option of a choice group that is already selected (#209)
             elif stays_disabled(self.page, element):     # never click() into a 30 s Playwright wait
                 if kind == "field" and holds_value(element, value):
@@ -4270,6 +4784,7 @@ class Runner:
                 # Read before the click: a click may close a form or open a blade, and the control
                 # may be gone or re-rendered after it.
                 opens = kind in ("navigation", "action") and opens_a_list(element)
+                menu = kind in ("navigation", "action") and opens_a_menu(element, acted_on)
                 if SUBMIT_LABEL.match(acted_on.strip()):
                     submitted = blade_errors(element)
                 acted = True
@@ -4277,6 +4792,7 @@ class Runner:
                 self.page.wait_for_timeout(SETTLE_MS)
                 if opens:
                     self.open_list = element      # the item's later labels are looked for in it first
+                self.menu_opened = menu
         except ReadOnly:
             record.update(outcome="unknown", observed=f"read-only: '{acted_on}'")
             return record
@@ -4290,7 +4806,7 @@ class Runner:
                 if searched:
                     close_search(self.page)
                 return self.act_on_label(step, item, label, value, form_start, open_field, state, state_only,
-                                         looked_again=True, from_anywhere=from_anywhere)
+                                         looked_again=True, from_anywhere=from_anywhere, as_tab=as_tab)
             record.update(outcome="unknown", observed=error_text(error))
             return record
         # Replay must never inherit a choice the runner could not act on.
@@ -4572,11 +5088,15 @@ class Runner:
             self.expand_tries = 0
             self.overflow_opened = False
             self.open_list, self.list_consulted = None, False
+            self.menu_opened = False
             self.filtered = set()
             self.reloaded = False
             self.refreshes = []
             self.first_item = position == 0
-            if item["kind"] == "tag":
+            skip = self.conditional_skip(step, item) if item.get("onlyIf") else None
+            if skip is not None:
+                records = [skip]
+            elif item["kind"] == "tag":
                 # Decided as a field's value is (#210): a value that is no text to type is reported.
                 action, value = tag_action(self.recording, step, item)
                 if action == "type":
@@ -4636,6 +5156,7 @@ class Runner:
                                        if index in resources
                                        else self.act_on_label(step, item, label, state=states.get(index),
                                                               state_only=index in state_only,
+                                                              **({"as_tab": True} if index in item.get("tabs", ()) else {}),
                                                               from_anywhere=index == 0 and (item.get("fromAnywhere", False)
                                                                                            or " | " in label)))
                     if records[-1]["outcome"] == "unknown" or records[-1].get("severity") == "blocking":
@@ -4645,6 +5166,9 @@ class Runner:
                 if (item.get("filter") and labels and records[-1]["outcome"] != "unknown"
                         and records[-1].get("severity") != "blocking"):
                     records.append(self.apply_filter(step, item))
+                if (item.get("only") and labels and records[-1]["outcome"] != "unknown"
+                        and records[-1].get("severity") != "blocking"):
+                    records.append(self.check_only(step, item))
             self.close_list()
             if item["kind"] != "field":
                 in_form = False
@@ -4675,6 +5199,24 @@ class Runner:
             self.record_view(step)
         self.write(self.screenshot(step))
         return not step_failed
+
+    def check_only(self, step: dict, item: dict) -> dict:
+        """The end of a 'Select **A** and **B** only' item (parse.py's "only", #745): no other
+        check box or option on screen is ticked (ticked_others). A tick that is not the guide's is
+        reported, not cleared: it was there before the run, and the guide's 'only' is a warning
+        (4.4.3: 'Select no other permission')."""
+        record = self.new_record(step, "field", f"{item['field']} only")
+        try:
+            extra = ticked_others(self.page, item["labels"])
+        except PlaywrightError as error:
+            record.update(outcome="unknown", observed=error_text(error))
+            return record
+        if extra:
+            record.update(outcome="unknown", observed=f"also ticked, the guide says only {', '.join(item['labels'])}: "
+                                                      + ", ".join(extra))
+        else:
+            record.update(outcome="match", observed=f"no other option ticked than {', '.join(item['labels'])}")
+        return record
 
     def apply_filter(self, step: dict, item: dict) -> dict:
         """The rest of Cost analysis's 'Add filter' item (parse.py's "filter", #718), after its
@@ -4771,12 +5313,7 @@ class Runner:
             self.listed = element
         if element is None or not consulted:
             return
-        try:
-            if open_list(self.page, element) is None and element.get_attribute("aria-expanded", timeout=1000) != "true":
-                return
-            element.press("Escape", timeout=FIND_TIMEOUT_MS)
-        except (PlaywrightError, Ambiguous):    # it closed itself, or the page moved on
-            return
+        close_if_open(self.page, element)
 
     def not_typed(self, step: dict, item: dict, kind: str, label: str, action: str, value: str) -> dict:
         """The record of a field or tag item whose value the runner does not type (field_action,
@@ -4836,6 +5373,33 @@ class Runner:
             record["observed"] = scrub(record["observed"], self.redactor, self.secrets)
         return record
 
+    def conditional_skip(self, step: dict, item: dict) -> dict | None:
+        """The 'skipped' record of an item the guide makes conditional on a tab ('Only if the
+        wizard shows an Assignment type tab', parse.py's "onlyIf", #745) when the wizard shows no
+        such tab (tab_missing); None otherwise, and the item is performed as any other. The tab is
+        absent in a tenant without the licence that adds it (Entra ID Free has no Assignment type
+        tab), so the guide's case is not exercised there: the summary lists it under 'skipped'.
+        No question is asked and nothing is a drift."""
+        gate = item["onlyIf"]
+        label = item.get("label") or item["labels"][0]
+        if "absent" in gate:
+            name = gate["absent"]
+            if item["line"] == gate["lead"]:     # decided once, at the lead: the pane its click opens hides the list
+                self.listed_before[step["id"], gate["lead"]] = in_time(
+                    self.page, lambda: resource_listed(self.page, name) or None, ms=SETTLE_MS) is not None
+            if not self.listed_before.get((step["id"], gate["lead"])):
+                return None
+            why = f"conditional, resource already exists: '{name}' is listed"
+        else:
+            tab = gate["tab"]
+            if not tab_missing(self.page, tab):
+                return None
+            why = f"conditional, not present in this tenant: the wizard shows no '{tab}' tab"
+        record = self.new_record(step, item["kind"], label)
+        record.update(outcome="skipped", skippedBecause=step["id"], category=CONDITIONAL_SKIP, observed=why)
+        print(f"The guide's condition for '{label}' does not hold ({why.split(': ', 1)[-1]}): going on.")
+        return record
+
     def condition_unmet(self, step: dict, item: dict, label: str) -> dict | None:
         """For a conditional item ('If the review page opens without an error, click **Create**',
         1.3.6; parse.CONDITIONAL): the record of an item whose condition does not hold, a match
@@ -4845,7 +5409,8 @@ class Runner:
         is performed as any other: a missing or renamed label, an ambiguous one or a browser
         error is no evidence about the condition, so the item's own lookup reports it."""
         try:
-            element = in_time(self.page, self.looking_for(label, item["kind"], within_of(item, label)))
+            element = in_time(self.page, self.looking_for(label, item["kind"], within_of(item, label),
+                                                          row=row_of(item, label), near=next_to_of(item, label)))
             if element is None or not stays_disabled(self.page, element):
                 return None
         except (PlaywrightError, LookupError):
@@ -5423,6 +5988,8 @@ class Runner:
         """A 'skipped' record in the summary (skip_step): skipped by the recording, with its
         reason; skipped by the person after it failed, with theirs; skipped on resume; or skipped
         because an earlier step failed and the person ended the lab there."""
+        if record.get("category") == CONDITIONAL_SKIP:
+            return f"- step {record['step']} **{record['label']}** skipped, conditional: {record['observed']}"
         if record.get("category") == RECORDED_SKIP:
             return f"- step {record['step']} skipped by the recording: {record['observed']}"
         if record["skippedBecause"] != record["step"]:
@@ -5511,6 +6078,14 @@ def main(argv: list[str] | None = None) -> int:
               "the subscription nor keep its name out of the recording. Run it through Invoke-GuideDrift.ps1 "
               "-SubscriptionId <id>, or pass --subscription-name with the subscription's name.")
         return NOT_STARTED
+    # The same for the signed-in account's display name: 'Search for your own account' (#745).
+    needing = account_steps(steps, recording)
+    if needing and len(account_display_name()) < Redactor.PREFIX_MIN:
+        print(f"step {needing[0]} names the signed-in account as [youraccount], but the run has no account "
+              f"display name of at least {Redactor.PREFIX_MIN} characters (the environment variable "
+              f"{ACCOUNT_ENV}), so it could neither find the account nor keep its name out of the recording. "
+              "Run it through Invoke-GuideDrift.ps1, which reads it from Azure, or set the variable.")
+        return NOT_STARTED
     # Everything that can refuse the run is checked before the browser opens and the person signs in.
     state = {"completed": [], "inFlight": None}
     if args.resume:
@@ -5533,7 +6108,7 @@ def main(argv: list[str] | None = None) -> int:
         return NOT_STARTED
     # The console is pasted into issues too: an error is shown as a record keeps it (#212).
     redactor = Redactor(args.tenant_domain, args.tenant_id, env_secrets(recording), args.tenant_name,
-                        args.subscription_name)
+                        args.subscription_name, account_display_name())
     secrets = typed_secrets(recording, steps)
 
     def shown(error: BaseException) -> str:     # reads redactor and secrets as main() last set them

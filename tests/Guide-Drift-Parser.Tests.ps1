@@ -1581,6 +1581,9 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
             '4.4.2/Enable/stateOnly=0'
             '4.4.2/Allow trusted Microsoft services to access this resource/checked=0'
             '4.4.2/Allow trusted Microsoft services to access this resource/stateOnly=0'
+            # 4.4.3 (#745): 'Select **Read** and **List** only' in the SAS Permissions list ticks two options and clears no other.
+            '4.4.3/Read | List/checked=0,1'
+            '4.4.3/Read | List/stateOnly=0,1'
             # 5.1.3 (#365): Logs opens in Agent mode; the switch ends Off. The action group's e-mail box
             # (5.1.5) and the log search alert's two Advanced options (5.1.8, #357) end ticked.
             '5.1.3/Agent/unchecked=0'
