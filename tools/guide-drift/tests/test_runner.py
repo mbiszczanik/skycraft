@@ -3276,6 +3276,19 @@ class FindOnScreenTests(RunnerTestCase):
             self.assertIs(r.looking_for("[youraccount]", "action")(), row)
         self.assertEqual(looked_up, [self.ACCOUNT])
 
+    def test_the_lookup_helpers_never_print_the_accounts_display_name(self) -> None:
+        # looking_for hands them the restored name; their console lines say the token.
+        r = self.account_runner()
+        screen = Screen(("combobox", "Location", ScreenNode(attrs={"aria-expanded": "true"})),
+                        ("searchbox", "Filter", ScreenNode()), ("button", run.REFRESH, ScreenNode()))
+        r.refreshes = [-100.0]
+        out = io.StringIO()
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), contextlib.redirect_stdout(out):
+            r.filter_open_list(self.ACCOUNT)
+            r.refresh_again(self.ACCOUNT)
+        self.assertIn("[youraccount]", out.getvalue())
+        self.assertNotIn(self.ACCOUNT, out.getvalue())
+
     def test_a_blade_search_with_a_results_list_looks_only_there(self) -> None:
         results = ScreenNode(attrs={"id": "roles"})
         box = ScreenNode(tag="input", tree='- searchbox "Search"', attrs={"aria-controls": "roles"},

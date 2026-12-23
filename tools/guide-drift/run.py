@@ -4037,7 +4037,7 @@ class Runner:
         if button is not None:
             try:
                 button.click(timeout=FIND_TIMEOUT_MS)
-                print(f"Clicked '{REFRESH}' again to look for '{label}'.")
+                print(f"Clicked '{REFRESH}' again to look for '{self.redactor.redact(label)}'.")
             except PlaywrightError:
                 pass
 
@@ -4058,7 +4058,7 @@ class Runner:
             if box is not None:
                 box.fill(label, timeout=FIND_TIMEOUT_MS)
                 self.filtered.add(label)
-                print(f"Typed '{label}' into the open list's {LIST_FILTER} box to look for it.")
+                print(f"Typed '{self.redactor.redact(label)}' into the open list's {LIST_FILTER} box to look for it.")
         except (Ambiguous, PlaywrightError):
             pass
 
@@ -4428,7 +4428,7 @@ class Runner:
         except PlaywrightError as error:
             print(f"Could not click '{EXPAND_ALL}' ({scrub(error_text(error), self.redactor, self.secrets)}).")
             return
-        print(f"Opened the menu groups ('{EXPAND_ALL}') to look for '{label}' again.")
+        print(f"Opened the menu groups ('{EXPAND_ALL}') to look for '{self.redactor.redact(label)}' again.")
         for _ in range(5):      # five reads over SETTLE_MS
             if self.groups_open(blade):
                 self.expanded = True
@@ -4458,7 +4458,7 @@ class Runner:
         except PlaywrightError as error:
             print(f"Could not click '{MORE_COMMANDS}' ({scrub(error_text(error), self.redactor, self.secrets)}).")
             return
-        print(f"Opened the toolbar's '{MORE_COMMANDS}' to look for '{label}' again.")
+        print(f"Opened the toolbar's '{MORE_COMMANDS}' to look for '{self.redactor.redact(label)}' again.")
 
     def groups_open(self, blade: list | None) -> bool:
         """Whether 'Collapse all headers' is shown in the blade `blade` (BLADE_OF_JS) names."""
