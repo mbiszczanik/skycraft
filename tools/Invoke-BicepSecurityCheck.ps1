@@ -141,10 +141,13 @@ $resultCount = 0
 
 Push-Location $RepoRoot
 try {
+    # PSRule stops a compilation after 5 s by default, which a busy machine exceeds: the file then counts
+    # as not analysed. The PSRULE_CONFIGURATION_* environment variable has no effect here.
+    $option = New-PSRuleOption -Configuration @{ AZURE_BICEP_FILE_EXPANSION = $true; AZURE_BICEP_FILE_EXPANSION_TIMEOUT = 120 }
     foreach ($relative in $paramFiles) {
         $full = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $relative))
         try {
-            $result = @(Invoke-PSRule -Module $moduleName -InputPath $relative -Format File -Outcome All -ErrorAction Stop -WarningAction SilentlyContinue)
+            $result = @(Invoke-PSRule -Module $moduleName -InputPath $relative -Format File -Option $option -Outcome All -ErrorAction Stop -WarningAction SilentlyContinue)
         } catch {
             $notExpanded[$relative] = ($_.Exception.Message -replace '\s+', ' ')
             continue
@@ -159,7 +162,6 @@ try {
     }
 
     # A .bicep file no parameter file reaches is expanded on its own, with its default parameters.
-    $option = New-PSRuleOption -Configuration @{ AZURE_BICEP_FILE_EXPANSION = $true }
     foreach ($relative in ($bicepFiles | Where-Object { -not $analysed.Contains($_) })) {
         try {
             $result = @(Invoke-PSRule -Module $moduleName -InputPath $relative -Format File -Option $option -Outcome All -ErrorAction Stop -WarningAction SilentlyContinue)
