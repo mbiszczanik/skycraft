@@ -860,7 +860,7 @@ TAG_TYPE_JS = "e => [e.tagName.toLowerCase(), (e.getAttribute('type') || '').toL
 LABEL_CHECK_JS = "(label, input) => [label.control === input, label.querySelector('a') !== null]"
 # Never acted on unless the guide itself names such an element: a wrong replay or a mistyped
 # number must not delete a user or sign the person out halfway through a lab.
-DESTRUCTIVE = re.compile(r"\b(delete|remove|reset|revoke|disable|block|purge|sign out)\b", re.IGNORECASE)
+DESTRUCTIVE = re.compile(r"\b(delete|remove|reset|revoke|rotate|regenerate|disable|block|purge|sign out)\b", re.IGNORECASE)
 
 
 def now() -> str:
@@ -1593,10 +1593,18 @@ NEXT_TO_JS = (
     "return hits; }")
 
 
+# The text of the smallest container that says more than the control itself: what a person needs to
+# tell key1's 'Rotate key' from key2's (confirmed_next_to). An input's value is no text, so no key shows.
+AROUND_JS = (
+    "e => { const norm = s => (s || '').replace(/[\\uE000-\\uF8FF]/g, '').replace(/\\s+/g, ' ').trim(); "
+    "const own = norm(e.innerText); let a = e; "
+    "while (a.parentElement && norm(a.innerText) === own) a = a.parentElement; "
+    "return norm(a.innerText).slice(0, 200); }")
+
+
 def find_next_to(page: Page, label: str, near: str) -> Locator | None:
     """The visible control `label` in the smallest container that also holds the text `near`
-    (NEXT_TO_JS), or None when no container tells the controls apart (the caller looks up as it
-    did before); raises Ambiguous when several of them are left (newest_blade)."""
+    (NEXT_TO_JS), or None when no container tells the controls apart (the item is then unresolved); raises Ambiguous when several of them are left (newest_blade)."""
     token = str(next(NEXT_CONTROL_TOKENS))
     controls: list[Locator] = []
     viewport = page.viewport_size
@@ -4748,6 +4756,10 @@ class Runner:
         if DESTRUCTIVE.search(acted_on) and not DESTRUCTIVE.search(label):
             record.update(outcome="unknown", observed=f"refused: destructive element '{acted_on}'")
             return record
+        near = next_to_of(item, label)
+        if near and DESTRUCTIVE.search(acted_on) and not self.confirmed_next_to(element, acted_on, near):
+            record.update(outcome="unknown", observed=f"refused: '{acted_on}' next to '{near}' was not confirmed")
+            return record
         note = None
         submitted = None    # the blade of a submit button and the errors it showed before the click
         acted = False       # whether the element was clicked, filled or set: then it is never looked for again
@@ -5416,6 +5428,18 @@ class Runner:
         record.update(outcome="skipped", skippedBecause=step["id"], category=CONDITIONAL_SKIP, observed=why)
         print(f"The guide's condition for '{label}' does not hold ({why.split(': ', 1)[-1]}): going on.")
         return record
+
+    def confirmed_next_to(self, element: Locator, name: str, near: str) -> bool:
+        """Whether a person confirms that `element` is the destructive control next to `near`. No page
+        structure proves it (a missing key1 button leaves key2's as the only one, #745), so the
+        runner never clicks such a control on its own; no answer is a no."""
+        try:
+            around = element.evaluate(AROUND_JS)
+        except PlaywrightError:
+            return False
+        print(scrub(f"The guide says '{name}' next to '{near}'. The control found is in: {around}",
+                    self.redactor, self.secrets, whole=True))
+        return (self.prompt(f"Is this the one next to '{near}'? y clicks it, anything else does not > ") or "").lower() == "y"
 
     def condition_unmet(self, step: dict, item: dict, label: str) -> dict | None:
         """For a conditional item ('If the review page opens without an error, click **Create**',

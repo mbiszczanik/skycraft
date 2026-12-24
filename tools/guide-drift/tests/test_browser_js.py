@@ -178,6 +178,22 @@ class NextToTests(BrowserTestCase):
         self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key2")), "r2")
 
 
+    def test_the_confirmation_shows_whose_control_was_found(self) -> None:
+        # The layouts the structure check cannot tell apart (key1's button absent): a person reads 'key2'.
+        for other in ("<span>key</span><span>2</span>", "<a href=#>key2</a>"):
+            for label in ("Rotate key", "Delete"):
+                with self.subTest(other=other, label=label):
+                    self.show(f"<main><section>key1</section><section>{other}"
+                              f"<div><button id=b><i>\ue72c</i> {label}</button></div></section></main>")
+                    shown = self.page.locator("#b").evaluate(run.AROUND_JS)
+                    self.assertIn("key2", shown)
+                    self.assertNotIn("key1", shown)
+
+    def test_the_confirmation_never_shows_a_revealed_key(self) -> None:
+        self.show("<div>key1 <button id=b>Rotate key</button><input value=revealed></div>")
+        self.assertEqual(self.page.locator("#b").evaluate(run.AROUND_JS), "key1 Rotate key")
+
+
 class RoleWordTests(BrowserTestCase):
     """The IAM blade's 'Check access' tab and 'Check access' button (1.2.10, #745)."""
 

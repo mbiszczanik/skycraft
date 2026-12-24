@@ -2635,6 +2635,8 @@ class ScreenNode(FakeElement):
             for _, _, node in (self.container.everything() if self.container else ()):
                 node.attrs[arg[0]] = arg[1]
             return 0
+        if script == run.AROUND_JS:
+            return self.around
         if script == run.PAST_SECTION_JS:
             return self.past_section
         if script == run.BLADE_OF_JS:
@@ -3993,6 +3995,34 @@ class FindOnScreenTests(RunnerTestCase):
         with mock.patch.object(run, "decide", side_effect=lambda *a: run.Decision(kind="skip", decided_by="human")) as decided:
             self.act(screen, item, "Rotate key")
         self.assertEqual([type(d) for d in decided.call_args.args[4]], [run.HumanDecider])
+
+    def test_a_destructive_control_next_to_a_text_is_clicked_only_when_a_person_confirms_it(self) -> None:
+        # Review of 25f6604: the lookup can hand over key2's button for key1, so it never clicks on its own.
+        for label in ("Rotate key", "Delete", "Regenerate"):
+            for answers, clicks in ((["y"], 1), (["n"], 0), ([""], 0), ([], 0)):
+                with self.subTest(label=label, answers=answers):
+                    node = ScreenNode()
+                    node.around = "key1 Last rotated"
+                    item = {"kind": "action", "labels": [label], "nextTo": "key1", "line": 1}
+                    record, r = self.act(Screen(("button", label, node)), item, label, answers=answers)
+                    self.assertEqual((record["outcome"], node.clicked), ("match" if clicks else "unknown", clicks))
+                    self.assertEqual(len(r.ask.prompts), 1)
+
+    def test_a_person_s_pick_for_a_missing_neighbour_is_confirmed_too(self) -> None:
+        key2 = ScreenNode()
+        key2.around = "key2 Last rotated"
+        item = {"kind": "action", "labels": ["Rotate key"], "nextTo": "key1", "line": 1}
+        for last, clicks in (("n", 0), ("y", 1)):
+            _, r = self.act(Screen(("button", "Rotate key", key2)), item, "Rotate key", answers=["1", last],
+                            candidates=[run.Candidate("button", "Rotate key")])
+            self.assertEqual((key2.clicked, len(r.ask.prompts)), (clicks, 2))
+
+    def test_a_harmless_control_next_to_a_text_is_clicked_without_a_question(self) -> None:
+        node = ScreenNode()
+        node.around = "Public network access"
+        item = {"kind": "action", "labels": ["Manage"], "nextTo": "Public network access", "line": 1}
+        _, r = self.act(Screen(("button", "Manage", node)), item, "Manage")
+        self.assertEqual((node.clicked, r.ask.prompts), (1, []))
 
     def test_the_neighbour_belongs_to_the_first_label_only(self) -> None:
         item = {"labels": ["Manage", "Save"], "nextTo": "Public network access"}
