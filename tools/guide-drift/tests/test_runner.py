@@ -4038,6 +4038,18 @@ class FindOnScreenTests(RunnerTestCase):
             for leaked in ("Zm9v", "hunter2"):
                 self.assertNotIn(leaked, out.getvalue())
 
+    def test_the_names_in_the_confirmation_are_masked_too(self) -> None:
+        node = ScreenNode()
+        answers = Answers("n")
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=answers)
+        r.secrets = {"hunter2-typed"}
+        out = io.StringIO()
+        with mock.patch.object(run, "all_frames", lambda page: [Screen(("button", "Delete", node))]), \
+                contextlib.redirect_stdout(out):
+            r.confirmed_next_to(node, "Delete hunter2-typed", "hunter2-typed")
+        self.assertIn("The guide says 'Delete ", out.getvalue())
+        self.assertNotIn("hunter2", out.getvalue() + answers.prompts[0])
+
     def test_a_harmless_control_next_to_a_text_is_clicked_without_a_question(self) -> None:
         node = ScreenNode()
         node.around = "Public network access"

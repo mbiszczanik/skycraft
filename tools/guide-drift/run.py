@@ -442,7 +442,7 @@ from recording import (LABEL_ROLES, REMARK, EntryNames, Redactor, checkbox_state
                        missing_env, field_action, late_label_problems, late_minutes, rejected_candidates,
                        resource_name, skip_reason, subscription_steps, fully_decoded, same_blade,
                        start_blade, view_blade, write_json, account_display_name, account_steps, ACCOUNT_ENV)
-from recording import (SECRET, error_text, one_line, prompt_value, redaction_tokens, scrub, tag_action,  # noqa: E402
+from recording import (error_text, mask_long_codes, one_line, prompt_value, redaction_tokens, scrub, tag_action,  # noqa: E402
                        typed_secrets)
 
 Found = TypeVar("Found")     # what in_time() looks for
@@ -1602,8 +1602,6 @@ AROUND_JS = (
     "return norm(a.innerText); }")
 # Ties a locator to the element it finds now: a locator is looked up again at every use (pinned).
 PIN_JS = "(e, [attr, token]) => e.setAttribute(attr, token)"
-# A run of characters no label holds: an access key, a token or a signature shown as plain text.
-LONG_CODE = re.compile(r"[A-Za-z0-9+/=_%.~-]{32,}")
 AROUND_SHOWN = 200      # characters of AROUND_JS's text a person is shown
 
 
@@ -5461,9 +5459,12 @@ class Runner:
             return None
         if found is None:
             return None
-        shown = LONG_CODE.sub(SECRET, scrub(around, self.redactor, self.secrets, whole=True))[:AROUND_SHOWN]
-        print(f"The guide says '{name}' next to '{near}'. The control found is in: {shown}")
-        if (self.prompt(f"Is this the one next to '{near}'? y clicks it, anything else does not > ") or "").lower() != "y":
+        shown = mask_long_codes(scrub(around, self.redactor, self.secrets, whole=True))[:AROUND_SHOWN]
+        print(scrub(f"The guide says '{name}' next to '{near}'. The control found is in: {shown}",
+                    self.redactor, self.secrets, whole=True))
+        question = scrub(f"Is this the one next to '{near}'? y clicks it, anything else does not > ",
+                         self.redactor, self.secrets, whole=True)
+        if (self.prompt(question) or "").lower() != "y":
             return None
         try:
             if found.evaluate(AROUND_JS, timeout=FIND_TIMEOUT_MS) == around:

@@ -204,6 +204,15 @@ def sub_outside(pattern: re.Pattern, replacement: str | Callable[[re.Match], str
     return "".join(pieces)
 
 
+# A run of characters no label holds: an access key, a token or a signature shown as plain text.
+LONG_CODE = re.compile(r"[A-Za-z0-9+/=_%.~-]{32,}")
+
+
+def mask_long_codes(text: str) -> str:
+    """`text` with every LONG_CODE replaced by the placeholder a run log writes for a secret."""
+    return sub_outside(LONG_CODE, SECRET, text, re.compile(re.escape(SECRET)))
+
+
 def literal_pattern(text: str) -> str:
     """`text` as a regular expression that matches it literally (re.escape), with '/' escaped
     as well: Playwright hands a Python pattern to the browser as a JavaScript regular expression
