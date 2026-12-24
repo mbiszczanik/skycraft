@@ -1564,18 +1564,31 @@ def find_under_heading(page: Page, label: str, place: str) -> Locator | None:
 # button or link of that name (accessible name or text, leading '+' and icon glyphs dropped) the walk
 # goes up to the first ancestor whose text holds `near`; that container counts only when it holds
 # exactly one control of the name, so a container of both rows ('key1' and 'key2' in one table) is
-# no answer. Marks every hit with [attr=token]; answers the number of hits.
+# no answer. The control's own block (the container's child that holds it) must also not hold a
+# sibling of the neighbour (text that differs from `near` only in its digits: 'key2' for 'key1'): a
+# shared ancestor of two sections would hand over key2's button when key1's is missing. Marks every
+# hit with [attr=token]; answers the number of hits.
 NEXT_TO_JS = (
     "([near, label, attr, token]) => { "
     "const norm = s => (s || '').replace(/[\\uE000-\\uF8FF]/g, '').replace(/\\s+/g, ' ').trim(); "
     "const bare = s => norm(s).replace(/^\\+\\s*/, ''); "
     "const named = e => [e.getAttribute('aria-label'), e.textContent].some(n => n && bare(n) === bare(label)); "
-    "const controls = [...document.querySelectorAll('button,a,[role=button],[role=link]')].filter(named); "
+    "const kinds = 'button,a,[role=button],[role=link]'; "
+    "const mask = s => norm(s).toLowerCase().replace(/[0-9]+/g, '#'); "
+    "const controls = [...document.querySelectorAll(kinds)].filter(named); "
+    "const hasSibling = (block) => { "
+    "const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT); "
+    "for (let n = walk.nextNode(); n; n = walk.nextNode()) { "
+    "if (n.parentElement && n.parentElement.closest(kinds)) continue; "
+    "const t = norm(n.textContent); "
+    "if (t && mask(t).includes(mask(near)) && !t.includes(norm(near))) return true; } "
+    "return false; }; "
     "let hits = 0; "
     "for (const e of controls) { "
     "for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { "
     "if (!norm(a.textContent).includes(norm(near))) continue; "
-    "if (controls.filter(c => a.contains(c)).length === 1) { e.setAttribute(attr, token); hits++; } "
+    "let block = e; while (block.parentElement && block.parentElement !== a) block = block.parentElement; "
+    "if (controls.filter(c => a.contains(c)).length === 1 && !hasSibling(block)) { e.setAttribute(attr, token); hits++; } "
     "break; } } "
     "return hits; }")
 

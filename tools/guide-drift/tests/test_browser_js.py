@@ -154,6 +154,24 @@ class NextToTests(BrowserTestCase):
         self.show('<div>key1 key2<button>Rotate key</button><button>Rotate key</button></div>')
         self.assertIsNone(run.find_exact(self.page, "Rotate key", near="key1"))
 
+    def test_a_shared_ancestor_of_two_sections_never_hands_over_the_other_keys_button(self) -> None:
+        # Review of c0bdf3d: key1's own button is absent; main holds key1's text and key2's lone button.
+        self.show('<main><section>key1</section><section>key2<button id=r2>Rotate key</button></section></main>')
+        self.assertIsNone(run.find_exact(self.page, "Rotate key", near="key1"))
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key2")), "r2")
+
+    def test_the_same_sections_with_key1s_own_button_give_each_its_own(self) -> None:
+        self.show('<main><section>key1<button id=r1>Rotate key</button></section>'
+                  '<section>key2<button id=r2>Rotate key</button></section></main>')
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key1")), "r1")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key2")), "r2")
+
+    def test_a_value_text_beside_the_control_is_no_sibling_of_the_neighbour(self) -> None:
+        # 4.4.2 item 3: 'Public network access  Enabled from all networks  Manage'.
+        self.show('<div><span>Public network access</span><div>Enabled from all networks <a id=m href=#>Manage</a></div></div>'
+                  '<div><span>Resource settings</span><a href=#>Manage</a></div>')
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Manage", near="Public network access")), "m")
+
     def test_a_cards_layout_with_the_text_in_a_heading_works_too(self) -> None:
         self.show('<section><h4>key1</h4><div><div><button id=r1>Rotate key</button></div></div></section>'
                   '<section><h4>key2</h4><div><div><button id=r2>Rotate key</button></div></div></section>')
