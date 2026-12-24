@@ -16,10 +16,13 @@ the count and the exit code. From tools/guide-drift:
 
     python -B -m unittest tests.test_browser_js -v
 """
+import contextlib
+import io
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -192,6 +195,41 @@ class NextToTests(BrowserTestCase):
     def test_the_confirmation_never_shows_a_revealed_key(self) -> None:
         self.show("<div>key1 <button id=b>Rotate key</button><input value=revealed></div>")
         self.assertEqual(self.page.locator("#b").evaluate(run.AROUND_JS), "key1 Rotate key")
+
+    def test_a_yes_is_only_for_the_control_that_was_shown(self) -> None:
+        # Review of 8b7bda2: key1's button goes away while the person is asked; the locator then finds key2's.
+        one = "<section id=s1><b>key1</b> <button id=r1>Rotate key</button></section>"
+        two = "<section id=s2><b>key2</b> <button id=r2>Rotate key</button></section>"
+        for change, expected in (("", "r1"),
+                                 ("document.querySelector('#s1').remove()", None),
+                                 ("document.querySelector('#s1').outerHTML = document.querySelector('#s2').outerHTML", None),
+                                 ("document.querySelector('#s1 b').textContent = 'key2'", None)):
+            with self.subTest(change=change):
+                self.show(one + two)
+
+                def answer(text: str) -> str:
+                    self.page.evaluate(change or "0")
+                    return "y"
+
+                r = mock.Mock(page=self.page, prompt=answer, secrets=set(), redactor=run.Redactor("contoso.com", ""))
+                picked = self.page.get_by_role("button", name="Rotate key", exact=True).nth(0)
+                with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(run, "FIND_TIMEOUT_MS", 300):
+                    found = run.Runner.confirmed_next_to(r, picked, "Rotate key", "key1")
+                self.assertEqual(found and self.id_of(found), expected)
+
+    def test_a_yes_does_not_pass_to_a_control_with_the_same_surroundings(self) -> None:
+        # Both boxes read the same, so only the element itself tells that key1's went away.
+        self.show("<h3>key1</h3><p id=p1>Key <button id=r1>Rotate key</button></p>"
+                  "<h3>key2</h3><p id=p2>Key <button id=r2>Rotate key</button></p>")
+
+        def answer(text: str) -> str:
+            self.page.evaluate("document.querySelector('#p1').remove()")
+            return "y"
+
+        r = mock.Mock(page=self.page, prompt=answer, secrets=set(), redactor=run.Redactor("contoso.com", ""))
+        picked = self.page.get_by_role("button", name="Rotate key", exact=True).nth(0)
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(run, "FIND_TIMEOUT_MS", 300):
+            self.assertIsNone(run.Runner.confirmed_next_to(r, picked, "Rotate key", "key1"))
 
 
 class RoleWordTests(BrowserTestCase):

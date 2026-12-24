@@ -2637,6 +2637,9 @@ class ScreenNode(FakeElement):
             return 0
         if script == run.AROUND_JS:
             return self.around
+        if script == run.PIN_JS:
+            self.attrs[arg[0]] = arg[1]
+            return None
         if script == run.PAST_SECTION_JS:
             return self.past_section
         if script == run.BLADE_OF_JS:
@@ -4016,6 +4019,24 @@ class FindOnScreenTests(RunnerTestCase):
             _, r = self.act(Screen(("button", "Rotate key", key2)), item, "Rotate key", answers=["1", last],
                             candidates=[run.Candidate("button", "Rotate key")])
             self.assertEqual((key2.clicked, len(r.ask.prompts)), (clicks, 2))
+
+    def test_a_secret_beside_the_control_is_masked_before_the_text_is_cut(self) -> None:
+        key = "Zm9v" * 21 + "Zg=="
+        # The last two straddle the cut: masked after it, their first part would be shown.
+        for around, secrets in ((f"key1 Rotate key {key}", ()),
+                                (f"key1 {'x ' * 90}{key}", ()),
+                                (f"key1 {'x ' * 94}hunter2-typed", ("hunter2-typed",))):
+            node = ScreenNode()
+            node.around = around
+            r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers("n"))
+            r.secrets = set(secrets)
+            out = io.StringIO()
+            with mock.patch.object(run, "all_frames", lambda page: [Screen(("button", "Rotate key", node))]), \
+                    contextlib.redirect_stdout(out):
+                self.assertIsNone(r.confirmed_next_to(node, "Rotate key", "key1"))
+            self.assertIn("in: key1", out.getvalue())
+            for leaked in ("Zm9v", "hunter2"):
+                self.assertNotIn(leaked, out.getvalue())
 
     def test_a_harmless_control_next_to_a_text_is_clicked_without_a_question(self) -> None:
         node = ScreenNode()

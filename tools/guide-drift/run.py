@@ -442,7 +442,7 @@ from recording import (LABEL_ROLES, REMARK, EntryNames, Redactor, checkbox_state
                        missing_env, field_action, late_label_problems, late_minutes, rejected_candidates,
                        resource_name, skip_reason, subscription_steps, fully_decoded, same_blade,
                        start_blade, view_blade, write_json, account_display_name, account_steps, ACCOUNT_ENV)
-from recording import (error_text, one_line, prompt_value, redaction_tokens, scrub, tag_action,  # noqa: E402
+from recording import (SECRET, error_text, one_line, prompt_value, redaction_tokens, scrub, tag_action,  # noqa: E402
                        typed_secrets)
 
 Found = TypeVar("Found")     # what in_time() looks for
@@ -1594,12 +1594,29 @@ NEXT_TO_JS = (
 
 
 # The text of the smallest container that says more than the control itself: what a person needs to
-# tell key1's 'Rotate key' from key2's (confirmed_next_to). An input's value is no text, so no key shows.
+# tell key1's 'Rotate key' from key2's (confirmed_next_to, which masks it before it is cut and shown).
 AROUND_JS = (
     "e => { const norm = s => (s || '').replace(/[\\uE000-\\uF8FF]/g, '').replace(/\\s+/g, ' ').trim(); "
     "const own = norm(e.innerText); let a = e; "
     "while (a.parentElement && norm(a.innerText) === own) a = a.parentElement; "
-    "return norm(a.innerText).slice(0, 200); }")
+    "return norm(a.innerText); }")
+# Ties a locator to the element it finds now: a locator is looked up again at every use (pinned).
+PIN_JS = "(e, [attr, token]) => e.setAttribute(attr, token)"
+# A run of characters no label holds: an access key, a token or a signature shown as plain text.
+LONG_CODE = re.compile(r"[A-Za-z0-9+/=_%.~-]{32,}")
+AROUND_SHOWN = 200      # characters of AROUND_JS's text a person is shown
+
+
+def pinned(page: Page, element: Locator) -> Locator | None:
+    """A locator of the very element `element` finds now, never of one that takes its place later;
+    None when it is gone already."""
+    token = str(next(NEXT_CONTROL_TOKENS))
+    element.evaluate(PIN_JS, [NEXT_CONTROL_ATTR, token], timeout=FIND_TIMEOUT_MS)
+    for frame in all_frames(page):
+        found = frame.locator(f'[{NEXT_CONTROL_ATTR}="{token}"]')
+        if found.count() == 1:
+            return found.nth(0)
+    return None
 
 
 def find_next_to(page: Page, label: str, near: str) -> Locator | None:
@@ -4757,9 +4774,11 @@ class Runner:
             record.update(outcome="unknown", observed=f"refused: destructive element '{acted_on}'")
             return record
         near = next_to_of(item, label)
-        if near and DESTRUCTIVE.search(acted_on) and not self.confirmed_next_to(element, acted_on, near):
-            record.update(outcome="unknown", observed=f"refused: '{acted_on}' next to '{near}' was not confirmed")
-            return record
+        if near and DESTRUCTIVE.search(acted_on):
+            element = self.confirmed_next_to(element, acted_on, near)
+            if element is None:
+                record.update(outcome="unknown", observed=f"refused: '{acted_on}' next to '{near}' was not confirmed")
+                return record
         note = None
         submitted = None    # the blade of a submit button and the errors it showed before the click
         acted = False       # whether the element was clicked, filled or set: then it is never looked for again
@@ -5429,17 +5448,30 @@ class Runner:
         print(f"The guide's condition for '{label}' does not hold ({why.split(': ', 1)[-1]}): going on.")
         return record
 
-    def confirmed_next_to(self, element: Locator, name: str, near: str) -> bool:
-        """Whether a person confirms that `element` is the destructive control next to `near`. No page
-        structure proves it (a missing key1 button leaves key2's as the only one, #745), so the
-        runner never clicks such a control on its own; no answer is a no."""
+    def confirmed_next_to(self, element: Locator, name: str, near: str) -> Locator | None:
+        """The destructive control `element` once a person confirms that it is the one next to `near`,
+        else None; no answer is a no. No page structure proves it (a missing key1 button leaves key2's
+        as the only one, #745), so the runner never clicks such a control on its own. The locator
+        returned finds only the element that was shown, and None is returned when that element went
+        away or its surroundings changed while the person was asked."""
         try:
-            around = element.evaluate(AROUND_JS)
+            found = pinned(self.page, element)
+            around = found.evaluate(AROUND_JS, timeout=FIND_TIMEOUT_MS) if found else None
         except PlaywrightError:
-            return False
-        print(scrub(f"The guide says '{name}' next to '{near}'. The control found is in: {around}",
-                    self.redactor, self.secrets, whole=True))
-        return (self.prompt(f"Is this the one next to '{near}'? y clicks it, anything else does not > ") or "").lower() == "y"
+            return None
+        if found is None:
+            return None
+        shown = LONG_CODE.sub(SECRET, scrub(around, self.redactor, self.secrets, whole=True))[:AROUND_SHOWN]
+        print(f"The guide says '{name}' next to '{near}'. The control found is in: {shown}")
+        if (self.prompt(f"Is this the one next to '{near}'? y clicks it, anything else does not > ") or "").lower() != "y":
+            return None
+        try:
+            if found.evaluate(AROUND_JS, timeout=FIND_TIMEOUT_MS) == around:
+                return found
+        except PlaywrightError:
+            pass
+        print("The page changed while you were asked: nothing is clicked.")
+        return None
 
     def condition_unmet(self, step: dict, item: dict, label: str) -> dict | None:
         """For a conditional item ('If the review page opens without an error, click **Create**',
