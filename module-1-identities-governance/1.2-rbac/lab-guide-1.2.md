@@ -282,7 +282,7 @@ Every role assignment in this lab goes through the same **Add role assignment** 
 Select the last option whichever one is selected when the tab opens. The scenario gives the SkyCraft administrator full control, and it is the only option that adds no condition to the assignment, which is what `New-LabRoleAssignment.ps1` and `role-assignments.bicep` create and what Step 1.2.5 expects. It opens access as wide as it goes: in a real subscription, prefer the recommended option or a constrained one (Microsoft Learn, [Assign a user as an administrator of an Azure subscription with conditions](https://learn.microsoft.com/azure/role-based-access-control/role-assignments-portal-subscription-admin)).
 
 8. Click **Next**
-9. Only if the wizard shows an Assignment type tab (see above):
+9. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -336,7 +336,7 @@ Now assign more specific roles at resource group level for the development team.
    - Click **Select**
    - Click **Next**
 
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -368,7 +368,7 @@ You are still on the **Access control (IAM)** page of `dev-skycraft-swc-rg`.
    - Click **Select**
    - Click **Next**
 
-4. Only if the wizard shows an Assignment type tab:
+4. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -401,7 +401,7 @@ You are still on the **Access control (IAM)** page of `dev-skycraft-swc-rg`.
    - Click **Select**
    - Click **Next**
 
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -436,7 +436,7 @@ For the external partner, grant access only to the shared services resource grou
    - Click **Select**
    - Click **Next**
 
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
