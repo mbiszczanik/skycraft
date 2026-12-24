@@ -570,6 +570,9 @@ if ($blocked.Count -gt 0) {
     Write-Host ''
     Write-Host "[ERROR] Preflight stopped the run: $($blocked[0].Name)" -ForegroundColor Red
     $Host.SetShouldExit(3)
+    # A timed-out token probe leaves a thread stuck in the token call, which would hold the process
+    # open until the call returns. Nothing has run yet, so ending it here loses nothing.
+    if (@($blocked | Where-Object { $_.Abandoned }).Count -gt 0) { [Environment]::Exit(3) }
     exit 3
 }
 Write-Host ''

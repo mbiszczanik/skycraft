@@ -1167,6 +1167,19 @@ if ($result.PassedCount -eq 2 -and $result.FailedCount -eq 0) { exit 0 } else { 
     }
 }
 
+function Test-LabCycleGraphFromAz {
+    # Internal. Whether lab 1.1's New-LabUser.ps1 would take its Graph token from the Az sign-in:
+    # no app credential is configured, and it runs in Cloud Shell or SKYCRAFT_GRAPH_FROM_AZ is
+    # non-blank. Keep in step with Get-LabGraphAuthPlan there.
+    # shortcut: the probe checks the Az context's tenant, not SKYCRAFT_GRAPH_TENANT_ID's; upgrade
+    # if a run must name a tenant other than the signed-in one.
+    $credentialSet = @('SKYCRAFT_GRAPH_CLIENT_ID', 'SKYCRAFT_GRAPH_CLIENT_SECRET', 'SKYCRAFT_GRAPH_CERT_THUMBPRINT') |
+        Where-Object { -not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
+    if ($credentialSet) { return $false }
+    ($env:POWERSHELL_DISTRIBUTION_CHANNEL -eq 'CloudShell') -or ("$env:AZUREPS_HOST_ENVIRONMENT" -like 'cloud-shell*') -or
+        -not [string]::IsNullOrWhiteSpace($env:SKYCRAFT_GRAPH_FROM_AZ)
+}
+
 function Test-LabCyclePreflight {
     <#
     .SYNOPSIS
@@ -1278,7 +1291,6 @@ function Test-LabCyclePreflight {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'LeftoverProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'PermissionProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'CanaryProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'CleanupPlanned', Justification = 'False positive: read inside the $requiredTokens expression, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'TokenTimeoutSeconds', Justification = 'False positive: read inside the TokenProbe default scriptblock, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'TokenProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [CmdletBinding()]
@@ -1379,7 +1391,9 @@ function Test-LabCyclePreflight {
             $command = Get-Command Get-AzAccessToken -ErrorAction Stop
             # A runspace in this process shares its Azure context and token cache. Not a thread
             # job: Stop-Job and Remove-Job wait for a blocked thread, so the limit would not hold.
-            # On a timeout the runspace is told to stop and left behind, never waited for.
+            # On a timeout the runspace is told to stop and left behind, never waited for or
+            # disposed: either would block on the call. Its thread keeps the process alive until the
+            # call returns, so the check marks the result Abandoned and the orchestrator exits hard.
             $worker = [powershell]::Create()
             $null = $worker.AddScript({
                 param($Command, $ResourceTypeName, $Context)
@@ -1403,7 +1417,7 @@ function Test-LabCyclePreflight {
     $requiredTokens = @(foreach ($requirement in $TokenRequirements) {
         $needed = @($requirement.PhaseIds)
         if ($CleanupPlanned) { $needed += @($requirement.CleanupPhaseIds) }
-        if ($requirement.EnvVar -and [Environment]::GetEnvironmentVariable($requirement.EnvVar)) { $needed += @($requirement.EnvPhaseIds) }
+        if ($requirement.AzGraphPhaseIds -and (Test-LabCycleGraphFromAz)) { $needed += @($requirement.AzGraphPhaseIds) }
         $labs = @($SelectedPhaseIds | Where-Object { $_ -in $needed })
         if ($labs.Count -gt 0) {
             @{ Name = $requirement.Name; ResourceTypeName = $requirement.ResourceTypeName; Labs = $labs }
@@ -1417,6 +1431,7 @@ function Test-LabCyclePreflight {
 
         {
             if ($requiredTokens.Count -eq 0) { return }
+            $abandoned = $false
             $missing = @(foreach ($requirement in $requiredTokens) {
                 $reason = ''
                 try {
@@ -1426,12 +1441,14 @@ function Test-LabCyclePreflight {
                     }
                     if ($obtained -is [bool] -and $obtained) { continue }
                 }
-                catch [System.TimeoutException] { $reason = ' (probe timed out)' }
+                catch [System.TimeoutException] { $reason = ' (probe timed out)'; $abandoned = $true }
                 catch { $reason = ' (probe failed)' }
                 "$($requirement.Name) token missing for labs $($requirement.Labs -join ', ')$reason"
             })
             if ($missing.Count -gt 0) {
-                ConvertTo-CheckResult -Name 'lab tokens' -Ok $false -Detail ($missing -join '; ')
+                $failure = ConvertTo-CheckResult -Name 'lab tokens' -Ok $false -Detail ($missing -join '; ')
+                $failure.Abandoned = $abandoned
+                $failure
             }
             else {
                 ConvertTo-CheckResult -Name 'lab tokens' -Ok $true -Detail 'the session provided every required token'

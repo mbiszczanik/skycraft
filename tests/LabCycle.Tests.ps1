@@ -2844,19 +2844,25 @@ Describe 'Preflight - selected lab requirements and guarded names' {
         $check = $results | Where-Object Name -eq 'lab tokens'
         $check.Ok | Should -BeFalse
         $check.Detail | Should -Match 'probe timed out'
+        $check.Abandoned | Should -BeTrue -Because 'the orchestrator ends the process when a probe thread is left behind'
         $watch.Elapsed.TotalSeconds | Should -BeLessThan 4
     }
 
     It 'asks for a Graph token for <Phase> only when <Case>' -ForEach @(
-        @{ Phase = '1.2'; Case = 'the run tears down'; Cleanup = $true; FromAz = $null; Asked = $true }
-        @{ Phase = '1.2'; Case = 'the run tears down (not with -SkipCleanup)'; Cleanup = $false; FromAz = $null; Asked = $false }
-        @{ Phase = '1.2r'; Case = 'the run tears down (always, even with -SkipCleanup)'; Cleanup = $false; FromAz = $null; Asked = $true }
-        @{ Phase = '1.1'; Case = 'SKYCRAFT_GRAPH_FROM_AZ is set'; Cleanup = $true; FromAz = '1'; Asked = $true }
-        @{ Phase = '1.1'; Case = 'SKYCRAFT_GRAPH_FROM_AZ is set (not when it is empty)'; Cleanup = $true; FromAz = $null; Asked = $false }
+        @{ Phase = '1.2'; Case = 'the run tears down'; Cleanup = $true; Env = @{}; Asked = $true }
+        @{ Phase = '1.2'; Case = 'the run tears down (not with -SkipCleanup)'; Cleanup = $false; Env = @{}; Asked = $false }
+        @{ Phase = '1.2r'; Case = 'the run tears down (always, even with -SkipCleanup)'; Cleanup = $false; Env = @{}; Asked = $true }
+        @{ Phase = '1.1'; Case = 'SKYCRAFT_GRAPH_FROM_AZ is set'; Cleanup = $true; Env = @{ SKYCRAFT_GRAPH_FROM_AZ = '1' }; Asked = $true }
+        @{ Phase = '1.1'; Case = 'it takes the Az token (nothing set: it signs in on its own)'; Cleanup = $true; Env = @{}; Asked = $false }
+        @{ Phase = '1.1'; Case = 'it takes the Az token (a blank SKYCRAFT_GRAPH_FROM_AZ is not set)'; Cleanup = $true; Env = @{ SKYCRAFT_GRAPH_FROM_AZ = '   ' }; Asked = $false }
+        @{ Phase = '1.1'; Case = 'it takes the Az token (an app credential wins over SKYCRAFT_GRAPH_FROM_AZ)'; Cleanup = $true; Env = @{ SKYCRAFT_GRAPH_FROM_AZ = '1'; SKYCRAFT_GRAPH_CLIENT_ID = 'fixture' }; Asked = $false }
+        @{ Phase = '1.1'; Case = 'it takes the Az token (Cloud Shell does, without SKYCRAFT_GRAPH_FROM_AZ)'; Cleanup = $true; Env = @{ POWERSHELL_DISTRIBUTION_CHANNEL = 'CloudShell' }; Asked = $true }
     ) {
-        $saved = $env:SKYCRAFT_GRAPH_FROM_AZ
+        $names = 'SKYCRAFT_GRAPH_FROM_AZ', 'SKYCRAFT_GRAPH_CLIENT_ID', 'SKYCRAFT_GRAPH_CLIENT_SECRET', 'SKYCRAFT_GRAPH_CERT_THUMBPRINT', 'POWERSHELL_DISTRIBUTION_CHANNEL', 'AZUREPS_HOST_ENVIRONMENT'
+        $saved = @{}
+        foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $null) }
         try {
-            $env:SKYCRAFT_GRAPH_FROM_AZ = $FromAz
+            foreach ($name in $Env.Keys) { [Environment]::SetEnvironmentVariable($name, $Env[$name]) }
             $probes = @{} + $script:PreflightBase
             $probes.LeftoverProbe = { @() }
             $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1')
@@ -2869,7 +2875,7 @@ Describe 'Preflight - selected lab requirements and guarded names' {
             $calls.Count | Should -Be ([int]$Asked)
             ($results | Where-Object Name -eq 'lab tokens').Ok -eq $false | Should -Be $Asked
         }
-        finally { $env:SKYCRAFT_GRAPH_FROM_AZ = $saved }
+        finally { foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) } }
     }
 
     It 'lets -Labs 1.2 -SkipCleanup run without a Graph token' {
