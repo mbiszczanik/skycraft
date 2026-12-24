@@ -1246,9 +1246,17 @@ function Test-LabCyclePreflight {
     .PARAMETER SelectedPhaseIds
         IDs of the phases selected to run.
 
+    .PARAMETER CleanupPlanned
+        Whether the run tears down afterwards. Phases that need a token only for teardown count
+        only when it is true.
+
     .PARAMETER TokenProbe
         Given an Azure resource type, returns a boolean. Throws on failure or timeout.
-        The default uses the current Azure context and allows 30 seconds per token.
+        The default uses the current Azure context, treats a token that expires within five
+        minutes as missing, and allows TokenTimeoutSeconds per token.
+
+    .PARAMETER TokenTimeoutSeconds
+        How long the default token probe waits. 30 unless a test needs it shorter.
 
     .PARAMETER CanaryProbe
         Returns true when Pester can still assert.
@@ -1270,6 +1278,8 @@ function Test-LabCyclePreflight {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'LeftoverProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'PermissionProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'CanaryProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'CleanupPlanned', Justification = 'False positive: read inside the $requiredTokens expression, which PSSA cannot correlate with the param block.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'TokenTimeoutSeconds', Justification = 'False positive: read inside the TokenProbe default scriptblock, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'TokenProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [CmdletBinding()]
     param(
@@ -1357,31 +1367,44 @@ function Test-LabCyclePreflight {
         [string[]]$SelectedPhaseIds = @(),
 
         [Parameter()]
+        [bool]$CleanupPlanned = $true,
+
+        [Parameter()]
+        [int]$TokenTimeoutSeconds = 30,
+
+        [Parameter()]
         [scriptblock]$TokenProbe = {
             param($ResourceTypeName)
             $context = & $ContextProbe
             $command = Get-Command Get-AzAccessToken -ErrorAction Stop
-            # A thread job can use the current process's Azure context and token cache.
-            $job = Start-ThreadJob -ScriptBlock {
+            # A runspace in this process shares its Azure context and token cache. Not a thread
+            # job: Stop-Job and Remove-Job wait for a blocked thread, so the limit would not hold.
+            # On a timeout the runspace is told to stop and left behind, never waited for.
+            $worker = [powershell]::Create()
+            $null = $worker.AddScript({
+                param($Command, $ResourceTypeName, $Context)
                 $ProgressPreference = 'SilentlyContinue'
-                [bool](& $using:command -ResourceTypeName $using:ResourceTypeName -DefaultProfile $using:context `
-                    -AsSecureString -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null).Token
+                $token = & $Command -ResourceTypeName $ResourceTypeName -DefaultProfile $Context `
+                    -AsSecureString -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
+                # A token handed to Connect-AzAccount is not renewed, so one about to expire fails the run later.
+                [bool]$token.Token -and (-not $token.ExpiresOn -or [DateTimeOffset]$token.ExpiresOn -gt [DateTimeOffset]::UtcNow.AddMinutes(5))
+            }).AddArgument($command).AddArgument($ResourceTypeName).AddArgument($context)
+            $pending = $worker.BeginInvoke()
+            if (-not $pending.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds($TokenTimeoutSeconds))) {
+                $null = $worker.BeginStop($null, $null)
+                throw [System.TimeoutException]::new()
             }
-            try {
-                if (-not (Wait-Job -Job $job -Timeout 30)) {
-                    throw [System.TimeoutException]::new()
-                }
-                Receive-Job -Job $job -ErrorAction Stop
-            }
-            finally {
-                Remove-Job -Job $job -Force -WhatIf:$false -Confirm:$false
-            }
+            try { [bool]@($worker.EndInvoke($pending))[0] }
+            finally { $worker.Dispose() }
         }
     )
 
     $results = [System.Collections.Generic.List[hashtable]]::new()
     $requiredTokens = @(foreach ($requirement in $TokenRequirements) {
-        $labs = @($requirement.PhaseIds | Where-Object { $_ -in $SelectedPhaseIds })
+        $needed = @($requirement.PhaseIds)
+        if ($CleanupPlanned) { $needed += @($requirement.CleanupPhaseIds) }
+        if ($requirement.EnvVar -and [Environment]::GetEnvironmentVariable($requirement.EnvVar)) { $needed += @($requirement.EnvPhaseIds) }
+        $labs = @($SelectedPhaseIds | Where-Object { $_ -in $needed })
         if ($labs.Count -gt 0) {
             @{ Name = $requirement.Name; ResourceTypeName = $requirement.ResourceTypeName; Labs = $labs }
         }

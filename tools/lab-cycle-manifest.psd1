@@ -487,8 +487,16 @@
     # Recorded rather than omitted. The manifest accounting test requires every .bicepparam in the
     # repository to appear exactly once across Phases and CompileOnly, so a file that quietly stops
     # being deployed cannot also quietly stop being counted.
+    # Tokens the session must be able to obtain. PhaseIds always need it; CleanupPhaseIds only
+    # when the run tears down (phase 1.2 deploys no role assignment, so only its teardown calls
+    # Graph); EnvPhaseIds only when the environment variable EnvVar is set (phase 1.1 takes its
+    # Graph token from the Az sign-in in that mode and signs in on its own otherwise).
     TokenRequirements = @(
-        @{ Name = 'Microsoft Graph'; ResourceTypeName = 'MSGraph'; PhaseIds = @('1.2', '1.2r', '5.2') }
+        @{
+            Name = 'Microsoft Graph'; ResourceTypeName = 'MSGraph'
+            PhaseIds = @('1.2r', '5.2'); CleanupPhaseIds = @('1.2')
+            EnvVar = 'SKYCRAFT_GRAPH_FROM_AZ'; EnvPhaseIds = @('1.1')
+        }
         @{ Name = 'Log Analytics'; ResourceTypeName = 'OperationalInsights'; PhaseIds = @('5.1') }
     )
 

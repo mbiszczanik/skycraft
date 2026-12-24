@@ -553,6 +553,7 @@ if (-not $PreflightRunner) {
             -LockPath $LockPath `
             -ContextProbe $ContextProbe `
             -TokenRequirements $tokenRequirements `
+            -CleanupPlanned (-not $SkipCleanup -and -not $DryRun) `
             -SelectedPhaseIds $selectedPhaseIds @tokenProbeArgument
     }.GetNewClosure()
 }

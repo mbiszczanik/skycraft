@@ -23,9 +23,9 @@ It does not replace the Portal pass: the Portal accepts only a person with MFA, 
 - **teardown**: on by default. Off leaves the labs standing for a look in the Portal; tear them down later with `tools/Remove-LabCycle.ps1`.
 - **ops_email**: only for the alert labs (5.1). The run masks it in the log.
 
-Before it prints the plan, the cycle checks that the current Azure PowerShell session can obtain the tokens required by the selected labs. Lab 1.2 (phases `1.2` and `1.2r`) and Lab 5.2 require a Microsoft Graph token. Lab 5.1 requires a Log Analytics token. If a required token is missing or its probe fails or times out, the cycle exits with code 3 and lists the token and all selected phases that need it. The check reports availability only.
+Before it prints the plan, the cycle checks that the current Azure PowerShell session can obtain the tokens required by the selected labs. Phases `1.2r` and `5.2` require a Microsoft Graph token; phase `1.2` needs it only for its teardown, so not with `-SkipCleanup`; phase `1.1` needs it only when `SKYCRAFT_GRAPH_FROM_AZ` is set, because it then takes its Graph token from the Az sign-in. Phase `5.1` requires a Log Analytics token. If a required token is missing, expires within five minutes, or its probe fails or runs past 30 seconds, the cycle exits with code 3 and lists the token and all selected phases that need it. The check reports availability only.
 
-For a token-only session, give the workflow's **labs** input (or the script's `-Labs` parameter) an explicit list of phases that the session supports. Omit `1.2`, `1.2r` and `5.2` if Microsoft Graph is unavailable, and omit `5.1` if Log Analytics is unavailable. For example, use `1.3,2.1` if neither token is available and the prerequisites for those phases already exist. The cycle treats dependencies outside the selection as already satisfied.
+For a token-only session, give the workflow's **labs** input (or the script's `-Labs` parameter) an explicit list of phases that the session supports. Omit `1.2r` and `5.2` (and `1.2` unless you pass `-SkipCleanup`) if Microsoft Graph is unavailable, and omit `5.1` if Log Analytics is unavailable. For example, use `1.3,2.1` if neither token is available and the prerequisites for those phases already exist. The cycle treats dependencies outside the selection as already satisfied.
 
 ## The shared subscription
 
