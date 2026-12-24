@@ -1393,7 +1393,8 @@ function Test-LabCyclePreflight {
             # job: Stop-Job and Remove-Job wait for a blocked thread, so the limit would not hold.
             # On a timeout the runspace is told to stop and left behind, never waited for or
             # disposed: either would block on the call. Its thread keeps the process alive until the
-            # call returns, so the check marks the result Abandoned and the orchestrator exits hard.
+            # call returns, so the exception carries Data['Abandoned'], the check marks its result
+            # and the orchestrator exits hard. A probe injected by a test never sets it.
             $worker = [powershell]::Create()
             $null = $worker.AddScript({
                 param($Command, $ResourceTypeName, $Context)
@@ -1406,9 +1407,16 @@ function Test-LabCyclePreflight {
             $pending = $worker.BeginInvoke()
             if (-not $pending.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds($TokenTimeoutSeconds))) {
                 $null = $worker.BeginStop($null, $null)
-                throw [System.TimeoutException]::new()
+                $timeout = [System.TimeoutException]::new()
+                $timeout.Data['Abandoned'] = $true
+                throw $timeout
             }
-            try { [bool]@($worker.EndInvoke($pending))[0] }
+            try {
+                $output = @($worker.EndInvoke($pending))
+                # EndInvoke does not throw for an error the cmdlet wrote; reading it as 'no token' would hide why.
+                if ($worker.HadErrors) { throw $worker.Streams.Error[0].Exception }
+                [bool]($output.Count -gt 0 -and $output[0])
+            }
             finally { $worker.Dispose() }
         }
     )
@@ -1441,7 +1449,7 @@ function Test-LabCyclePreflight {
                     }
                     if ($obtained -is [bool] -and $obtained) { continue }
                 }
-                catch [System.TimeoutException] { $reason = ' (probe timed out)'; $abandoned = $true }
+                catch [System.TimeoutException] { $reason = ' (probe timed out)'; if ($_.Exception.Data['Abandoned']) { $abandoned = $true } }
                 catch { $reason = ' (probe failed)' }
                 "$($requirement.Name) token missing for labs $($requirement.Labs -join ', ')$reason"
             })

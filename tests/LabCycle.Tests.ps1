@@ -2773,7 +2773,10 @@ Describe 'Preflight - selected lab requirements and guarded names' {
         }
         else { $check.Detail | Should -Not -Match 'Log Analytics token missing' }
         if ($Fails) { $check.Detail | Should -Match 'probe failed' }
-        if ($TimesOut) { $check.Detail | Should -Match 'probe timed out' }
+        if ($TimesOut) {
+            $check.Detail | Should -Match 'probe timed out'
+            $check.Abandoned | Should -BeFalse -Because 'only the default probe leaves a thread behind, so only it may end the process'
+        }
         $check.Detail | Should -Not -Match 'sensitive fixture error'
         if ($Missing.Count -eq 0) { $results[-1].Name | Should -Be 'pester canary' }
         else { $results[-1].Name | Should -Be 'lab tokens' }
@@ -2848,6 +2851,26 @@ Describe 'Preflight - selected lab requirements and guarded names' {
         $watch.Elapsed.TotalSeconds | Should -BeLessThan 4
     }
 
+    It 'the default probe reports an error the token cmdlet wrote as a failed probe, not a missing token' {
+        $source = 'using System.Management.Automation; [Cmdlet("Get", "AzAccessToken")] public class FailedAzToken : PSCmdlet { [Parameter] public string ResourceTypeName; [Parameter] public object DefaultProfile; [Parameter] public SwitchParameter AsSecureString; protected override void ProcessRecord() { WriteError(new ErrorRecord(new System.InvalidOperationException("sensitive fixture error"), "Fixture", ErrorCategory.InvalidOperation, null)); } }'
+        $failed = Add-Type -TypeDefinition $source -ReferencedAssemblies ([System.Management.Automation.PSCmdlet].Assembly.Location) -PassThru
+        $module = Import-Module -Assembly $failed[0].Assembly -Global -PassThru
+        Remove-Item -LiteralPath 'Function:\Get-AzAccessToken'
+        $probes = @{} + $script:PreflightBase
+        $probes.LeftoverProbe = { @() }
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1')
+
+        try {
+            $results = @(Test-LabCyclePreflight @probes -TokenRequirements $manifest.TokenRequirements -SelectedPhaseIds '5.1')
+        }
+        finally { Remove-Module -ModuleInfo $module -Force }
+
+        $check = $results | Where-Object Name -eq 'lab tokens'
+        $check.Ok | Should -BeFalse
+        $check.Detail | Should -Match 'probe failed'
+        $check.Detail | Should -Not -Match 'sensitive fixture error'
+    }
+
     It 'asks for a Graph token for <Phase> only when <Case>' -ForEach @(
         @{ Phase = '1.2'; Case = 'the run tears down'; Cleanup = $true; Env = @{}; Asked = $true }
         @{ Phase = '1.2'; Case = 'the run tears down (not with -SkipCleanup)'; Cleanup = $false; Env = @{}; Asked = $false }
@@ -2893,6 +2916,25 @@ Describe 'Preflight - selected lab requirements and guarded names' {
 
         $hits | Should -Contain 'Invoke-AzRestMethod'
         $script:CycleOutput -join "`n" | Should -Not -Match 'token missing'
+    }
+
+    It 'does not ask for a token for a phase that -Resume skips' {
+        $manifestPath = Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1'
+        $paths = @{} + $script:OfflinePaths
+        $paths.StatePath = Join-Path $script:Scratch "state-$([guid]::NewGuid().ToString('N')).json"
+        $state = @{ SubscriptionId = 'fixture-subscription'; Phases = @{ '5.2' = @{ Status = 'Succeeded' } } }
+        Set-Content -LiteralPath $paths.StatePath -Value (ConvertTo-Json -InputObject $state -Depth 4)
+        $asked = New-CallCounter
+        $probe = { $asked.Count++; $false }.GetNewClosure()
+
+        $hits = Measure-PoisonHit {
+            $script:CycleOutput = & $script:InvokeCycle -SubscriptionId 'fixture-subscription' -ManifestPath $manifestPath `
+                -Labs '5.2' -PhaseRunner { 0 } -PreflightRunner $null -TokenProbe $probe `
+                -ContextProbe $script:GoodContext -Yes -SkipCleanup -Resume @paths 6>&1
+        }
+
+        $asked.Count | Should -Be 0
+        $hits | Should -Contain 'Invoke-AzRestMethod'
     }
 
     It 'stops with exit 3 before printing the plan or running a phase when <Token> is missing' -ForEach @(

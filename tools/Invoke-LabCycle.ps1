@@ -545,7 +545,15 @@ if (-not $PreflightRunner) {
     $tokenProbeArgument = @{}
     if ($TokenProbe) { $tokenProbeArgument.TokenProbe = $TokenProbe }
     $tokenRequirements = @($manifest.TokenRequirements | Where-Object { $_ })
-    $selectedPhaseIds = @($live | ForEach-Object { $_.Id })
+    # Only the phases this run will execute: one a resumed run skips needs no token. The rule is the
+    # one the phase loop applies - skipped when resumed and no dependency is processed again.
+    $willRun = @{}
+    $selectedPhaseIds = @(foreach ($id in $order) {
+        if (-not $resumed[$id] -or @($byId[$id].DependsOn | Where-Object { $willRun[$_] }).Count -gt 0) {
+            $willRun[$id] = $true
+            $id
+        }
+    })
     $PreflightRunner = {
         Test-LabCyclePreflight -SubscriptionId $SubscriptionId `
             -Guards $guards `
@@ -572,7 +580,11 @@ if ($blocked.Count -gt 0) {
     $Host.SetShouldExit(3)
     # A timed-out token probe leaves a thread stuck in the token call, which would hold the process
     # open until the call returns. Nothing has run yet, so ending it here loses nothing.
-    if (@($blocked | Where-Object { $_.Abandoned }).Count -gt 0) { [Environment]::Exit(3) }
+    if (@($blocked | Where-Object { $_.Abandoned }).Count -gt 0) {
+        # The Actions step records the exit code after this script returns, which a hard exit skips.
+        if ($env:GITHUB_OUTPUT) { 'code=3' | Add-Content -LiteralPath $env:GITHUB_OUTPUT }
+        [Environment]::Exit(3)
+    }
     exit 3
 }
 Write-Host ''
