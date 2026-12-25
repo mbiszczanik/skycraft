@@ -712,9 +712,9 @@ Describe 'parse.py - lab 1.2, global and in-blade searches' {
         $items.Count | Should -Be ($duration + 2)
     }
 
-    It 'closes each assignments pane in step 1.2.11 with a click on Close' {
+    It 'closes each pane in step 1.2.11 with a click on Close' {
         $closes = @(($script:Lab12.steps | Where-Object id -eq '1.2.11').items | Where-Object { @($_.labels) -contains 'Close' })
-        $closes.Count | Should -Be 2
+        $closes.Count | Should -Be 3
     }
 }
 
