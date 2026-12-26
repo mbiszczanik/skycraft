@@ -487,6 +487,18 @@
     # Recorded rather than omitted. The manifest accounting test requires every .bicepparam in the
     # repository to appear exactly once across Phases and CompileOnly, so a file that quietly stops
     # being deployed cannot also quietly stop being counted.
+    # Tokens the session must be able to obtain. PhaseIds always need it; CleanupPhaseIds only
+    # when the run tears down (phase 1.2 deploys no role assignment, so only its teardown calls
+    # Graph); AzGraphPhaseIds only when the phase takes its Graph token from the Az sign-in, as
+    # Test-LabCycleGraphFromAz decides (phase 1.1 otherwise signs in on its own).
+    TokenRequirements = @(
+        @{
+            Name = 'Microsoft Graph'; ResourceTypeName = 'MSGraph'
+            PhaseIds = @('1.2r', '5.2'); CleanupPhaseIds = @('1.2'); AzGraphPhaseIds = @('1.1')
+        }
+        @{ Name = 'Log Analytics'; ResourceTypeName = 'OperationalInsights'; PhaseIds = @('5.1') }
+    )
+
     CompileOnly = @(
         @{
             Lab       = 'module-3-compute/3.1-infrastructure-as-code'

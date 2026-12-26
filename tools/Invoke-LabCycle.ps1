@@ -151,6 +151,9 @@
 .PARAMETER ContextProbe
     Returns the current Azure context. Injectable so the tests stay offline.
 
+.PARAMETER TokenProbe
+    Given an Azure resource type, returns true if the current session can obtain its token.
+
 .PARAMETER PreflightRunner
     Runs the preflight checks. Injectable for the same reason.
 
@@ -284,6 +287,9 @@ param(
     # console; CI has neither credentials nor a human, and a test needing either would never run.
     [Parameter()]
     [scriptblock]$ContextProbe = { Get-AzContext },
+
+    [Parameter()]
+    [scriptblock]$TokenProbe,
 
     [Parameter()]
     [scriptblock]$PreflightRunner,
@@ -536,12 +542,27 @@ Write-Host ''
 # run, and Azure was measured to recover that name rather than refuse it. Treating it as fatal
 # would mean a successful run stopped the next one from ever starting.
 if (-not $PreflightRunner) {
+    $tokenProbeArgument = @{}
+    if ($TokenProbe) { $tokenProbeArgument.TokenProbe = $TokenProbe }
+    $tokenRequirements = @($manifest.TokenRequirements | Where-Object { $_ })
+    # Only the phases this run will execute: one a resumed run skips needs no token. The rule is the
+    # one the phase loop applies - skipped when resumed and no dependency is processed again.
+    $willRun = @{}
+    $selectedPhaseIds = @(foreach ($id in $order) {
+        if (-not $resumed[$id] -or @($byId[$id].DependsOn | Where-Object { $willRun[$_] }).Count -gt 0) {
+            $willRun[$id] = $true
+            $id
+        }
+    })
     $PreflightRunner = {
         Test-LabCyclePreflight -SubscriptionId $SubscriptionId `
             -Guards $guards `
             -RequireSshKey $requireSshKey `
             -LockPath $LockPath `
-            -ContextProbe $ContextProbe
+            -ContextProbe $ContextProbe `
+            -TokenRequirements $tokenRequirements `
+            -CleanupPlanned (-not $SkipCleanup -and -not $DryRun) `
+            -SelectedPhaseIds $selectedPhaseIds @tokenProbeArgument
     }.GetNewClosure()
 }
 
@@ -557,6 +578,13 @@ if ($blocked.Count -gt 0) {
     Write-Host ''
     Write-Host "[ERROR] Preflight stopped the run: $($blocked[0].Name)" -ForegroundColor Red
     $Host.SetShouldExit(3)
+    # A timed-out token probe leaves a thread stuck in the token call, which would hold the process
+    # open until the call returns. Nothing has run yet, so ending it here loses nothing.
+    if (@($blocked | Where-Object { $_.Abandoned }).Count -gt 0) {
+        # The Actions step records the exit code after this script returns, which a hard exit skips.
+        if ($env:GITHUB_OUTPUT) { 'code=3' | Add-Content -LiteralPath $env:GITHUB_OUTPUT }
+        [Environment]::Exit(3)
+    }
     exit 3
 }
 Write-Host ''

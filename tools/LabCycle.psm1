@@ -1167,6 +1167,19 @@ if ($result.PassedCount -eq 2 -and $result.FailedCount -eq 0) { exit 0 } else { 
     }
 }
 
+function Test-LabCycleGraphFromAz {
+    # Internal. Whether lab 1.1's New-LabUser.ps1 would take its Graph token from the Az sign-in:
+    # no app credential is configured, and it runs in Cloud Shell or SKYCRAFT_GRAPH_FROM_AZ is
+    # non-blank. Keep in step with Get-LabGraphAuthPlan there.
+    # shortcut: the probe checks the Az context's tenant, not SKYCRAFT_GRAPH_TENANT_ID's; upgrade
+    # if a run must name a tenant other than the signed-in one.
+    $credentialSet = @('SKYCRAFT_GRAPH_CLIENT_ID', 'SKYCRAFT_GRAPH_CLIENT_SECRET', 'SKYCRAFT_GRAPH_CERT_THUMBPRINT') |
+        Where-Object { -not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
+    if ($credentialSet) { return $false }
+    ($env:POWERSHELL_DISTRIBUTION_CHANNEL -eq 'CloudShell') -or ("$env:AZUREPS_HOST_ENVIRONMENT" -like 'cloud-shell*') -or
+        -not [string]::IsNullOrWhiteSpace($env:SKYCRAFT_GRAPH_FROM_AZ)
+}
+
 function Test-LabCyclePreflight {
     <#
     .SYNOPSIS
@@ -1185,24 +1198,25 @@ function Test-LabCyclePreflight {
 
         Order, and why each earns its place:
           1. subscription   the context holds the id the run was given - see Test-LabCycleSubscription
-          2. deploy perm    the identity holding that context may actually deploy. Right
+          2. lab tokens     the session can obtain every token required by the selected phases
+          3. deploy perm    the identity holding that context may actually deploy. Right
                             subscription and wrong identity passes every other check and then
                             fails an hour in, having already created partial resources
-          3. tools on PATH  standalone bicep, because Az PowerShell compiles .bicep client-side by
+          4. tools on PATH  standalone bicep, because Az PowerShell compiles .bicep client-side by
                             shelling out to a bare 'bicep' and 'az bicep install' puts its copy
                             where only the CLI can see it; pwsh, because every phase is a pwsh
                             child; az, because lab 3.3 builds its image with 'az acr build' and
                             the teardown clears protected items with 'az backup'
-          4. bicep runs     and reports its version, not merely that a file named bicep exists.
+          5. bicep runs     and reports its version, not merely that a file named bicep exists.
                             The version is the one every deployment in the run compiles with
-          5. ssh key        ~/.ssh/skycraft-dev.pub, which lab 3.2 requires
-          6. run lock       no live process is already running a cycle
-          7. leftovers      soft-deleted resources holding names this run needs. A reserved Log
+          6. ssh key        ~/.ssh/skycraft-dev.pub, which lab 3.2 requires
+          7. run lock       no live process is already running a cycle
+          8. leftovers      soft-deleted resources holding names this run needs. A reserved Log
                             Analytics name warns rather than stops: measured on 2026-08-04, Azure
                             recovers the workspace when the same name is redeployed to the same
                             resource group, and lab 5.1's teardown reserves that name on every
                             clean run - so stopping would make a good run block the next one
-          8. pester canary  Pester can still tell a pass from a failure
+          9. pester canary  Pester can still tell a pass from a failure
 
     .PARAMETER SubscriptionId
         The subscription the run is allowed to touch.
@@ -1239,6 +1253,24 @@ function Test-LabCyclePreflight {
         on 2026-08-04 showed an Owner assignment belonging to a different account than the one
         the context was actually using.
 
+    .PARAMETER TokenRequirements
+        Resource types, display names and affected phase IDs from the manifest.
+
+    .PARAMETER SelectedPhaseIds
+        IDs of the phases selected to run.
+
+    .PARAMETER CleanupPlanned
+        Whether the run tears down afterwards. Phases that need a token only for teardown count
+        only when it is true.
+
+    .PARAMETER TokenProbe
+        Given an Azure resource type, returns a boolean. Throws on failure or timeout.
+        The default uses the current Azure context, treats a token that expires within five
+        minutes as missing, and allows TokenTimeoutSeconds per token.
+
+    .PARAMETER TokenTimeoutSeconds
+        How long the default token probe waits. 30 unless a test needs it shorter.
+
     .PARAMETER CanaryProbe
         Returns true when Pester can still assert.
 
@@ -1259,6 +1291,8 @@ function Test-LabCyclePreflight {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'LeftoverProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'PermissionProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'CanaryProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'TokenTimeoutSeconds', Justification = 'False positive: read inside the TokenProbe default scriptblock, which PSSA cannot correlate with the param block.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'TokenProbe', Justification = 'False positive: read inside the $checks scriptblocks, which PSSA cannot correlate with the param block.')]
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -1336,10 +1370,67 @@ function Test-LabCyclePreflight {
         },
 
         [Parameter()]
-        [scriptblock]$CanaryProbe = { Invoke-LabCycleCanary }
+        [scriptblock]$CanaryProbe = { Invoke-LabCycleCanary },
+
+        [Parameter()]
+        [hashtable[]]$TokenRequirements = @(),
+
+        [Parameter()]
+        [string[]]$SelectedPhaseIds = @(),
+
+        [Parameter()]
+        [bool]$CleanupPlanned = $true,
+
+        [Parameter()]
+        [int]$TokenTimeoutSeconds = 30,
+
+        [Parameter()]
+        [scriptblock]$TokenProbe = {
+            param($ResourceTypeName)
+            $context = & $ContextProbe
+            $command = Get-Command Get-AzAccessToken -ErrorAction Stop
+            # A runspace in this process shares its Azure context and token cache. Not a thread
+            # job: Stop-Job and Remove-Job wait for a blocked thread, so the limit would not hold.
+            # On a timeout the runspace is told to stop and left behind, never waited for or
+            # disposed: either would block on the call. Its thread keeps the process alive until the
+            # call returns, so the exception carries Data['Abandoned'], the check marks its result
+            # and the orchestrator exits hard. A probe injected by a test never sets it.
+            $worker = [powershell]::Create()
+            $null = $worker.AddScript({
+                param($Command, $ResourceTypeName, $Context)
+                $ProgressPreference = 'SilentlyContinue'
+                $token = & $Command -ResourceTypeName $ResourceTypeName -DefaultProfile $Context `
+                    -AsSecureString -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
+                # A token handed to Connect-AzAccount is not renewed, so one about to expire fails the run later.
+                [bool]$token.Token -and (-not $token.ExpiresOn -or [DateTimeOffset]$token.ExpiresOn -gt [DateTimeOffset]::UtcNow.AddMinutes(5))
+            }).AddArgument($command).AddArgument($ResourceTypeName).AddArgument($context)
+            $pending = $worker.BeginInvoke()
+            if (-not $pending.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds($TokenTimeoutSeconds))) {
+                $null = $worker.BeginStop($null, $null)
+                $timeout = [System.TimeoutException]::new()
+                $timeout.Data['Abandoned'] = $true
+                throw $timeout
+            }
+            try {
+                $output = @($worker.EndInvoke($pending))
+                # EndInvoke does not throw for an error the cmdlet wrote; reading it as 'no token' would hide why.
+                if ($worker.HadErrors) { throw $worker.Streams.Error[0].Exception }
+                [bool]($output.Count -gt 0 -and $output[0])
+            }
+            finally { $worker.Dispose() }
+        }
     )
 
     $results = [System.Collections.Generic.List[hashtable]]::new()
+    $requiredTokens = @(foreach ($requirement in $TokenRequirements) {
+        $needed = @($requirement.PhaseIds)
+        if ($CleanupPlanned) { $needed += @($requirement.CleanupPhaseIds) }
+        if ($requirement.AzGraphPhaseIds -and (Test-LabCycleGraphFromAz)) { $needed += @($requirement.AzGraphPhaseIds) }
+        $labs = @($SelectedPhaseIds | Where-Object { $_ -in $needed })
+        if ($labs.Count -gt 0) {
+            @{ Name = $requirement.Name; ResourceTypeName = $requirement.ResourceTypeName; Labs = $labs }
+        }
+    })
 
     # Each check is a scriptblock so the order is a list rather than control flow, and so the loop
     # can stop at the first failure without every check needing its own early return.
@@ -1347,8 +1438,33 @@ function Test-LabCyclePreflight {
         { Test-LabCycleSubscription -SubscriptionId $SubscriptionId -ContextProbe $ContextProbe }
 
         {
-            # Second, because it is the other half of 'am I who I need to be'. The subscription
-            # check proves the context points at the right subscription; this proves the identity
+            if ($requiredTokens.Count -eq 0) { return }
+            $abandoned = $false
+            $missing = @(foreach ($requirement in $requiredTokens) {
+                $reason = ''
+                try {
+                    $obtained = & {
+                        $ErrorActionPreference = 'Stop'
+                        & $TokenProbe $requirement.ResourceTypeName 3>$null 4>$null 5>$null 6>$null
+                    }
+                    if ($obtained -is [bool] -and $obtained) { continue }
+                }
+                catch [System.TimeoutException] { $reason = ' (probe timed out)'; if ($_.Exception.Data['Abandoned']) { $abandoned = $true } }
+                catch { $reason = ' (probe failed)' }
+                "$($requirement.Name) token missing for labs $($requirement.Labs -join ', ')$reason"
+            })
+            if ($missing.Count -gt 0) {
+                $failure = ConvertTo-CheckResult -Name 'lab tokens' -Ok $false -Detail ($missing -join '; ')
+                $failure.Abandoned = $abandoned
+                $failure
+            }
+            else {
+                ConvertTo-CheckResult -Name 'lab tokens' -Ok $true -Detail 'the session provided every required token'
+            }
+        }
+
+        {
+            # The subscription check proves the context points at the right subscription; this proves the identity
             # holding that context can actually deploy into it. On 2026-08-04 the first passed and
             # the second would not have: same id, same tenant, a principal with '*/read'.
             $permissions = @(& $PermissionProbe $SubscriptionId)
@@ -1424,6 +1540,7 @@ function Test-LabCyclePreflight {
 
     foreach ($check in $checks) {
         $result = & $check
+        if ($null -eq $result) { continue }
         $results.Add($result)
         if (-not $result.Ok) { break }
     }

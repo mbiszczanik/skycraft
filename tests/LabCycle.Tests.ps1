@@ -390,9 +390,11 @@ Describe 'Isolation - the suite cannot reach Azure' {
         # an It body does not see them.
         $script:AzCommands | Should -Contain 'Remove-AzResourceGroup'
         $script:AzCommands | Should -Contain 'Get-AzContext'
+        $script:AzCommands | Should -Contain 'Get-AzAccessToken'
         foreach ($key in 'Remove-LabCycle.ps1:ResourceGroupRemover', 'Remove-LabCycle.ps1:TeardownRunner',
                          'Remove-LabCycle.ps1:ContextProbe', 'Invoke-LabCycle.ps1:PhaseRunner',
-                         'Invoke-LabCycle.ps1:PreflightRunner', 'Invoke-LabCycle.ps1:ContextProbe') {
+                         'Invoke-LabCycle.ps1:PreflightRunner', 'Invoke-LabCycle.ps1:ContextProbe',
+                         'Invoke-LabCycle.ps1:TokenProbe') {
             $script:PoisonedParameters | Should -Contain $key
         }
     }
@@ -2696,7 +2698,7 @@ Describe 'Teardown - a check that fails is not "gone" (#290)' {
     }
 }
 
-Describe 'Preflight - a leftover check that fails is a stop, not "clear" (#290)' {
+Describe 'Preflight - selected lab requirements and guarded names' {
     # Until #290 the default LeftoverProbe listed with -ErrorAction SilentlyContinue: a listing that
     # failed returned nothing, and the leftovers check reported every guarded name clear.
     BeforeAll {
@@ -2729,7 +2731,229 @@ Describe 'Preflight - a leftover check that fails is a stop, not "clear" (#290)'
     }
 
     AfterEach {
-        Restore-AzPoison -Name 'Get-AzKeyVault', 'Get-AzResource'
+        Restore-AzPoison -Name 'Get-AzAccessToken', 'Get-AzKeyVault', 'Get-AzResource'
+    }
+
+    It 'checks selected lab tokens when <Case>' -ForEach @(
+        @{ Case = 'both tokens are present'; Missing = @(); Fails = $false; TimesOut = $false }
+        @{ Case = 'Graph is missing'; Missing = @('MSGraph'); Fails = $false; TimesOut = $false }
+        @{ Case = 'Log Analytics is missing'; Missing = @('OperationalInsights'); Fails = $false; TimesOut = $false }
+        @{ Case = 'both tokens are missing'; Missing = @('MSGraph', 'OperationalInsights'); Fails = $false; TimesOut = $false }
+        @{ Case = 'the Graph probe throws'; Missing = @('MSGraph'); Fails = $true; TimesOut = $false }
+        @{ Case = 'the Graph probe times out'; Missing = @('MSGraph'); Fails = $false; TimesOut = $true }
+    ) {
+        $probes = @{} + $script:PreflightBase
+        $probes.LeftoverProbe = { @() }
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1')
+        $probes.TokenRequirements = $manifest.TokenRequirements
+        $probes.SelectedPhaseIds = @('1.2', '5.1', '5.2')
+        $calls = [System.Collections.Generic.List[string]]::new()
+        $probes.TokenProbe = {
+            param($ResourceTypeName)
+            $calls.Add($ResourceTypeName)
+            if ($ResourceTypeName -eq 'MSGraph') {
+                if ($Fails) { throw 'sensitive fixture error' }
+                if ($TimesOut) { throw [System.TimeoutException]::new('sensitive fixture error') }
+            }
+            $ResourceTypeName -notin $Missing
+        }.GetNewClosure()
+
+        $results = @(Test-LabCyclePreflight @probes)
+
+        $calls.ToArray() | Should -Be @('MSGraph', 'OperationalInsights')
+        $check = $results | Where-Object Name -eq 'lab tokens'
+        $check.Ok | Should -Be ($Missing.Count -eq 0)
+        if ($Missing -contains 'MSGraph') {
+            $check.Detail | Should -Match 'Microsoft Graph token missing for labs 1\.2, 5\.2'
+            $check.Detail | Should -Not -Match '1\.2r'
+        }
+        else { $check.Detail | Should -Not -Match 'Microsoft Graph token missing' }
+        if ($Missing -contains 'OperationalInsights') {
+            $check.Detail | Should -Match 'Log Analytics token missing for labs 5\.1'
+        }
+        else { $check.Detail | Should -Not -Match 'Log Analytics token missing' }
+        if ($Fails) { $check.Detail | Should -Match 'probe failed' }
+        if ($TimesOut) {
+            $check.Detail | Should -Match 'probe timed out'
+            $check.Abandoned | Should -BeFalse -Because 'only the default probe leaves a thread behind, so only it may end the process'
+        }
+        $check.Detail | Should -Not -Match 'sensitive fixture error'
+        if ($Missing.Count -eq 0) { $results[-1].Name | Should -Be 'pester canary' }
+        else { $results[-1].Name | Should -Be 'lab tokens' }
+    }
+
+    It 'leaves preflight results unchanged when no selected lab needs a token' {
+        $probes = @{} + $script:PreflightBase
+        $probes.LeftoverProbe = { @() }
+        $baseline = @(Test-LabCyclePreflight @probes)
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1')
+        $calls = New-CallCounter
+        $probe = { $calls.Count++; $false }.GetNewClosure()
+
+        $results = @(Test-LabCyclePreflight @probes -TokenRequirements $manifest.TokenRequirements `
+            -SelectedPhaseIds '1.3' -TokenProbe $probe)
+
+        $calls.Count | Should -Be 0
+        ConvertTo-Json -InputObject $results -Compress | Should -Be (ConvertTo-Json -InputObject $baseline -Compress)
+    }
+
+    It 'the default probe returns token availability without including the value in its result' {
+        Use-AzStub -Name 'Get-AzAccessToken' -Value ([pscustomobject]@{ Token = 'sensitive fixture value' })
+        $probes = @{} + $script:PreflightBase
+        $probes.LeftoverProbe = { @() }
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1')
+
+        $results = @(Test-LabCyclePreflight @probes -TokenRequirements $manifest.TokenRequirements -SelectedPhaseIds '1.2r' *>&1)
+
+        ($results | Where-Object Name -eq 'lab tokens').Ok | Should -BeTrue
+        ConvertTo-Json -InputObject $results -Compress | Should -Not -Match 'sensitive fixture value'
+    }
+
+    It 'the default probe treats a token that has expired or is about to as missing' -ForEach @(
+        @{ Case = 'expired five minutes ago'; Minutes = -5; Ok = $false }
+        @{ Case = 'expires in one minute'; Minutes = 1; Ok = $false }
+        @{ Case = 'valid for an hour'; Minutes = 60; Ok = $true }
+    ) {
+        $expires = [DateTimeOffset]::UtcNow.AddMinutes($Minutes)
+        Use-AzStub -Name 'Get-AzAccessToken' -Value ([pscustomobject]@{ Token = 'sensitive fixture value'; ExpiresOn = $expires })
+        $probes = @{} + $script:PreflightBase
+        $probes.LeftoverProbe = { @() }
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1')
+
+        $results = @(Test-LabCyclePreflight @probes -TokenRequirements $manifest.TokenRequirements -SelectedPhaseIds '5.1')
+
+        ($results | Where-Object Name -eq 'lab tokens').Ok | Should -Be $Ok
+    }
+
+    It 'the default probe gives up after its limit while the token call is still blocked' {
+        # A compiled cmdlet, as the real one is: a PowerShell function stub is bound to this
+        # session and cannot be stopped from another runspace. It blocks for 6 s, past the probe's
+        # return; only the probe is timed.
+        $source = 'using System.Management.Automation; [Cmdlet("Get", "AzAccessToken")] public class BlockedAzToken : PSCmdlet { [Parameter] public string ResourceTypeName; [Parameter] public object DefaultProfile; [Parameter] public SwitchParameter AsSecureString; protected override void ProcessRecord() { InvokeCommand.InvokeScript("Start-Sleep -Seconds 6"); } }'
+        $blocked = Add-Type -TypeDefinition $source -ReferencedAssemblies ([System.Management.Automation.PSCmdlet].Assembly.Location) -PassThru
+        $module = Import-Module -Assembly $blocked[0].Assembly -Global -PassThru
+        Remove-Item -LiteralPath 'Function:\Get-AzAccessToken'   # a function would win over the cmdlet
+        $probes = @{} + $script:PreflightBase
+        $probes.LeftoverProbe = { @() }
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1')
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+
+        try {
+            $results = @(Test-LabCyclePreflight @probes -TokenRequirements $manifest.TokenRequirements `
+                -SelectedPhaseIds '5.1' -TokenTimeoutSeconds 1)
+        }
+        finally { $watch.Stop(); Remove-Module -ModuleInfo $module -Force }
+
+        $check = $results | Where-Object Name -eq 'lab tokens'
+        $check.Ok | Should -BeFalse
+        $check.Detail | Should -Match 'probe timed out'
+        $check.Abandoned | Should -BeTrue -Because 'the orchestrator ends the process when a probe thread is left behind'
+        $watch.Elapsed.TotalSeconds | Should -BeLessThan 4
+    }
+
+    It 'the default probe reports an error the token cmdlet wrote as a failed probe, not a missing token' {
+        $source = 'using System.Management.Automation; [Cmdlet("Get", "AzAccessToken")] public class FailedAzToken : PSCmdlet { [Parameter] public string ResourceTypeName; [Parameter] public object DefaultProfile; [Parameter] public SwitchParameter AsSecureString; protected override void ProcessRecord() { WriteError(new ErrorRecord(new System.InvalidOperationException("sensitive fixture error"), "Fixture", ErrorCategory.InvalidOperation, null)); } }'
+        $failed = Add-Type -TypeDefinition $source -ReferencedAssemblies ([System.Management.Automation.PSCmdlet].Assembly.Location) -PassThru
+        $module = Import-Module -Assembly $failed[0].Assembly -Global -PassThru
+        Remove-Item -LiteralPath 'Function:\Get-AzAccessToken'
+        $probes = @{} + $script:PreflightBase
+        $probes.LeftoverProbe = { @() }
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1')
+
+        try {
+            $results = @(Test-LabCyclePreflight @probes -TokenRequirements $manifest.TokenRequirements -SelectedPhaseIds '5.1')
+        }
+        finally { Remove-Module -ModuleInfo $module -Force }
+
+        $check = $results | Where-Object Name -eq 'lab tokens'
+        $check.Ok | Should -BeFalse
+        $check.Detail | Should -Match 'probe failed'
+        $check.Detail | Should -Not -Match 'sensitive fixture error'
+    }
+
+    It 'asks for a Graph token for <Phase> only when <Case>' -ForEach @(
+        @{ Phase = '1.2'; Case = 'the run tears down'; Cleanup = $true; Env = @{}; Asked = $true }
+        @{ Phase = '1.2'; Case = 'the run tears down (not with -SkipCleanup)'; Cleanup = $false; Env = @{}; Asked = $false }
+        @{ Phase = '1.2r'; Case = 'the run tears down (always, even with -SkipCleanup)'; Cleanup = $false; Env = @{}; Asked = $true }
+        @{ Phase = '1.1'; Case = 'SKYCRAFT_GRAPH_FROM_AZ is set'; Cleanup = $true; Env = @{ SKYCRAFT_GRAPH_FROM_AZ = '1' }; Asked = $true }
+        @{ Phase = '1.1'; Case = 'it takes the Az token (nothing set: it signs in on its own)'; Cleanup = $true; Env = @{}; Asked = $false }
+        @{ Phase = '1.1'; Case = 'it takes the Az token (a blank SKYCRAFT_GRAPH_FROM_AZ is not set)'; Cleanup = $true; Env = @{ SKYCRAFT_GRAPH_FROM_AZ = '   ' }; Asked = $false }
+        @{ Phase = '1.1'; Case = 'it takes the Az token (an app credential wins over SKYCRAFT_GRAPH_FROM_AZ)'; Cleanup = $true; Env = @{ SKYCRAFT_GRAPH_FROM_AZ = '1'; SKYCRAFT_GRAPH_CLIENT_ID = 'fixture' }; Asked = $false }
+        @{ Phase = '1.1'; Case = 'it takes the Az token (Cloud Shell does, without SKYCRAFT_GRAPH_FROM_AZ)'; Cleanup = $true; Env = @{ POWERSHELL_DISTRIBUTION_CHANNEL = 'CloudShell' }; Asked = $true }
+    ) {
+        $names = 'SKYCRAFT_GRAPH_FROM_AZ', 'SKYCRAFT_GRAPH_CLIENT_ID', 'SKYCRAFT_GRAPH_CLIENT_SECRET', 'SKYCRAFT_GRAPH_CERT_THUMBPRINT', 'POWERSHELL_DISTRIBUTION_CHANNEL', 'AZUREPS_HOST_ENVIRONMENT'
+        $saved = @{}
+        foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $null) }
+        try {
+            foreach ($name in $Env.Keys) { [Environment]::SetEnvironmentVariable($name, $Env[$name]) }
+            $probes = @{} + $script:PreflightBase
+            $probes.LeftoverProbe = { @() }
+            $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1')
+            $calls = New-CallCounter
+            $probe = { $calls.Count++; $false }.GetNewClosure()
+
+            $results = @(Test-LabCyclePreflight @probes -TokenRequirements $manifest.TokenRequirements `
+                -SelectedPhaseIds $Phase -CleanupPlanned $Cleanup -TokenProbe $probe)
+
+            $calls.Count | Should -Be ([int]$Asked)
+            ($results | Where-Object Name -eq 'lab tokens').Ok -eq $false | Should -Be $Asked
+        }
+        finally { foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) } }
+    }
+
+    It 'lets -Labs 1.2 -SkipCleanup run without a Graph token' {
+        $manifestPath = Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1'
+        $ran = New-CallCounter
+        $runner = { $ran.Count++; 0 }.GetNewClosure()
+
+        # The deploy permission check comes right after the token check, so reaching its
+        # (poisoned) probe shows the token check let the run through.
+        $hits = Measure-PoisonHit {
+            $script:CycleOutput = & $script:InvokeCycle -SubscriptionId 'fixture-subscription' -ManifestPath $manifestPath `
+                -Labs '1.2' -PhaseRunner $runner -PreflightRunner $null `
+                -TokenProbe { $false } -ContextProbe $script:GoodContext -Yes -SkipCleanup @script:OfflinePaths 6>&1
+        }
+
+        $hits | Should -Contain 'Invoke-AzRestMethod'
+        $script:CycleOutput -join "`n" | Should -Not -Match 'token missing'
+    }
+
+    It 'does not ask for a token for a phase that -Resume skips' {
+        $manifestPath = Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1'
+        $paths = @{} + $script:OfflinePaths
+        $paths.StatePath = Join-Path $script:Scratch "state-$([guid]::NewGuid().ToString('N')).json"
+        $state = @{ SubscriptionId = 'fixture-subscription'; Phases = @{ '5.2' = @{ Status = 'Succeeded' } } }
+        Set-Content -LiteralPath $paths.StatePath -Value (ConvertTo-Json -InputObject $state -Depth 4)
+        $asked = New-CallCounter
+        $probe = { $asked.Count++; $false }.GetNewClosure()
+
+        $hits = Measure-PoisonHit {
+            $script:CycleOutput = & $script:InvokeCycle -SubscriptionId 'fixture-subscription' -ManifestPath $manifestPath `
+                -Labs '5.2' -PhaseRunner { 0 } -PreflightRunner $null -TokenProbe $probe `
+                -ContextProbe $script:GoodContext -Yes -SkipCleanup -Resume @paths 6>&1
+        }
+
+        $asked.Count | Should -Be 0
+        $hits | Should -Contain 'Invoke-AzRestMethod'
+    }
+
+    It 'stops with exit 3 before printing the plan or running a phase when <Token> is missing' -ForEach @(
+        @{ Phase = '1.2r'; Token = 'Microsoft Graph' }
+        @{ Phase = '5.1'; Token = 'Log Analytics' }
+    ) {
+        $manifestPath = Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1'
+        $ran = New-CallCounter
+        $runner = { $ran.Count++; 0 }.GetNewClosure()
+
+        $output = & $script:InvokeCycle -SubscriptionId 'fixture-subscription' -ManifestPath $manifestPath `
+            -Labs $Phase -OpsEmail 'ops@example.com' -PhaseRunner $runner -PreflightRunner $null `
+            -TokenProbe { $false } -ContextProbe $script:GoodContext -Yes -SkipCleanup @script:OfflinePaths 6>&1
+        $code = $LASTEXITCODE
+
+        $code | Should -Be 3
+        $ran.Count | Should -Be 0
+        $output -join "`n" | Should -Match "\[STOP\].*$Token token missing for labs $([regex]::Escape($Phase))"
+        $output -join "`n" | Should -Not -Match '(?m)^  Plan\s*$'
     }
 
     It 'stops at the ssh key check when a selected lab needs the key and it is missing' {

@@ -79,8 +79,8 @@ function Get-LabCycleAzCommand {
 
     .DESCRIPTION
         Every CommandAst in the file counts, wherever it sits: in a parameter default, in a
-        function body, in a closure. A name inside a comment or a string is not a command and is
-        not returned.
+        function body, in a closure, or as the positional name looked up by Get-Command.
+        A name inside a comment or an unrelated string is not returned.
 
     .PARAMETER Path
         The scripts and modules to read. Parsed, never executed.
@@ -95,7 +95,13 @@ function Get-LabCycleAzCommand {
     $names = foreach ($file in $Path) {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null)
         $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true) |
-            ForEach-Object { $_.GetCommandName() } |
+            ForEach-Object {
+                $_.GetCommandName()
+                if ($_.GetCommandName() -eq 'Get-Command' -and
+                    $_.CommandElements[1] -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+                    $_.CommandElements[1].Value
+                }
+            } |
             Where-Object { $_ -cmatch '^[A-Z][a-z]+-Az[A-Z][A-Za-z]*$' }
     }
     @($names | Sort-Object -Unique)
