@@ -1259,6 +1259,10 @@ function Test-LabCyclePreflight {
     .PARAMETER SelectedPhaseIds
         IDs of the phases selected to run.
 
+    .PARAMETER CleanupSelectedPhaseIds
+        IDs of the phases the teardown covers. Differs from SelectedPhaseIds on a resumed run, which
+        skips a finished phase but still tears it down. The same phases unless given.
+
     .PARAMETER CleanupPlanned
         Whether the run tears down afterwards. Phases that need a token only for teardown count
         only when it is true.
@@ -1379,6 +1383,9 @@ function Test-LabCyclePreflight {
         [string[]]$SelectedPhaseIds = @(),
 
         [Parameter()]
+        [string[]]$CleanupSelectedPhaseIds = $SelectedPhaseIds,
+
+        [Parameter()]
         [bool]$CleanupPlanned = $true,
 
         [Parameter()]
@@ -1423,10 +1430,11 @@ function Test-LabCyclePreflight {
 
     $results = [System.Collections.Generic.List[hashtable]]::new()
     $requiredTokens = @(foreach ($requirement in $TokenRequirements) {
-        $needed = @($requirement.PhaseIds)
-        if ($CleanupPlanned) { $needed += @($requirement.CleanupPhaseIds) }
-        if ($requirement.AzGraphPhaseIds -and (Test-LabCycleGraphFromAz)) { $needed += @($requirement.AzGraphPhaseIds) }
-        $labs = @($SelectedPhaseIds | Where-Object { $_ -in $needed })
+        $azGraph = @(if ($requirement.AzGraphPhaseIds -and (Test-LabCycleGraphFromAz)) { $requirement.AzGraphPhaseIds })
+        $needed = @($SelectedPhaseIds | Where-Object { $_ -in (@($requirement.PhaseIds) + $azGraph) })
+        if ($CleanupPlanned) { $needed += @($CleanupSelectedPhaseIds | Where-Object { $_ -in (@($requirement.CleanupPhaseIds) + $azGraph) }) }
+        # Filtered from the whole selection, so the message names the labs in run order.
+        $labs = @(@($CleanupSelectedPhaseIds) + @($SelectedPhaseIds) | Select-Object -Unique | Where-Object { $_ -in $needed })
         if ($labs.Count -gt 0) {
             @{ Name = $requirement.Name; ResourceTypeName = $requirement.ResourceTypeName; Labs = $labs }
         }
