@@ -9,7 +9,7 @@
 - [ ] Resource group: `dev-skycraft-swc-rg`
 - [ ] Availability zone: **Zone 1**
 - [ ] Size: `Standard_B2ls_v2` (2 vCPUs, 4 GiB memory)
-- [ ] Image: Ubuntu Server 22.04 LTS - x64 Gen2
+- [ ] Image: Ubuntu Server 24.04 LTS - x64 Gen2
 - [ ] Status: **Running**
 
 ### Authentication
@@ -56,7 +56,7 @@
 - [ ] Resource group: `dev-skycraft-swc-rg`
 - [ ] Availability zone: **Zone 2**
 - [ ] Size: `Standard_B2ls_v2` (2 vCPUs, 4 GiB memory)
-- [ ] Image: Ubuntu Server 22.04 LTS - x64 Gen2
+- [ ] Image: Ubuntu Server 24.04 LTS - x64 Gen2
 - [ ] Status: **Running**
 
 ### Networking

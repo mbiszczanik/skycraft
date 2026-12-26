@@ -36,7 +36,7 @@ You'll deploy this VM infrastructure for SkyCraft game servers:
 
 **Your Task**: Deploy Azure Virtual Machines that:
 
-- Run Ubuntu 22.04 LTS (AzerothCore's recommended OS)
+- Run Ubuntu 24.04 LTS (supported by AzerothCore's installer)
 - Are distributed across availability zones for high availability
 - Encrypt the Authserver's disks for security compliance (the Worldserver stays unencrypted for the backup and disaster recovery exercises of Lab 5.2)
 - Include additional data disks for database storage
@@ -123,7 +123,7 @@ $vnet.Subnets.Name
 | Component             | Purpose                       | SkyCraft Example                      |
 | --------------------- | ----------------------------- | ------------------------------------- |
 | **VM Size**           | CPU, memory, storage capacity | Standard_B2ls_v2 (2 vCPUs, 4 GB RAM)  |
-| **OS Disk**           | Contains operating system     | Ubuntu 22.04 LTS, 30 GB Standard SSD  |
+| **OS Disk**           | Contains operating system     | Ubuntu 24.04 LTS, 30 GB Standard SSD  |
 | **Data Disk**         | Additional storage for data   | 64 GB Standard SSD for MySQL database |
 | **NIC**               | Network connectivity          | Connects to AuthSubnet or WorldSubnet |
 | **Public IP**         | External access (optional)    | Not used - access via Bastion         |
@@ -149,7 +149,7 @@ $vnet.Subnets.Name
 | **Standard_D4s_v6**  | 4     | 16 GB | Prod Worldserver |
 
 > [!NOTE]
-> The D v3 sizes (`Standard_D2s_v3`, `Standard_D4s_v3`) were not offered to the lab subscription in Sweden Central on 2026-11-23, so the lab uses their v6 successors with the same vCPUs and memory. The v6 sizes need an image with NVMe support (the lab's Ubuntu 22.04 Gen2 image has it) and do not support Azure Disk Encryption: a prod deployment on them uses `-SkipEncryption` or encryption at host.
+> The D v3 sizes (`Standard_D2s_v3`, `Standard_D4s_v3`) were not offered to the lab subscription in Sweden Central on 2026-11-23, so the lab uses their v6 successors with the same vCPUs and memory. The v6 sizes need an image with NVMe support (the lab's Ubuntu 24.04 Gen2 image has it) and do not support Azure Disk Encryption: a prod deployment on them uses `-SkipEncryption` or encryption at host.
 
 **B-series vs D-series**:
 
@@ -351,7 +351,7 @@ resource sshKey 'Microsoft.Compute/sshPublicKeys@2024-07-01' existing = {
 > | Boot diagnostics | Enable with managed storage account | Disable |
 
 > [!NOTE]
-> **Image version.** The Portal wizard cannot pick a Marketplace image version: it always deploys the newest, and the newest Ubuntu 22.04 image boots a kernel (`6.8.0-1065-azure` on 2026-10-16) that Azure Site Recovery, Lab 5.2 Step 5.2.6, rejects with `ASRMobilityServiceKernelNotSupportedV2`. `Deploy-Bicep.ps1` pins image version `22.04.202506200`, which boots kernel `6.8.0-1030-azure`. If you create the VMs in the Portal, Lab 5.2 Troubleshooting (Issue 7) shows how to boot a supported kernel before replication.
+> **Image version.** The Portal wizard cannot pick a Marketplace image version: it always deploys the newest, and the newest Ubuntu 24.04 image can boot a kernel (`7.0.0-1027-azure` on 2026-12-26) that is not on the list of Azure Site Recovery, Lab 5.2 Step 5.2.6, which rejects it with `ASRMobilityServiceKernelNotSupportedV2`. `Deploy-Bicep.ps1` pins image version `24.04.202612110`, which boots the listed kernel `7.0.0-1020-azure`. If you create the VMs in the Portal, Lab 5.2 Troubleshooting (Issue 7) shows how to boot a supported kernel before replication.
 
 **Basics tab**:
 
@@ -364,11 +364,11 @@ resource sshKey 'Microsoft.Compute/sshPublicKeys@2024-07-01' existing = {
 | Availability options | **Availability zone**                        |
 | Availability zone    | **Zone 1**                                   |
 | Security type        | **Standard** (the default is Trusted launch) |
-| Image                | **Ubuntu Server 22.04 LTS - x64 Gen2**       |
+| Image                | **Ubuntu Server 24.04 LTS - x64 Gen2**       |
 | VM architecture      | x64                                          |
 | Size                 | **Standard_B2ls_v2** (2 vCPUs, 4 GiB memory) |
 
-3. Click **See all sizes** if B2ls_v2 is not visible, search for "B2ls_v2". Likewise, if the **Image** list offers only other Ubuntu versions, click **See all images** and pick **Ubuntu Server 22.04 LTS - x64 Gen2** from the Ubuntu 22.04 LTS offer
+3. Click **See all sizes** if B2ls_v2 is not visible, search for "B2ls_v2". Likewise, if the **Image** list offers only other Ubuntu versions, click **See all images** and pick **Ubuntu Server 24.04 LTS - x64 Gen2** from the Ubuntu 24.04 LTS offer
 
 **Administrator account**:
 
@@ -397,7 +397,7 @@ With option B from Step 3.2.1, set **SSH public key source** to **Use existing k
 
 ![Create Authserver VM via Azure Portal](images/step-3.2.2.png)
 
-**Expected Result**: Basics tab completed with Ubuntu 22.04 and SSH key configured.
+**Expected Result**: Basics tab completed with Ubuntu 24.04 and SSH key configured.
 
 4. Click **Next: Disks**
 
@@ -541,7 +541,7 @@ Repeat the VM creation process for the Worldserver. The wizard pre-fills the sam
 | Availability options | **Availability zone**                   |
 | Availability zone    | **Zone 2** (different from Authserver!) |
 | Security type        | **Standard** (the default is Trusted launch) |
-| Image                | **Ubuntu Server 22.04 LTS - x64 Gen2**  |
+| Image                | **Ubuntu Server 24.04 LTS - x64 Gen2**  |
 | Size                 | **Standard_B2ls_v2**                    |
 | Authentication type  | **SSH public key**                      |
 | Username             | `azureuser`                             |
@@ -1630,7 +1630,7 @@ Quick verification before proceeding:
 
 - [ ] `dev-skycraft-swc-auth-vm` deployed in Zone 1
 - [ ] `dev-skycraft-swc-world-vm` deployed in Zone 2
-- [ ] Both VMs running Ubuntu 22.04 LTS (the Bicep path: image version `22.04.202506200`, kernel `6.8.0-1030-azure`)
+- [ ] Both VMs running Ubuntu 24.04 LTS (the Bicep path: image version `24.04.202612110`, kernel `7.0.0-1020-azure`)
 - [ ] Both VMs sized as Standard_B2ls_v2
 - [ ] Both VMs have no public IP addresses
 
@@ -1675,7 +1675,7 @@ Labs 5.1, 5.2 and 5.3 use the two VMs (`tools/lab-cycle-manifest.psd1`: 5.1, 5.3
 | Left behind | Where | Daily cost | What a later lab does with it |
 | --- | --- | --- | --- |
 | `dev-skycraft-swc-auth-vm`, Standard_B2ls_v2, zone 1, **encrypted with Azure Disk Encryption** (OS volume) | `dev-skycraft-swc-rg` | about 1 EUR while running, plus its 30 GB OS disk (about 0.12 EUR) | Lab 5.2 backs it up (Step 5.2.3). Azure Backup needs the Microsoft Entra app *Backup Management Service* to hold the *Key Vault Administrator* role on `dev-skycraft-swc-kv` first; without that role *Enable backup* fails with `400198 UserErrorKeyVaultPermissionsNotConfigured`. Lab 5.2 grants it in Step 5.2.3, before *Enable backup*. Labs 5.1 and 5.3 monitor it |
-| `dev-skycraft-swc-world-vm`, Standard_B2ls_v2, zone 2, **not encrypted** | `dev-skycraft-swc-rg` | about 1 EUR while running, plus its OS disk | Lab 5.2 restores single files from its backup and replicates it with Site Recovery; file-level recovery is not available for an ADE-encrypted VM. Site Recovery also needs the VM's kernel to be one its Mobility service supports: a newer kernel fails with `ASRMobilityServiceKernelNotSupportedV2` (seen on 2026-10-17 with the 22.04 image's `6.8.0-1065-azure`). Lab 5.2 does not cover that yet (#366) |
+| `dev-skycraft-swc-world-vm`, Standard_B2ls_v2, zone 2, **not encrypted** | `dev-skycraft-swc-rg` | about 1 EUR while running, plus its OS disk | Lab 5.2 restores single files from its backup and replicates it with Site Recovery; file-level recovery is not available for an ADE-encrypted VM. Site Recovery also needs the VM's kernel to be one its Mobility service supports: a newer kernel fails with `ASRMobilityServiceKernelNotSupportedV2` (Lab 5.2, Troubleshooting Issue 7) |
 | `dev-skycraft-swc-world-vm-data`, 64 GB Standard SSD at LUN 0, mounted at `/data` | `dev-skycraft-swc-rg` | about 0.25 EUR | Replicated with the world VM in Lab 5.2 (30 + 64 GB to copy) |
 | `dev-skycraft-swc-kv`, Standard, Azure RBAC, enabled for disk encryption | `dev-skycraft-swc-rg` | close to 0 (billed per operation) | Holds the Authserver's disk encryption secret: do not delete it while that VM exists, because the VM needs the secret to start. Azure Backup needs a role on it before Lab 5.2 backs up the Authserver (see the first row) |
 | Both NICs in their role pools and in `dev-skycraft-swc-lb-be-outbound` | `dev-skycraft-swc-lb` | 0 (the load balancer is Lab 2.3's) | Lab 2.3's Bicep can no longer be re-run while the NICs are in its pools (#352) |
