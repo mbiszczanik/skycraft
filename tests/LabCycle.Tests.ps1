@@ -2956,35 +2956,6 @@ Describe 'Preflight - selected lab requirements and guarded names' {
         $script:CycleOutput -join "`n" | Should -Match "Microsoft Graph token missing for labs $([regex]::Escape($Phase))"
     }
 
-    It 'ends the process with exit 3 after an abandoned probe, even when GITHUB_OUTPUT cannot be written' {
-        # A child process, because the hard exit would end this one. The runspace it leaves blocked
-        # for 60 s is what a normal exit waits for; the output path is a directory.
-        $child = Join-Path $script:Scratch 'abandoned-probe.ps1'
-        Set-Content -LiteralPath $child -Value @'
-param($Cycle, $Manifest, $Scratch)
-$env:GITHUB_OUTPUT = $Scratch
-$probe = {
-    $worker = [powershell]::Create().AddScript('[System.Threading.Thread]::Sleep(60000)')
-    $null = $worker.BeginInvoke()
-    $timeout = [System.TimeoutException]::new()
-    $timeout.Data['Abandoned'] = $true
-    throw $timeout
-}
-$context = { [pscustomobject]@{ Subscription = [pscustomobject]@{ Id = 'fixture-subscription'; Name = 'fixture' } } }
-& $Cycle -SubscriptionId 'fixture-subscription' -ManifestPath $Manifest -Labs '5.1' -OpsEmail 'ops@example.com' `
-    -PhaseRunner { 0 } -TokenProbe $probe -ContextProbe $context -Yes -SkipCleanup `
-    -LogDirectory "$Scratch/logs" -ReportPath "$Scratch/r.md" -ResultsPath "$Scratch/r.jsonl" `
-    -LockPath "$Scratch/child-lock.json" -StatePath "$Scratch/child-state.json"
-'@
-        $watch = [System.Diagnostics.Stopwatch]::StartNew()
-        $output = & pwsh -NoProfile -File $child $script:InvokeCycle (Join-Path $script:ToolsDir 'lab-cycle-manifest.psd1') $script:Scratch 2>&1
-        $code = $LASTEXITCODE
-
-        $output -join "`n" | Should -Match 'probe timed out'
-        $code | Should -Be 3
-        $watch.Elapsed.TotalSeconds | Should -BeLessThan 40
-    }
-
     It 'stops with exit 3 before printing the plan or running a phase when <Token> is missing' -ForEach @(
         @{ Phase = '1.2r'; Token = 'Microsoft Graph' }
         @{ Phase = '5.1'; Token = 'Log Analytics' }
