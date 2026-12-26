@@ -9,6 +9,7 @@ Run by hand from the repository root:
 
     python -B -m unittest discover -s tools/guide-drift/tests -v
 """
+import datetime as dt
 import json
 import os
 import random
@@ -23,6 +24,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import recording  # noqa: E402
+import recording as recording_module  # noqa: E402
 from decide import Candidate  # noqa: E402
 from recording import (Redactor, env_secrets, expand_env, field_action, missing_env,  # noqa: E402
                        late_label_problems, late_minutes, rejected_candidates, resolve_value,
@@ -402,6 +404,29 @@ class FieldActionTests(unittest.TestCase):
         self.assertEqual(self.action("3.3.8", "Insecure connections", "Uncheck", literal=True), ("type", "Uncheck"))
 
 
+class MovingValueTests(unittest.TestCase):
+    """[tomorrow], [today] and [now] in a valueOverride are the date and time of the run, in the
+    local time zone (4.4.3's Expiry time, #745)."""
+
+    NOW = dt.datetime(2026, 12, 31, 15, 7, 9, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+
+    def action(self, override: str) -> tuple[str, str]:
+        recording = {"steps": {"4.4.3": {"valueOverrides": {"Expiry time": override}}}}
+        item = {"kind": "field", "label": "Expiry time", "value": "Enter tomorrow's date and the current time",
+                "literal": False, "line": 291}
+        with mock.patch.object(recording_module, "local_now", return_value=self.NOW):
+            return field_action(recording, {"id": "4.4.3"}, item)
+
+    def test_tomorrow_is_the_next_day_across_a_year_end_and_now_is_the_time_of_day(self) -> None:
+        self.assertEqual(self.action("[tomorrow] [now]"), ("type", "01/01/2027 3:07:09 PM"))
+        self.assertEqual(self.action("[today]"), ("type", "12/31/2026"))
+
+    def test_the_guide_s_own_sentence_stays_an_instruction_without_an_override(self) -> None:
+        item = {"kind": "field", "label": "Expiry time", "value": "Enter tomorrow's date and the current time",
+                "literal": False, "line": 291}
+        self.assertEqual(field_action({"steps": {}}, {"id": "4.4.3"}, item)[0], "instruction")
+
+
 class PromptValueTests(unittest.TestCase):
     """What the decider's prompt shows after 'value to type:' for a field (#210): the value the
     runner types (field_action), where the recording changed it, which environment variable it
@@ -589,6 +614,48 @@ class SubscriptionStepsTests(unittest.TestCase):
         self.assertEqual(recording.subscription_steps(steps, {"steps": {"9.9.2": {"skip": "Optional"}}}), [])
         self.assertEqual(recording.subscription_steps(self.steps(("9.9.1", True, ["[yourtenant]"])), {"steps": {}}),
                          [])
+
+
+class AccountNameTests(unittest.TestCase):
+    """The signed-in account's display name (#745): '[youraccount]' in a label, the name in every
+    place the run writes. A made-up name."""
+
+    NAME = "Zara Testname"
+    ENV = {recording.ACCOUNT_ENV: NAME}
+
+    def test_the_redactor_masks_the_name_and_the_guest_mark_and_restores_it(self) -> None:
+        redactor = Redactor(DOMAIN, TENANT, account_name=self.NAME)
+        for text, redacted in ((f"{self.NAME}(Guest)", "[youraccount](Guest)"),
+                               (f"{self.NAME} | Overview", "[youraccount] | Overview"),
+                               (f"{self.NAME.upper()}", "[youraccount]"),
+                               (f"{self.NAME}son", f"{self.NAME}son")):          # not a whole word
+            with self.subTest(text=text):
+                self.assertEqual(redactor.redact(text), redacted)
+        self.assertEqual(redactor.restore("[youraccount]"), self.NAME)
+        self.assertIn("[youraccount]", Redactor.TOKENS)
+        self.assertIn("[youraccount]", recording.REDACTION_TOKENS)
+
+    def test_a_name_too_short_to_redact_is_not_a_token(self) -> None:
+        self.assertEqual(Redactor(DOMAIN, TENANT, account_name="Al").restore("[youraccount]"), "[youraccount]")
+
+    def test_the_name_is_a_typed_secret_whether_or_not_a_recording_refers_to_it(self) -> None:
+        with mock.patch.dict(os.environ, self.ENV, clear=True):
+            secrets = recording.typed_secrets({"placeholders": {}, "steps": {}}, {"steps": []})
+            self.assertEqual(recording.account_display_name(), self.NAME)
+        self.assertEqual(secrets, {self.NAME})
+        self.assertEqual(recording.scrub(f"typed {self.NAME}", Redactor(DOMAIN, TENANT), secrets), "typed [secret]")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(recording.account_display_name(), "")
+
+    def test_a_recording_may_not_read_the_variable(self) -> None:
+        ref = "${" + recording.ACCOUNT_ENV + "}"
+        rec = {"placeholders": {"[me]": ref}, "steps": {"4.4.7": {"valueOverrides": {"Search": ref}}}}
+        self.assertEqual(len(recording.env_override_problems(rec)), 2)
+
+    def test_the_steps_that_need_the_name_are_the_performed_portal_steps_with_the_token(self) -> None:
+        steps = SubscriptionStepsTests.steps(("9.9.1", True, ["[yoursubscription]"]), ("9.9.2", True, ["[youraccount]"]),
+                                             ("9.9.3", False, ["[youraccount]"]), ("9.9.4", True, ["[youraccount]"]))
+        self.assertEqual(recording.account_steps(steps, {"steps": {"9.9.4": {"skip": "Optional"}}}), ["9.9.2"])
 
 
 class LateLabelTests(unittest.TestCase):

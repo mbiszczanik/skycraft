@@ -16,10 +16,13 @@ the count and the exit code. From tools/guide-drift:
 
     python -B -m unittest tests.test_browser_js -v
 """
+import contextlib
+import io
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -94,6 +97,162 @@ class HoldsValueTests(BrowserTestCase):
                                        ("#protocol", "TCP", True), ("#protocol", "Any", False)):
             with self.subTest(where=where, value=value):
                 self.assertEqual(run.holds_value(self.page.locator(where), value), expected)
+
+
+class SectionTests(BrowserTestCase):
+    """'Under **Stored access policies**, click **+ Add policy**' (4.4.3 item 7, #745): the container's
+    Access policy pane has a second '+ Add policy' under 'Immutable blob storage', which creates a
+    legal hold. The stored access policy button is named 'Add stored access policy'; the immutable one
+    'Add policy'; both show '+ Add policy'."""
+
+    STORED = '<button id=stored aria-label="Add stored access policy"><i>+</i><span>Add policy</span></button>'
+    IMMUTABLE = '<button id=immutable aria-label="Add policy"><i>+</i><span>Add policy</span></button>'
+
+    def pane(self, stored: str = STORED) -> None:
+        self.show(f"<h3>Stored access policies</h3>{stored}<h3>Immutable blob storage</h3>{self.IMMUTABLE}")
+
+    def test_the_control_under_the_named_heading_is_taken_whatever_its_name(self) -> None:
+        self.pane()
+        self.assertEqual(self.id_of(run.find_exact(self.page, "+ Add policy", within="Stored access policies")), "stored")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "+ Add policy", within="Immutable blob storage")),
+                         "immutable")
+
+    def test_a_section_without_the_control_is_not_found_and_never_gives_the_next_sections(self) -> None:
+        self.pane(stored="")
+        self.assertIsNone(run.find_exact(self.page, "+ Add policy", within="Stored access policies"))
+
+    def test_without_a_section_two_buttons_that_show_the_same_text_are_ambiguous(self) -> None:
+        self.pane()
+        with self.assertRaises(run.Ambiguous):
+            run.find_exact(self.page, "+ Add policy")
+
+    def test_a_deeper_heading_stays_in_the_section_and_a_same_level_one_ends_it(self) -> None:
+        self.show("<h2>Policies</h2><h3>Stored</h3><button id=inner>Add</button><h2>Other</h2><button id=outer>Add</button>")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Add", within="Policies")), "inner")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Add", within="Other")), "outer")
+
+    def test_a_menu_group_named_like_a_heading_with_no_such_control_keeps_the_old_lookup(self) -> None:
+        # 'Under **Networking**' names a menu group; the page has a 'Networking' card heading too.
+        self.show("<nav><a href=# id=menu>Network settings</a></nav><h2>Networking</h2><p>Card</p>")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Network settings", within="Networking")), "menu")
+
+
+class NextToTests(BrowserTestCase):
+    """'Next to `key1`, click **Rotate key**' (4.4.5, #745): the Access keys page has one Rotate key button per key."""
+
+    KEYS = ('<table><tr><td>key1</td><td>Last rotated</td><td><button id=r1>Rotate key</button></td></tr>'
+            '<tr><td>key2</td><td>Last rotated</td><td><button id=r2>Rotate key</button></td></tr></table>')
+
+    def test_each_key_has_its_own_rotate_button(self) -> None:
+        self.show(self.KEYS)
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key1")), "r1")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key2")), "r2")
+
+    def test_without_the_neighbour_the_two_buttons_are_ambiguous(self) -> None:
+        self.show(self.KEYS)
+        with self.assertRaises(run.Ambiguous):
+            run.find_exact(self.page, "Rotate key")
+
+    def test_a_container_of_both_keys_tells_nothing_and_finds_no_control(self) -> None:
+        self.show('<div>key1 key2<button>Rotate key</button><button>Rotate key</button></div>')
+        self.assertIsNone(run.find_exact(self.page, "Rotate key", near="key1"))
+
+    def test_a_shared_ancestor_of_two_sections_never_hands_over_the_other_keys_button(self) -> None:
+        # Review of c0bdf3d: key1's own button is absent; main holds key1's text and key2's lone button.
+        self.show('<main><section>key1</section><section>key2<button id=r2>Rotate key</button></section></main>')
+        self.assertIsNone(run.find_exact(self.page, "Rotate key", near="key1"))
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key2")), "r2")
+
+    def test_the_same_sections_with_key1s_own_button_give_each_its_own(self) -> None:
+        self.show('<main><section>key1<button id=r1>Rotate key</button></section>'
+                  '<section>key2<button id=r2>Rotate key</button></section></main>')
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key1")), "r1")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key2")), "r2")
+
+    def test_a_value_text_beside_the_control_is_no_sibling_of_the_neighbour(self) -> None:
+        # 4.4.2 item 3: 'Public network access  Enabled from all networks  Manage'.
+        self.show('<div><span>Public network access</span><div>Enabled from all networks <a id=m href=#>Manage</a></div></div>'
+                  '<div><span>Resource settings</span><a href=#>Manage</a></div>')
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Manage", near="Public network access")), "m")
+
+    def test_a_cards_layout_with_the_text_in_a_heading_works_too(self) -> None:
+        self.show('<section><h4>key1</h4><div><div><button id=r1>Rotate key</button></div></div></section>'
+                  '<section><h4>key2</h4><div><div><button id=r2>Rotate key</button></div></div></section>')
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Rotate key", near="key2")), "r2")
+
+
+    def test_the_confirmation_shows_whose_control_was_found(self) -> None:
+        # The layouts the structure check cannot tell apart (key1's button absent): a person reads 'key2'.
+        for other in ("<span>key</span><span>2</span>", "<a href=#>key2</a>"):
+            for label in ("Rotate key", "Delete"):
+                with self.subTest(other=other, label=label):
+                    self.show(f"<main><section>key1</section><section>{other}"
+                              f"<div><button id=b><i>\ue72c</i> {label}</button></div></section></main>")
+                    shown = self.page.locator("#b").evaluate(run.AROUND_JS)
+                    self.assertIn("key2", shown)
+                    self.assertNotIn("key1", shown)
+
+    def test_the_confirmation_never_shows_a_revealed_key(self) -> None:
+        self.show("<div>key1 <button id=b>Rotate key</button><input value=revealed></div>")
+        self.assertEqual(self.page.locator("#b").evaluate(run.AROUND_JS), "key1 Rotate key")
+
+    def test_a_yes_is_only_for_the_control_that_was_shown(self) -> None:
+        # Review of 8b7bda2: key1's button goes away while the person is asked; the locator then finds key2's.
+        one = "<section id=s1><b>key1</b> <button id=r1>Rotate key</button></section>"
+        two = "<section id=s2><b>key2</b> <button id=r2>Rotate key</button></section>"
+        for change, expected in (("", "r1"),
+                                 ("document.querySelector('#s1').remove()", None),
+                                 ("document.querySelector('#s1').outerHTML = document.querySelector('#s2').outerHTML", None),
+                                 ("document.querySelector('#s1 b').textContent = 'key2'", None)):
+            with self.subTest(change=change):
+                self.show(one + two)
+
+                def answer(text: str) -> str:
+                    self.page.evaluate(change or "0")
+                    return "y"
+
+                r = mock.Mock(page=self.page, prompt=answer, secrets=set(), redactor=run.Redactor("contoso.com", "00000000-0000-0000-0000-000000000000"))
+                picked = self.page.get_by_role("button", name="Rotate key", exact=True).nth(0)
+                with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(run, "FIND_TIMEOUT_MS", 300):
+                    found = run.Runner.confirmed_next_to(r, picked, "Rotate key", "key1")
+                self.assertEqual(found and self.id_of(found), expected)
+
+    def test_a_text_that_does_not_name_the_neighbour_is_refused_unasked(self) -> None:
+        # Review of 48aa57b: 'Actions Rotate key' stayed the same while the heading above went from key1 to key2.
+        self.show("<section><h3>key1</h3><div>Actions <button id=b>Rotate key</button></div></section>")
+        r = mock.Mock(page=self.page, secrets=set(), redactor=run.Redactor("contoso.com", "00000000-0000-0000-0000-000000000000"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(run.Runner.confirmed_next_to(r, self.page.locator("#b"), "Rotate key", "key1"))
+        r.prompt.assert_not_called()
+
+    def test_a_yes_does_not_pass_to_a_control_with_the_same_surroundings(self) -> None:
+        # Both boxes read the same, so only the element itself tells that the first one went away.
+        self.show("<p id=p1>key1 <button id=r1>Rotate key</button></p>"
+                  "<p id=p2>key1 <button id=r2>Rotate key</button></p>")
+
+        def answer(text: str) -> str:
+            self.page.evaluate("document.querySelector('#p1').remove()")
+            return "y"
+
+        r = mock.Mock(page=self.page, prompt=answer, secrets=set(), redactor=run.Redactor("contoso.com", "00000000-0000-0000-0000-000000000000"))
+        picked = self.page.get_by_role("button", name="Rotate key", exact=True).nth(0)
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(run, "FIND_TIMEOUT_MS", 300):
+            self.assertIsNone(run.Runner.confirmed_next_to(r, picked, "Rotate key", "key1"))
+
+
+class RoleWordTests(BrowserTestCase):
+    """The IAM blade's 'Check access' tab and 'Check access' button (1.2.10, #745)."""
+
+    PAGE = '<div role=tablist><button role=tab id=tab>Check access</button></div><button id=btn>Check access</button>'
+
+    def test_the_role_word_picks_the_tab_or_the_button(self) -> None:
+        self.show(self.PAGE)
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Check access", role="tab")), "tab")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Check access", role="button")), "btn")
+
+    def test_a_role_nobody_has_leaves_the_old_lookup(self) -> None:
+        self.show('<button id=btn>Save</button>')
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Save", role="link")), "btn")
 
 
 class BladeTests(BrowserTestCase):
@@ -204,6 +363,120 @@ class BladeTests(BrowserTestCase):
                                                                               exact=True))
         self.assertEqual(len(found), 2)
         self.assertEqual(self.id_of(run.newest_blade(found)), "pane-more")
+
+    def iam_blades(self, rendered: bool = True) -> None:
+        # The Subscriptions list and, beside it, a subscription's Access control (IAM): the list's
+        # command bar has 'Add'; so does the IAM's (a menu), next to an 'Add' button in its
+        # 'Grant access' card (run 20261222-131141, 1.2.4). Before it has rendered, the blade is empty.
+        iam = ('<div class=fxs-commandBar><button id=iam-add aria-haspopup=true>Add</button></div>'
+               '<div class=fxs-part><button id=card-add>Add</button></div>') if rendered else ""
+        self.show('<section class=fxs-blade aria-label="Subscriptions" style="position: absolute; left: 0; width: 600px">'
+                  '<div class=fxs-commandBar><button id=list-add>Add</button></div></section>'
+                  '<section class=fxs-blade aria-label="Access control (IAM)" '
+                  f'style="position: absolute; left: 700px; width: 600px">{iam}</section>')
+
+    def test_the_newest_blade_s_command_bar_wins_over_its_content_and_the_older_blade(self) -> None:
+        self.iam_blades()
+        self.assertEqual(self.id_of(run.find_exact(self.page, "+ Add")), "iam-add")
+
+    def test_in_older_blade_tells_the_list_from_the_newest_blade(self) -> None:
+        self.iam_blades()
+        self.assertTrue(run.in_older_blade(self.page, self.page.locator("#list-add")))
+        self.assertFalse(run.in_older_blade(self.page, self.page.locator("#iam-add")))
+        self.show('<section class=fxs-blade aria-label="Subscriptions"><button id=only>Add</button></section>')
+        self.assertFalse(run.in_older_blade(self.page, self.page.locator("#only")))
+
+    def test_looking_for_holds_the_older_blade_s_add_until_the_newest_blade_renders_its_own(self) -> None:
+        runner = SimpleNamespace(page=self.page, redactor=run.Redactor("x.onmicrosoft.com", "t"), field_frame=None)
+        self.iam_blades(rendered=False)
+        look = run.Runner.looking_for(runner, "+ Add", "navigation")
+        self.assertIsNone(look())
+        self.iam_blades()
+        self.assertEqual(self.id_of(look()), "iam-add")
+
+    ROLE_LIST = ('<div class=fxs-part><div role=grid><div role=row><div role=gridcell>Reader</div></div></div>'
+                 '<div class=fxc-gc-pager><nav aria-label=Pagination class=fxc-pager-navigation><ol><li>'
+                 '<button id=page-prev>Previous</button></li><li><button id=page-next>Next</button></li></ol></nav>'
+                 '</div><div class=msportalfx-docking-footer>'
+                 '<div role=button tabindex=0 id=foot-review>Review + assign</div>'
+                 '<div role=button tabindex=0 id=foot-prev>Previous</div>'
+                 '<div role=button tabindex=0 id=foot-next>Next</div></div></div>')
+
+    def test_the_wizard_footers_next_wins_over_the_role_lists_pagination(self) -> None:
+        # Step 1.2.7: the Job function roles list has more than one page.
+        self.show(self.ROLE_LIST)
+        for label, wanted in (("Next", "foot-next"), ("Previous", "foot-prev"), ("Review + assign", "foot-review")):
+            with self.subTest(label=label):
+                self.assertEqual(self.id_of(run.find_exact(self.page, label)), wanted)
+
+    def test_pagination_alone_or_two_footers_stay_ambiguous(self) -> None:
+        self.show(self.ROLE_LIST.replace('<div role=button tabindex=0 id=foot-next>Next</div>', ""))
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Next")), "page-next")      # the only match
+        self.show(self.ROLE_LIST + self.ROLE_LIST.replace("page-", "p2-").replace("foot-", "f2-"))
+        with self.assertRaises(run.Ambiguous):
+            run.find_exact(self.page, "Review + assign")
+
+    WIZARD_TABS = ('<div role=tablist><div role=tab id=tab-review aria-selected=true>Review + assign</div>'
+                   '<div role=tab id=tab-members aria-selected=false>Members</div></div>')
+
+    def test_the_review_assign_tab_is_not_taken_for_the_footer_button_of_the_same_name(self) -> None:
+        # 1.2.4: 'Click the **Review + assign** tab, then click **Review + assign**'.
+        self.show(self.WIZARD_TABS + self.ROLE_LIST)
+        tab = run.find_exact(self.page, "Review + assign", tab=True)
+        self.assertEqual(self.id_of(tab), "tab-review")
+        self.assertTrue(run.option_selected(tab))        # selected already: the runner does not click it
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Review + assign")), "foot-review")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Members", tab=True)), "tab-members")
+        self.assertFalse(run.option_selected(run.find_exact(self.page, "Members", tab=True)))
+        self.assertIsNone(run.find_exact(self.page, "Next", tab=True))    # no tab of that name: no button taken
+
+    MEMBERS = ('<input id=q role=searchbox aria-controls=members>'
+               '<div id=members role=grid><div role=row><div role=gridcell><div class=ext-identity-title>'
+               'Illidan Stormrage(Guest)</div><div>illidan@example.invalid</div></div></div></div>')
+
+    def test_a_guest_row_of_the_members_pane_is_listed_by_its_name_and_the_click_resolves_to_its_cell(self) -> None:
+        # 1.2.9, 4.4.7: the name and the guest mark share one text node; the address is another.
+        self.show(self.MEMBERS)
+        box = self.page.locator("#q")
+        self.assertTrue(run.listed(self.page, box, "Illidan Stormrage"))
+        self.assertFalse(run.listed(self.page, box, "Illidan"))
+        self.assertFalse(run.listed(self.page, box, "Illidan Stormrage(Guest) x"))
+        cell = run.find_entry_cell(self.page, "Illidan Stormrage")
+        self.assertIsNotNone(cell)
+        self.assertIn("Illidan Stormrage(Guest)", cell.inner_text())
+
+    def test_the_account_token_resolves_to_the_signed_in_guest_s_row_in_the_members_pane(self) -> None:
+        # 4.4.7 'Click your account': a guest row reads 'Name(Guest)' and the address; made-up name.
+        name = "Zara Testname"
+        self.show(self.MEMBERS.replace("Illidan Stormrage", name).replace("illidan", "zara") + self.MEMBERS.replace(
+            "Illidan Stormrage", "Other Person").replace('id=q', 'id=q2').replace('id=members', 'id=members2')
+            .replace('aria-controls=members', 'aria-controls=members2'))
+        runner = SimpleNamespace(page=self.page, redactor=run.Redactor("x.onmicrosoft.com", "t", None, "", "", name),
+                                 field_frame=None)
+        cell = run.in_time(self.page, run.Runner.looking_for(runner, "[youraccount]", "action"))
+        self.assertIsNotNone(cell)
+        self.assertIn(f"{name}(Guest)", cell.inner_text())
+
+    def test_a_container_of_the_containers_list_is_listed_by_its_name_button(self) -> None:
+        # 4.4.3: the name is a button in the row header; the account's page has no other 'dev-assets'.
+        self.show('<div role=grid><div role=row><div role=rowheader><button>$logs</button></div>'
+                  '<div role=gridcell>3 days ago</div></div><div role=row><div role=rowheader>'
+                  '<button>dev-assets-2</button></div></div></div>')
+        self.assertTrue(run.resource_listed(self.page, "$logs"))
+        self.assertFalse(run.resource_listed(self.page, "dev-assets"))
+        self.show(self.page.content().replace("dev-assets-2", "dev-assets"))
+        self.assertTrue(run.resource_listed(self.page, "dev-assets"))
+
+    def test_a_row_s_context_menu_is_found_by_the_row_the_guide_names(self) -> None:
+        # The containers list of 4.4.3: one 'Context menu' button per row (the guide's '...').
+        self.show('<div role=grid>' + "".join(
+            f'<div role=row><span role=gridcell><input type=checkbox aria-label="Select row {name}"></span>'
+            f'<span role=rowheader>{name}</span><span role=gridcell><button aria-label="Context menu" id="m-{i}">'
+            f'...</button></span></div>' for i, name in enumerate(("$logs", "dev-assets")))
+            + '</div>')
+        self.assertEqual(self.id_of(run.find_exact(self.page, "...", row="dev-assets")), "m-1")
+        self.assertEqual(self.id_of(run.find_exact(self.page, "More", row="$logs")), "m-0")
+        self.assertIsNone(run.find_exact(self.page, "...", row="dev-assets-2"))
 
     def test_a_section_named_by_aria_label_is_a_blade_and_an_unnamed_one_is_none(self) -> None:
         self.show('<section aria-label="Menu" style="margin-left: 50px"><a href="#" id=named>Tags</a></section>'
@@ -346,6 +619,53 @@ class PickerRowTests(BrowserTestCase):
             with self.subTest(row=self.ROWS[n]):
                 row = self.page.locator(f"#row-{n}")
                 self.assertEqual(row.get_by_role("gridcell", name="Allowed locations", exact=True).count(), count)
+
+
+class EntryCellTests(BrowserTestCase):
+    """find_entry_cell on the Add role assignment blade's role grid and the Select members pane's
+    user grid (1.2.4, #745): rows with no control in them, as the Portal draws them."""
+
+    ROLES = ('<div role=grid><div role=row><div role=columnheader>Name</div><div role=columnheader>Type</div></div>'
+             '<div role=row id=owner aria-selected=false onclick="this.setAttribute(\'aria-selected\', \'true\')">'
+             '<div role=gridcell id=owner-name>Owner</div><div role=gridcell>Grants full access</div>'
+             '<div role=gridcell><button>View</button></div></div>'
+             '<div role=row><div role=gridcell>Contributor</div><div role=gridcell>Grants</div></div></div>')
+    MEMBERS = ('<div role=grid aria-label=members><div role=row><div role=columnheader>Name</div></div>'
+               + "".join(f'<div role=row><div role=gridcell>X</div><div role=gridcell id={n}>'
+                         f'<div class=title>{title}</div><div class=subtitle>{sub}</div></div></div>'
+                         for n, title, sub in (("user", "Malfurion Stormrage", "malfurion@example.test"),
+                                               ("group", "SkyCraft-Developers", "Development team"),
+                                               ("guest", "Illidan Stormrage(Guest)", "illidan_example.test#EXT#@t.test"),
+                                               ("longer", "Malfurion Stormrage the Elder", "elder@example.test")))
+               + '</div>')
+
+    def test_the_name_cell_of_a_role_row_is_found_and_its_click_selects_the_row(self) -> None:
+        self.show(self.ROLES)
+        cell = run.find_entry_cell(self.page, "Owner")
+        self.assertEqual(self.id_of(cell), "owner-name")
+        self.assertFalse(run.entry_selected(cell))
+        cell.click()
+        self.assertTrue(run.entry_selected(cell))
+
+    def test_the_whole_find_exact_chain_reaches_it(self) -> None:
+        self.show(self.ROLES)
+        self.assertEqual(self.id_of(run.find_exact(self.page, "Owner")), "owner-name")
+
+    def test_a_user_group_or_guest_cell_is_found_by_the_name_on_its_first_line(self) -> None:
+        self.show(self.MEMBERS)
+        for label, found in (("Malfurion Stormrage", "user"), ("SkyCraft-Developers", "group"),
+                             ("Illidan Stormrage", "guest")):
+            with self.subTest(label=label):
+                self.assertEqual(self.id_of(run.find_exact(self.page, label)), found)
+        self.assertIsNone(run.find_exact(self.page, "Malfurion"))
+        self.assertIsNone(run.find_exact(self.page, "SkyCraft"))
+
+    def test_the_header_row_and_a_second_row_of_the_name_are_no_one_entry(self) -> None:
+        self.show(self.ROLES)
+        self.assertIsNone(run.find_entry_cell(self.page, "Name"))
+        self.show(self.ROLES.replace("Contributor", "Owner"))
+        with self.assertRaises(run.Ambiguous):
+            run.find_entry_cell(self.page, "Owner")
 
 
 class PlaywrightBehaviourTests(BrowserTestCase):

@@ -206,6 +206,13 @@ without a browser. Rules (issue #189):
     ...' (1.3.6), 'If prompted, click **Use Bastion**' (3.2). The runner performs it only when its
     first label is on screen and not greyed out; otherwise the condition does not hold, and the
     item is passed as such, nobody asked (#342).
+  * A list item 'Only if the wizard shows an Assignment type tab:' (ONLY_IF_TAB) governs the items
+    nested under it: each carries '"onlyIf": {"tab": "Assignment type"}' (#745), and the runner
+    performs it only when a tab of that name is on screen (Runner.conditional_skip). A numbered
+    item 'Only if `dev-assets` is not in the containers list: click ... go on to item 6.'
+    (ONLY_IF_ABSENT) governs itself and the items up to the numbered item 6: each carries
+    '"onlyIf": {"absent": "dev-assets", "lead": <its line>}', and the runner skips them when the
+    resource is listed. Any other 'Only if' item is read as before.
   * A bold span right after the word 'under' (and an optional 'the') names where the next
     label is, a blade menu's group or a section heading, and is no label (UNDER): 'Under
     **Settings**, select **Networking**.' (3.4.10), 'Under **Cost Management** click **Cost
@@ -363,6 +370,13 @@ LIST_ITEM = re.compile(r"^\s*(?:\d+\.|[-*])\s+(?P<text>.+)$")
 BOLD = re.compile(r"\*\*(?P<text>(?:\\\*|[^*])+?)\*\*")   # '\*' inside bold is a literal '*'
 # An item that holds only under a condition the guide states first (#342): 'If prompted, ...'.
 CONDITIONAL = re.compile(r"^\s*If\b")
+# A list item that governs the lines nested under it (#745): 'Only if the wizard shows an Assignment
+# type tab (see above):'. The tab's name is what the runner looks for on screen.
+# A numbered item that starts 'Only if `dev-assets` is not in the containers list: click ... If it is
+# there already ... go on to item 6.' governs the items up to the numbered item 6 (#745).
+ONLY_IF_ABSENT = re.compile(r"^\s*Only if\s+`(?P<name>[^`]+)`\s+is not in\b.*?\bgo on to item\s+(?P<target>\d+)\b", re.I)
+ORDERED_NUMBER = re.compile(r"^\s*(?P<number>\d+)\.\s")
+ONLY_IF_TAB = re.compile(r"^\s*Only if\b[^:]*?\bshows?\s+(?:an?|the)\s+(?P<tab>[^:()*`]+?)\s+tab\b[^:]*:\s*$", re.I)
 # A chain a learner starts from anywhere through the Portal's search (#689): 'Navigate to **Private DNS zones** -> ...'.
 FROM_ANYWHERE = re.compile(r"^\s*(?:Navigate|Go)\s+to\s+\*\*", re.I)
 # The run's own subscription, opened from the Subscriptions list (#713): 'Click your subscription',
@@ -372,6 +386,11 @@ YOUR_SUBSCRIPTION = re.compile(r"^\s*(?:Click|Select|Open)\s+your\s+subscription
 # A control the item names only by its role and what it shows (#716): 'Click the date range button
 # (it shows the current period) and, under **Relative dates**, click **Last 30 days**' (1.3.18).
 DATE_RANGE_BUTTON = re.compile(r"^\s*Click\s+the\s+date\s+range\s+button\b", re.I)
+# 4.4.7: 'Search for your own account (the one you are signed in with)' and 'Click your account'
+# name the signed-in account, which has no bold label; the runner finds it by its display name (#745).
+YOUR_ACCOUNT_SEARCH = re.compile(r"^\s*Search\s+for\s+your\s+own\s+account\b", re.I)
+YOUR_ACCOUNT_CLICK = re.compile(r"^\s*(?:Click|Select)\s+your\s+account\s*\.?\s*$", re.I)
+ACCOUNT_TOKEN = "[youraccount]"               # recording.Redactor.ACCOUNT
 SUBSCRIPTION_TOKEN = "[yoursubscription]"    # recording.Redactor.SUBSCRIPTION; parse.py imports nothing of the tool
 FILTER_CHECK = re.compile(r"\bclick\s+the\s+green\s+check\s+mark\b", re.I)
 LIST_FIELD = re.compile(r"^\*\*(?P<label>(?:\\\*|[^*])+?)\*\*\s*:\s*(?P<value>.+)$")
@@ -422,6 +441,24 @@ RESOURCE_PATH = re.compile(r"[^/\s:]+(?:/[^/\s:]+)+")
 # ('e.g.', 'i.e.', 'etc.', 'vs.') or an ellipsis ('...'). Searched in masked text (mask_spans), so
 # a full stop inside a bold or code span never counts.
 SENTENCE_STOP = re.compile(r"(?<!\.[^\W\d_])(?<!\betc)(?<!\bvs)(?<!\.)\.(?=\s)", re.IGNORECASE)
+# A sentence that only says the page shows a second control of the name the item just clicked
+# ('The page has a second **Manage**, under ...; use the one next to ...', 4.4.2) describes the
+# page: its bold is no step, or the run looks for the control again after it opened (#680).
+SECOND_CONTROL = re.compile(r"(?<=[.!?])\s+The\s+(?:\w+\s+){1,3}?has\s+(?:a\s+)?(?:second|another)\b")
+# The list row an item acts in ('On the `dev-assets` row, click **...** (More), then **Access
+# policy**', 4.4): the row's own control is clicked, as every row has one named alike (#745).
+ROW_OF = re.compile(r"\b(?:on|in)\s+the\s+`(?P<row>[^`]+)`\s+row\b", re.IGNORECASE)
+# The text an item's control is next to ('Next to `key1`, click **Rotate key**', 4.4.5; 'next to
+# `key2`, click ...' after a page, 4.4.6): the access keys page has one Rotate key per key, so the
+# runner takes the control in the smallest container that also holds that text (#745). Code,
+# italic or plain; a plain name only up to the comma, so a sentence stays no name.
+NEXT_TO = re.compile(r"\bnext\s+to\s+(?:`(?P<code>[^`]+)`|\*(?P<star>[^*]+)\*|_(?P<under>[^_]+)_|(?P<plain>[\w.-]+)(?=,))",
+                     re.IGNORECASE)
+# The word right after a bold label that names what kind of control it is ('Click the **Check access**
+# tab', then 'Click the **Check access** button', 1.2.10): the Portal's IAM blade has both, so the
+# runner looks the label up by that role first (#745). Values are ARIA roles.
+ROLE_WORD = re.compile(r"\s+(?P<word>tab|button|link|menu item)\b(?!\s+(?:of|in|on|at|for|from)\b)", re.IGNORECASE)
+ROLE_OF_WORD = {"tab": "tab", "button": "button", "link": "link", "menu item": "menuitem"}
 PLAIN_LABEL_MAX_WORDS = 6      # the longest plain label in the guides has five words
 # A plain label that starts with one of these is an instruction ('Select your VM: `x`'), not a
 # Portal label. 'Type' alone is the Portal's Type field (5.3), while 'Type the VMSS name to
@@ -1046,6 +1083,27 @@ def box_item(cells: list[str], number: int) -> dict | None:
     return item
 
 
+# A field value that names options of a multi-select list: 'Select **Read** and **List** only',
+# 'Select **A**, **B** and **C**' (4.4.3's Permissions, #745).
+SELECT_OPTIONS = re.compile(r"Select\s+(?P<names>\*\*[^*]+\*\*(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)\*\*[^*]+\*\*)*)"
+                            r"(?P<only>\s+only)?\s*\.?")
+
+
+def select_options_item(label: str, cell: str, number: int) -> dict | None:
+    """The navigation item for a field row whose value picks options of a multi-select list: the
+    field opens the list and every bold name is set checked and never clicked as a button
+    ('stateOnly'); 'only' adds '"only": true', the names are all the list may have ticked."""
+    m = SELECT_OPTIONS.fullmatch(cell.strip())
+    if not m:
+        return None
+    names = [clean_label(unescape(b.group("text"))) for b in BOLD.finditer(m.group("names"))]
+    item = {"kind": "navigation", "field": label, "labels": names, "checked": list(range(len(names))),
+            "stateOnly": list(range(len(names))), "line": number}
+    if m.group("only"):
+        item["only"] = True
+    return item
+
+
 def table_row_item(cells: list[str], form: str | None, number: int) -> dict | None:
     """The field, tag or check box item for one data row of a form table; None for any other row."""
     if not form or len(cells) < 2 or not cells[0]:
@@ -1058,7 +1116,7 @@ def table_row_item(cells: list[str], form: str | None, number: int) -> dict | No
                 if re.fullmatch(r"\d+(?:\.\d+)?", percent) else None)
     key, value = clean_label(strip_value_markup(cells[0])), strip_value_markup(cells[1])
     if form == "field":
-        return field_item(key, field_value(cells[1]), number)
+        return select_options_item(key, cells[1], number) or field_item(key, field_value(cells[1]), number)
     return {"kind": "tag", "name": key, "value": value, "line": number}
 
 
@@ -1272,6 +1330,13 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     none. `captions` are the guide's own captions (LAB_CAPTIONS), no UI label in it."""
     if YOUR_SUBSCRIPTION.match(text):
         return {"kind": "action", "labels": [SUBSCRIPTION_TOKEN], "line": number}
+    if YOUR_ACCOUNT_SEARCH.match(text):
+        return {"kind": "search", "labels": [ACCOUNT_TOKEN], "scope": "blade", "line": number}
+    if YOUR_ACCOUNT_CLICK.match(text):
+        return {"kind": "action", "labels": [ACCOUNT_TOKEN], "line": number}
+    second = SECOND_CONTROL.search(mask_spans(text))
+    if second:
+        text = text[:second.start()]
     box = SEARCH_BOX.match(text.strip())
     if box:
         return {"kind": "search", "labels": [clean_label(unescape(box.group("label")))], "scope": "global",
@@ -1333,12 +1398,31 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     if len(bold) == 1 and FROM_ANYWHERE.match(text):
         item["fromAnywhere"] = True            # 'Navigate to **Virtual networks**' alone (#689)
     mark_states(item, [at for at, _ in bold], states)
+    # The same label twice, one of them named a tab ('Click the **Review + assign** tab, then click
+    # **Review + assign**', 1.2.4): the runner takes the tab for that label, the button for the
+    # other (#745). Only the first of a repeated label can be the tab ('this section works with the
+    # **ARM template** tab', 3.1.1, repeats a label that was only listed before).
+    labels = [label for _, label in bold]
+    ends = {a: e for a, e, _ in spans}      # linear: an item may hold thousands of labels
+    roles = [ROLE_WORD.match(text, ends[at]) for at, _ in bold]
+    if any(roles):
+        item["roles"] = [ROLE_OF_WORD[m.group("word").lower()] if m else None for m in roles]
+    tabs = [index for index, (at, label) in enumerate(bold)
+            if labels.count(label) > 1 and labels.index(label) == index and UNDER_TAB.match(text, next(e for a, e, _ in spans if a == at))]
+    if tabs:
+        item["tabs"] = tabs
     # The place 'Under **X**, click **Y**' names: two controls may be called Y ('Create new' under
     # the resource group and under the public IP address, 2.2.10), so the runner takes the one
     # below X (#703); the key belongs to the first label.
     within = [label for at, _, label in spans if at in dropped and UNDER.search(text[:at])]
     if len(within) == 1:
         item["within"] = within[0]
+    row = ROW_OF.search(text[:bold[0][0]])
+    if row:
+        item["row"] = row.group("row").strip()     # before the first label: the row it is in
+    near = NEXT_TO.search(text[:bold[0][0]])
+    if near and "within" not in item:
+        item["nextTo"] = next(g for g in near.groups() if g).strip()   # first label's neighbour text
     if DATE_RANGE_BUTTON.match(text):
         item["opens"] = "date range"       # the runner opens the toolbar's period button first (#716)
     if FILTER_CHECK.search(text):
@@ -1405,9 +1489,16 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
     numbered = False                      # a numbered item came before: the step's lists have begun
     leading: list[tuple[dict, list[str]]] = []            # tables of rows to enter before the first one
     first_cells: list[str] | None = None               # the rows of the leading table being read
+    only_if: tuple[int, dict] | None = None    # (indent of the lead, its condition) while its lines go on (#745)
+    absent: tuple[int, dict] | None = None     # (target item number, condition) of an ONLY_IF_ABSENT lead
     for number, line in lines:
         if line == HIDDEN:
             continue                      # a commented-out line neither ends nor extends a table
+        if only_if and line.strip() and len(line) - len(line.lstrip()) <= only_if[0]:
+            only_if = None                # a line at the lead's own depth ends what it governs
+        numbered_line = ORDERED_NUMBER.match(line)
+        if absent and numbered_line and int(numbered_line.group("number")) == absent[0]:
+            absent = None                 # the item the guide says to go on to
         images.extend(img.group("path") for img in IMAGE.finditer(line))
         row = TABLE_ROW.match(line)
         if row:
@@ -1435,15 +1526,27 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
             item = table_row_item(cells, form, number)
             if item and item["kind"] == "field" and caption:
                 item["caption"] = caption          # kept as 'section' only where it tells equal labels apart
+            batch = [item] if item else []
         else:
             in_table = False
             if line.strip():
                 before = line
                 numbered = numbered or bool(ORDERED_ITEM.match(line))
             li = LIST_ITEM.match(line)
-            items.extend(list_items(li.group("text"), number, captions) if li else [])
-            continue
-        if item:
+            batch = list_items(li.group("text"), number, captions) if li else []
+            lead = ONLY_IF_TAB.match(li.group("text")) if li else None
+            listed = ONLY_IF_ABSENT.match(li.group("text")) if li else None
+            if listed and numbered_line:
+                absent = (int(listed.group("target")), {"absent": listed.group("name"), "lead": number})
+            if lead:
+                only_if = (len(line) - len(line.lstrip()), {"tab": lead.group("tab").strip()})
+                items.extend(batch)       # the lead's own items are not conditional
+                continue
+        for item in batch:
+            if only_if:
+                item["onlyIf"] = dict(only_if[1])
+            if absent:
+                item["onlyIf"] = dict(absent[1])
             items.append(item)
     # A leading table is read by the numbered items only when they name every row (4.2.3).
     # shortcut: a row counts as entered when an item names its first cell as a bold or code value; the

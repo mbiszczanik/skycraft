@@ -282,7 +282,7 @@ Every role assignment in this lab goes through the same **Add role assignment** 
 Select the last option whichever one is selected when the tab opens. The scenario gives the SkyCraft administrator full control, and it is the only option that adds no condition to the assignment, which is what `New-LabRoleAssignment.ps1` and `role-assignments.bicep` create and what Step 1.2.5 expects. It opens access as wide as it goes: in a real subscription, prefer the recommended option or a constrained one (Microsoft Learn, [Assign a user as an administrator of an Azure subscription with conditions](https://learn.microsoft.com/azure/role-based-access-control/role-assignments-portal-subscription-admin)).
 
 8. Click **Next**
-9. Only if the wizard shows an Assignment type tab (see above):
+9. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -336,7 +336,7 @@ Now assign more specific roles at resource group level for the development team.
    - Click **Select**
    - Click **Next**
 
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -368,7 +368,7 @@ You are still on the **Access control (IAM)** page of `dev-skycraft-swc-rg`.
    - Click **Select**
    - Click **Next**
 
-4. Only if the wizard shows an Assignment type tab:
+4. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -401,7 +401,7 @@ You are still on the **Access control (IAM)** page of `dev-skycraft-swc-rg`.
    - Click **Select**
    - Click **Next**
 
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -436,7 +436,7 @@ For the external partner, grant access only to the shared services resource grou
    - Click **Select**
    - Click **Next**
 
-7. Only if the wizard shows an Assignment type tab:
+7. Only if the wizard shows an Assignment type tab (needs Microsoft Entra ID P2 or Microsoft Entra ID Governance):
 
    - **Assignment type**: Active
    - **Assignment duration**: Permanent
@@ -475,22 +475,23 @@ A new role assignment can take a few minutes to take effect; in this course's Po
 ### Step 1.2.11: Check Access for Tester
 
 1. Click **Close** at the top right of Khadgar Archmage's assignments pane
-2. Click the **Check access** button
-3. Select **User, group, or service principal**
-4. Search for **"Chromie Timewalker"**
-5. Click **Chromie Timewalker**
+2. Click **Close** at the top right of the **Check access** pane
+3. Click the **Check access** button
+4. Select **User, group, or service principal**
+5. Search for **"Chromie Timewalker"**
+6. Click **Chromie Timewalker**
 
 **Note**: This pane shows Chromie's Reader at `dev-skycraft-swc-rg` only. Her Reader at `prod-skycraft-swc-rg` sits on a resource group beside this one, not above it, so Check access lists it only when you open it from that group, which the next items do.
 
-6. Click **Close** at the top right of Chromie Timewalker's assignments pane
-7. In Azure Portal, search for **Resource groups**
-8. Click **prod-skycraft-swc-rg**
-9. In the left menu, click **Access control (IAM)**
-10. Click the **Check access** tab
-11. Click the **Check access** button
-12. Select **User, group, or service principal**
-13. Search for **"Chromie Timewalker"**
-14. Click **Chromie Timewalker**
+7. Click **Close** at the top right of Chromie Timewalker's assignments pane
+8. In Azure Portal, search for **Resource groups**
+9. Click **prod-skycraft-swc-rg**
+10. In the left menu, click **Access control (IAM)**
+11. Click the **Check access** tab
+12. Click the **Check access** button
+13. Select **User, group, or service principal**
+14. Search for **"Chromie Timewalker"**
+15. Click **Chromie Timewalker**
 
 **Expected Result**: Both panes show:
 
