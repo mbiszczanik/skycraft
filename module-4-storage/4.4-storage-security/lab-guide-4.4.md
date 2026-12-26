@@ -322,7 +322,7 @@ Get-AzStorageContainerStoredAccessPolicy -Container 'dev-assets' -Context $ctx |
 You create a token that names the policy, use it, revoke it by deleting the policy, and see it refused.
 
 > [!WARNING]
-> The **Blob SAS URL** this step shows is a password to the container: anyone who has it can list the container until the policy is deleted or expires. Do not paste it into a chat, an issue or a screenshot. Item 12 revokes it.
+> The **Blob SAS URL** this step shows is a password to the container: anyone who has it can list the container until the policy is deleted or expires. Do not paste it into a chat, an issue or a screenshot. Items 10 and 11 revoke it.
 
 1. Go to `prodskycraftswcsa` → **Containers** (in the left menu, under **Data storage**; expand the group if it is collapsed)
 2. On the `dev-assets` row, click **...** (More), then **Generate SAS**
@@ -345,15 +345,16 @@ You create a token that names the policy, use it, revoke it by deleting the poli
 **Expected Result**: The browser shows an XML document, `EnumerationResults`, for the container `dev-assets` - an empty list of blobs. The token lists the container because the policy grants **List**. If you saved the policy in Step 4.4.3 less than 30 seconds ago, the answer may instead be an XML error with the code `AuthenticationFailed` (HTTP 403): a new stored access policy takes up to 30 seconds to take effect, too. Wait 30 seconds and reload the tab.
 
 7. Optional, to see the firewall at work: open the same URL on a phone that uses mobile data, with Wi-Fi off. The answer is an XML error with the code `AuthorizationFailure` (HTTP 403): the token is valid, but the request comes from a network the firewall does not allow. Use your own phone only, and close the tab afterwards.
-8. Back in the Portal, on the `dev-assets` row of the containers list, click **...** (More), then **Access policy**
-9. On the `DevRevokePolicy` row, click **...** (More), then **Delete**
-10. On the toolbar, click **Save**
-11. Wait 30 seconds: a change to a stored access policy takes up to 30 seconds to take effect.
-12. Reload the browser tab of item 6.
+8. Back in the Portal, click **Close** at the top right of the *Generate SAS* pane: it covers the row buttons of the containers list
+9. On the `dev-assets` row, click **...** (More), then **Access policy**
+10. On the `DevRevokePolicy` row, click **...** (More), then **Delete**
+11. On the toolbar, click **Save**
+12. Wait 30 seconds: a change to a stored access policy takes up to 30 seconds to take effect.
+13. Reload the browser tab of item 6.
 
 **Expected Result**: The browser now shows an XML error with the code `AuthenticationFailed` (HTTP 403): the token names a policy that no longer exists. The container `dev-assets` stays; Section 4 uses it.
 
-**With Az PowerShell** (instead of items 1-12). The token is kept in a variable and never printed:
+**With Az PowerShell** (instead of items 1-13). The token is kept in a variable and never printed:
 
 ```powershell
 $ctx = (Get-AzStorageAccount -ResourceGroupName 'prod-skycraft-swc-rg' -Name 'prodskycraftswcsa').Context
