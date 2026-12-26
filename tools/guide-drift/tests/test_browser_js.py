@@ -211,22 +211,30 @@ class NextToTests(BrowserTestCase):
                     self.page.evaluate(change or "0")
                     return "y"
 
-                r = mock.Mock(page=self.page, prompt=answer, secrets=set(), redactor=run.Redactor("contoso.com", ""))
+                r = mock.Mock(page=self.page, prompt=answer, secrets=set(), redactor=run.Redactor("contoso.com", "00000000-0000-0000-0000-000000000000"))
                 picked = self.page.get_by_role("button", name="Rotate key", exact=True).nth(0)
                 with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(run, "FIND_TIMEOUT_MS", 300):
                     found = run.Runner.confirmed_next_to(r, picked, "Rotate key", "key1")
                 self.assertEqual(found and self.id_of(found), expected)
 
+    def test_a_text_that_does_not_name_the_neighbour_is_refused_unasked(self) -> None:
+        # Review of 48aa57b: 'Actions Rotate key' stayed the same while the heading above went from key1 to key2.
+        self.show("<section><h3>key1</h3><div>Actions <button id=b>Rotate key</button></div></section>")
+        r = mock.Mock(page=self.page, secrets=set(), redactor=run.Redactor("contoso.com", "00000000-0000-0000-0000-000000000000"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(run.Runner.confirmed_next_to(r, self.page.locator("#b"), "Rotate key", "key1"))
+        r.prompt.assert_not_called()
+
     def test_a_yes_does_not_pass_to_a_control_with_the_same_surroundings(self) -> None:
-        # Both boxes read the same, so only the element itself tells that key1's went away.
-        self.show("<h3>key1</h3><p id=p1>Key <button id=r1>Rotate key</button></p>"
-                  "<h3>key2</h3><p id=p2>Key <button id=r2>Rotate key</button></p>")
+        # Both boxes read the same, so only the element itself tells that the first one went away.
+        self.show("<p id=p1>key1 <button id=r1>Rotate key</button></p>"
+                  "<p id=p2>key1 <button id=r2>Rotate key</button></p>")
 
         def answer(text: str) -> str:
             self.page.evaluate("document.querySelector('#p1').remove()")
             return "y"
 
-        r = mock.Mock(page=self.page, prompt=answer, secrets=set(), redactor=run.Redactor("contoso.com", ""))
+        r = mock.Mock(page=self.page, prompt=answer, secrets=set(), redactor=run.Redactor("contoso.com", "00000000-0000-0000-0000-000000000000"))
         picked = self.page.get_by_role("button", name="Rotate key", exact=True).nth(0)
         with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(run, "FIND_TIMEOUT_MS", 300):
             self.assertIsNone(run.Runner.confirmed_next_to(r, picked, "Rotate key", "key1"))

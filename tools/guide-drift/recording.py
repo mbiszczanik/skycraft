@@ -208,9 +208,18 @@ def sub_outside(pattern: re.Pattern, replacement: str | Callable[[re.Match], str
 LONG_CODE = re.compile(r"[A-Za-z0-9+/=_%.~-]{32,}")
 
 
-def mask_long_codes(text: str) -> str:
-    """`text` with every LONG_CODE replaced by the placeholder a run log writes for a secret."""
-    return sub_outside(LONG_CODE, SECRET, text, re.compile(re.escape(SECRET)))
+def mask_long_codes(text: str, secrets: Iterable[str] = ()) -> str:
+    """`text` with every LONG_CODE and every one of `secrets` replaced by SECRET. All are found in the
+    text as given and overlapping ones hidden as one: replaced one after another, a secret inside a
+    key would split it into parts too short for LONG_CODE."""
+    known = [m.span() for value in secrets if value for m in re.finditer(re.escape(value), text)]
+    codes = [m.span() for m in LONG_CODE.finditer(text)]
+    pieces, at = [], 0
+    for start, end in sorted(known + codes):
+        if start >= at:
+            pieces += [text[at:start], SECRET]
+        at = max(at, end)
+    return "".join(pieces) + text[at:]
 
 
 def literal_pattern(text: str) -> str:

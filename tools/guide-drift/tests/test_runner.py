@@ -4013,19 +4013,25 @@ class FindOnScreenTests(RunnerTestCase):
 
     def test_a_person_s_pick_for_a_missing_neighbour_is_confirmed_too(self) -> None:
         key2 = ScreenNode()
-        key2.around = "key2 Last rotated"
         item = {"kind": "action", "labels": ["Rotate key"], "nextTo": "key1", "line": 1}
-        for last, clicks in (("n", 0), ("y", 1)):
-            _, r = self.act(Screen(("button", "Rotate key", key2)), item, "Rotate key", answers=["1", last],
-                            candidates=[run.Candidate("button", "Rotate key")])
-            self.assertEqual((key2.clicked, len(r.ask.prompts)), (clicks, 2))
+        # The first text names key2 only: it is refused with no second question, whatever the answer.
+        for around, last, clicks, prompts in (("key2 Last rotated", "y", 0, 1), ("Key1 or key2", "n", 0, 2),
+                                              ("Key1 or key2", "y", 1, 2)):
+            with self.subTest(around=around, last=last):
+                key2.around = around
+                _, r = self.act(Screen(("button", "Rotate key", key2)), item, "Rotate key", answers=["1", last],
+                                candidates=[run.Candidate("button", "Rotate key")])
+                self.assertEqual((key2.clicked, len(r.ask.prompts)), (clicks, prompts))
 
     def test_a_secret_beside_the_control_is_masked_before_the_text_is_cut(self) -> None:
         key = "Zm9v" * 21 + "Zg=="
         # The last two straddle the cut: masked after it, their first part would be shown.
         for around, secrets in ((f"key1 Rotate key {key}", ()),
                                 (f"key1 {'x ' * 90}{key}", ()),
-                                (f"key1 {'x ' * 94}hunter2-typed", ("hunter2-typed",))):
+                                (f"key1 {'x ' * 94}hunter2-typed", ("hunter2-typed",)),
+                                # Review of 48aa57b: a typed secret inside a key, or overlapping one, split it.
+                                (f"key1 {'Zm9v' * 5}Test{'YWJj' * 16}", ("Test",)),
+                                (f"key1 hunter2 {'Zm9v' * 10}", ("hunter2 Zm9vZm9v",))):
             node = ScreenNode()
             node.around = around
             r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers("n"))
@@ -4038,8 +4044,16 @@ class FindOnScreenTests(RunnerTestCase):
             for leaked in ("Zm9v", "hunter2"):
                 self.assertNotIn(leaked, out.getvalue())
 
+    def test_a_neighbour_past_the_cut_is_not_shown_so_nobody_is_asked(self) -> None:
+        node = ScreenNode()
+        node.around = "x " * 150 + "key1"
+        item = {"kind": "action", "labels": ["Rotate key"], "nextTo": "key1", "line": 1}
+        record, r = self.act(Screen(("button", "Rotate key", node)), item, "Rotate key", answers=["y"])
+        self.assertEqual((record["outcome"], node.clicked, r.ask.prompts), ("unknown", 0, []))
+
     def test_the_names_in_the_confirmation_are_masked_too(self) -> None:
         node = ScreenNode()
+        node.around = "hunter2-typed Delete"
         answers = Answers("n")
         r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=answers)
         r.secrets = {"hunter2-typed"}

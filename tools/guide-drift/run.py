@@ -5451,7 +5451,11 @@ class Runner:
         else None; no answer is a no. No page structure proves it (a missing key1 button leaves key2's
         as the only one, #745), so the runner never clicks such a control on its own. The locator
         returned finds only the element that was shown, and None is returned when that element went
-        away or its surroundings changed while the person was asked."""
+        away or its surroundings changed while the person was asked. A text shown without `near` names
+        no resource, so nobody is asked and None is returned."""
+        def masked(text: str) -> str:
+            return mask_long_codes(scrub(mask_long_codes(text, self.secrets), self.redactor, self.secrets, whole=True))
+
         try:
             found = pinned(self.page, element)
             around = found.evaluate(AROUND_JS, timeout=FIND_TIMEOUT_MS) if found else None
@@ -5459,7 +5463,11 @@ class Runner:
             return None
         if found is None:
             return None
-        shown = mask_long_codes(scrub(around, self.redactor, self.secrets, whole=True))[:AROUND_SHOWN]
+        shown = masked(around)[:AROUND_SHOWN]
+        if near.casefold() not in around.casefold() or masked(near).casefold() not in shown.casefold():
+            print(scrub(f"The text beside '{name}' does not name '{near}': nothing is clicked. It says: {shown}",
+                        self.redactor, self.secrets, whole=True))
+            return None
         print(scrub(f"The guide says '{name}' next to '{near}'. The control found is in: {shown}",
                     self.redactor, self.secrets, whole=True))
         question = scrub(f"Is this the one next to '{near}'? y clicks it, anything else does not > ",
