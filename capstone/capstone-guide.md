@@ -77,7 +77,7 @@ Get-AzContext | Select-Object Account, Subscription
 Get-AzResourceGroup | Where-Object ResourceGroupName -like '*skycraft*' | Select-Object ResourceGroupName
 ```
 
-**Expected Result**: the subscription you mean to use, and no resource group in the last list. If groups are listed, run the clean-up of Stage 6 first. It deletes everything the labs built, so save what you want to keep.
+**Expected Result**: the subscription you mean to use, and no resource group in the last list. If groups are listed, remove what your earlier labs built first: run `scripts/Remove-LabResource.ps1` of Lab 1.3 (it removes the locks), then of every other lab you built, the last one first and Lab 1.2 at the end. Stage 6 alone is not enough, because it covers only the labs and names of the capstone. The scripts delete what the labs built, so save what you want to keep.
 
 ### Step 2: Check the SSH key
 
