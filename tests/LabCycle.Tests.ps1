@@ -2829,7 +2829,7 @@ Describe 'Preflight - selected lab requirements and guarded names' {
         # A compiled cmdlet, as the real one is: a PowerShell function stub is bound to this
         # session and cannot be stopped from another runspace. It blocks for 6 s, past the probe's
         # return; only the probe is timed.
-        $source = 'using System.Management.Automation; [Cmdlet("Get", "AzAccessToken")] public class BlockedAzToken : PSCmdlet { [Parameter] public string ResourceTypeName; [Parameter] public object DefaultProfile; [Parameter] public SwitchParameter AsSecureString; protected override void ProcessRecord() { InvokeCommand.InvokeScript("Start-Sleep -Seconds 6"); } }'
+        $source = 'using System.Management.Automation; [Cmdlet("Get", "AzAccessToken")] public class BlockedAzToken : PSCmdlet { [Parameter] public string ResourceTypeName; [Parameter] public SwitchParameter AsSecureString; protected override void ProcessRecord() { InvokeCommand.InvokeScript("Start-Sleep -Seconds 6"); } }'
         $blocked = Add-Type -TypeDefinition $source -ReferencedAssemblies ([System.Management.Automation.PSCmdlet].Assembly.Location) -PassThru
         $module = Import-Module -Assembly $blocked[0].Assembly -Global -PassThru
         Remove-Item -LiteralPath 'Function:\Get-AzAccessToken'   # a function would win over the cmdlet
@@ -2852,7 +2852,7 @@ Describe 'Preflight - selected lab requirements and guarded names' {
     }
 
     It 'the default probe reports an error the token cmdlet wrote as a failed probe, not a missing token' {
-        $source = 'using System.Management.Automation; [Cmdlet("Get", "AzAccessToken")] public class FailedAzToken : PSCmdlet { [Parameter] public string ResourceTypeName; [Parameter] public object DefaultProfile; [Parameter] public SwitchParameter AsSecureString; protected override void ProcessRecord() { WriteError(new ErrorRecord(new System.InvalidOperationException("sensitive fixture error"), "Fixture", ErrorCategory.InvalidOperation, null)); } }'
+        $source = 'using System.Management.Automation; [Cmdlet("Get", "AzAccessToken")] public class FailedAzToken : PSCmdlet { [Parameter] public string ResourceTypeName; [Parameter] public SwitchParameter AsSecureString; protected override void ProcessRecord() { WriteError(new ErrorRecord(new System.InvalidOperationException("sensitive fixture error"), "Fixture", ErrorCategory.InvalidOperation, null)); } }'
         $failed = Add-Type -TypeDefinition $source -ReferencedAssemblies ([System.Management.Automation.PSCmdlet].Assembly.Location) -PassThru
         $module = Import-Module -Assembly $failed[0].Assembly -Global -PassThru
         Remove-Item -LiteralPath 'Function:\Get-AzAccessToken'

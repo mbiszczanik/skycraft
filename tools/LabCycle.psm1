@@ -1387,7 +1387,6 @@ function Test-LabCyclePreflight {
         [Parameter()]
         [scriptblock]$TokenProbe = {
             param($ResourceTypeName)
-            $context = & $ContextProbe
             $command = Get-Command Get-AzAccessToken -ErrorAction Stop
             # A runspace in this process shares its Azure context and token cache. Not a thread
             # job: Stop-Job and Remove-Job wait for a blocked thread, so the limit would not hold.
@@ -1397,13 +1396,14 @@ function Test-LabCyclePreflight {
             # and the orchestrator exits hard. A probe injected by a test never sets it.
             $worker = [powershell]::Create()
             $null = $worker.AddScript({
-                param($Command, $ResourceTypeName, $Context)
+                param($Command, $ResourceTypeName)
                 $ProgressPreference = 'SilentlyContinue'
-                $token = & $Command -ResourceTypeName $ResourceTypeName -DefaultProfile $Context `
+                # No -DefaultProfile: this runspace lacks Az.Accounts' type converter, so binding a context throws.
+                $token = & $Command -ResourceTypeName $ResourceTypeName `
                     -AsSecureString -ErrorAction Stop 3>$null 4>$null 5>$null 6>$null
                 # A token handed to Connect-AzAccount is not renewed, so one about to expire fails the run later.
                 [bool]$token.Token -and (-not $token.ExpiresOn -or [DateTimeOffset]$token.ExpiresOn -gt [DateTimeOffset]::UtcNow.AddMinutes(5))
-            }).AddArgument($command).AddArgument($ResourceTypeName).AddArgument($context)
+            }).AddArgument($command).AddArgument($ResourceTypeName)
             $pending = $worker.BeginInvoke()
             if (-not $pending.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds($TokenTimeoutSeconds))) {
                 $null = $worker.BeginStop($null, $null)
