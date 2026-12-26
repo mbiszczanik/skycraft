@@ -117,7 +117,10 @@
     ('[Your subscription]', '[Your Subscription]', 'Your subscription') is filled with the name of
     the -SubscriptionId subscription, which this script sets in SKYCRAFT_GUIDE_DRIFT_SUBSCRIPTION
     (restored afterwards, not set in tenant mode) and which shows as [secret] in every run log;
-    a recording needs no placeholder for it (issue #236). Set SKYCRAFT_GUIDE_DRIFT_GUEST_EMAIL to an
+    a recording needs no placeholder for it (issue #236). The signed-in account's display name,
+    read from Microsoft Graph, is set in SKYCRAFT_GUIDE_DRIFT_ACCOUNT (restored afterwards): the
+    guide's 'Search for your own account' (Step 4.4.7) is found by it, and it shows as
+    '[youraccount]' or [secret] in every run log and recording (issue #745). Set SKYCRAFT_GUIDE_DRIFT_GUEST_EMAIL to an
     address you control before running lab 1.1. Steps 1.3.16 and 1.3.17 send budget alerts to
     ${SKYCRAFT_GUIDE_DRIFT_ALERT_EMAIL}: set it to an address you read before running lab 1.3.
 
@@ -548,6 +551,7 @@ Write-Host "  Run:          $runId -> $LogDirectory" -ForegroundColor Gray
 # The environment is the script's to borrow, not to keep: restored in the finally below.
 $savedPrefix      = $env:SKYCRAFT_GUIDE_DRIFT_TENANT_PREFIX
 $savedSubscription = $env:SKYCRAFT_GUIDE_DRIFT_SUBSCRIPTION
+$savedAccount     = $env:SKYCRAFT_GUIDE_DRIFT_ACCOUNT
 $savedGraphTenant = $env:SKYCRAFT_GRAPH_TENANT_ID
 try {
     $env:SKYCRAFT_GUIDE_DRIFT_TENANT_PREFIX = ($domain -split '\.')[0]
@@ -558,6 +562,13 @@ try {
         try { [string](Get-AzSubscription -SubscriptionId $SubscriptionId -ErrorAction Stop).Name }
         catch { throw "Cannot read the name of subscription $SubscriptionId for the Subscription field: $($_.Exception.Message)" }
     }
+    # The signed-in account's display name (#745): the guide's 'Search for your own account' and
+    # 'Click your account' (Step 4.4.7) are found by it, and run.py keeps it out of every log and
+    # recording as '[youraccount]'. Read from Microsoft Graph (the Az context holds only the
+    # sign-in name); when that fails the variable stays empty and run.py refuses a step that needs
+    # it, naming the variable and not the name. Process scope only: restored in the finally below.
+    $env:SKYCRAFT_GUIDE_DRIFT_ACCOUNT = try { [string](Get-AzADUser -SignedIn -ErrorAction Stop).DisplayName }
+    catch { Write-Warning 'Cannot read the signed-in account''s display name from Microsoft Graph; a step that needs it will not start.'; $null }
 
     # --- Parse, then run -----------------------------------------------------------------------
     $runDir = Join-Path $LogDirectory $runId
@@ -676,5 +687,6 @@ try {
 finally {
     $env:SKYCRAFT_GUIDE_DRIFT_TENANT_PREFIX = $savedPrefix
     $env:SKYCRAFT_GUIDE_DRIFT_SUBSCRIPTION  = $savedSubscription
+    $env:SKYCRAFT_GUIDE_DRIFT_ACCOUNT       = $savedAccount
     $env:SKYCRAFT_GRAPH_TENANT_ID           = $savedGraphTenant
 }
