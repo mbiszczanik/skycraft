@@ -1495,7 +1495,7 @@ class RowItemTests(unittest.TestCase):
                                   / "lab-guide-4.4.md")
         rows = {item["line"]: item.get("row") for step in guide["steps"] for item in step["items"]
                 if "..." in item.get("labels", [])}
-        self.assertEqual(rows, {282: "dev-assets", 328: "dev-assets", 348: "dev-assets", 349: "DevRevokePolicy"})
+        self.assertEqual(rows, {282: "dev-assets", 328: "dev-assets", 349: "dev-assets", 350: "DevRevokePolicy"})
 
 
 class RoleWordTests(unittest.TestCase):
@@ -1542,7 +1542,7 @@ class NextToItemTests(unittest.TestCase):
         guide = parse.parse_guide(Path(__file__).resolve().parents[3] / "module-4-storage" / "4.4-storage-security"
                                   / "lab-guide-4.4.md")
         near = {item["line"]: item["nextTo"] for step in guide["steps"] for item in step["items"] if "nextTo" in item}
-        self.assertEqual(near, {203: "Public network access", 401: "key1", 419: "key2", 509: "Authentication method"})
+        self.assertEqual(near, {203: "Public network access", 402: "key1", 420: "key2", 510: "Authentication method"})
 
 
 class DateRangeButtonTests(unittest.TestCase):
