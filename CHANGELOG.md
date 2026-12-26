@@ -9,6 +9,15 @@ ADR-0007). Sections up to 0.9.0 were written by hand in
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form. Versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.1](https://github.com/mbiszczanik/skycraft/compare/v0.27.0...v0.27.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **guide-drift:** the runner completes the open steps of Labs 1.2 and 4.4 (Refs [#745](https://github.com/mbiszczanik/skycraft/issues/745)) ([#760](https://github.com/mbiszczanik/skycraft/issues/760)) ([416ad1d](https://github.com/mbiszczanik/skycraft/commit/416ad1dbf54c260804edfa27850838b9b729c8ee))
+* **lab-1.2:** close the Check access pane before the next Check access in Step 1.2.11 ([#762](https://github.com/mbiszczanik/skycraft/issues/762)) ([37571ed](https://github.com/mbiszczanik/skycraft/commit/37571ed785234bf2ce89dba6580aaeb0d8802d7c))
+* **lab-4.4:** close the Generate SAS pane before the next row click in Step 4.4.4 ([#764](https://github.com/mbiszczanik/skycraft/issues/764)) ([0aa7177](https://github.com/mbiszczanik/skycraft/commit/0aa7177445cea12143b21ca83ffa35218197c9a6))
+
 ## [0.27.0](https://github.com/mbiszczanik/skycraft/compare/v0.26.0...v0.27.0) (2026-12-24)
 
 
