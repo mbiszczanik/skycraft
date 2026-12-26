@@ -50,7 +50,9 @@ Three things to know before you start:
 - **Stage 5**: Runbook (30 min)
 - **Stage 6**: Clean-up (30 min)
 
-> **Platform wait**: the first `Heartbeat` row of Stage 4 can take 13 to 85 minutes to arrive in a new workspace. That wait is Azure's and is not in the 4 hours. Write the runbook (Stage 5) while you wait.
+The scripts themselves are the smaller part: in a full run in December 2026, Stages 1 to 4 took about 42 minutes of script time, 19 of them for the Lab 3.3 deployment. The rest is your time to plan, decide, read the results and fix what fails.
+
+> **Platform wait**: the first `Heartbeat` row of Stage 4 can take 5 to 85 minutes to arrive in a new workspace. That wait is Azure's and is not in the 4 hours. Write the runbook (Stage 5) while you wait.
 
 **Cost**: the platform costs about 8 EUR for each full day it exists, by the daily figures in the lab guides, plus the logs it collects. Do the capstone in one day and finish with Stage 6.
 
@@ -242,7 +244,8 @@ If your subscription has no quota for a size, the script stops and says so:
 ./module-4-storage/4.1-storage-accounts/scripts/Test-Lab.ps1 -Environment platform -PlatformSaName $saName
 $LASTEXITCODE
 
-# Lab 5.1: workspace, agent, alerts. The test waits for the first Heartbeat row.
+# Lab 5.1: workspace, agent, alerts. Answer y to "Proceed with deployment?"; any other answer
+# deploys nothing and still ends with exit code 0. The test waits for the first Heartbeat row.
 ./module-5-monitoring-maintenance/5.1-azure-monitor/scripts/Deploy-Bicep.ps1 -OpsEmail $opsEmail
 ./module-5-monitoring-maintenance/5.1-azure-monitor/scripts/Test-Lab.ps1
 $LASTEXITCODE
