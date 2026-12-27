@@ -54,7 +54,7 @@ After Module 5, the [Capstone](./capstone/capstone-guide.md) (4 hours, on top of
 | Type | Were the labs checked on it? |
 | --- | --- |
 | **Pay-As-You-Go** | Yes, over several versions of the course. |
-| **Free Trial** | Yes, except Lab 3.4: Azure refused to create its App Service plan ([details](module-3-compute/3.4-app-service/lab-guide-3.4.md)). |
+| **Free Trial** | Yes. Lab 3.4 needed `-PlanSku P0v3`, and at times Azure refused every App Service plan ([details](module-3-compute/3.4-app-service/lab-guide-3.4.md)). |
 | **Azure for Students** | No. Azure can limit its regions and VM sizes, so some labs may fail ([#387](https://github.com/mbiszczanik/skycraft/issues/387)). |
 
 Any subscription can lack quota for a default size. The deployment scripts of Lab 3.2 (`-VmSize`) and Lab 3.4 (`-PlanSku`) then take another one.
