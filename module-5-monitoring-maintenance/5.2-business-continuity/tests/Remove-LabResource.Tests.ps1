@@ -388,10 +388,13 @@ function Get-AzResource {
     # re-check fail separately: 'Get-AzResource:inventory' and 'Get-AzResource:recheck'.
     $phase = if (Test-StubCalled -Name 'Remove-AzResource') { 'recheck' } else { 'inventory' }
     if (Invoke-StubLookup -Name "Get-AzResource:$phase") { return }
-    if ($phase -eq 'recheck') { return }
+    # A shared group: another machine's collection, one character away from a lab name, outlives the lab's own.
     if ($ResourceGroupName -eq 'AzureBackupRG_polandcentral_1') {
-        return [pscustomobject]@{ Name = 'AzureBackup_team-skycraft-demo-vm_1'; ResourceType = 'Microsoft.Compute/restorePointCollections'; ResourceId = '/stub/foreign' }
+        $names = @('AzureBackup_dev-skycraft-swc-auth-vm-copy_1', 'AzureBackup_team-dev-skycraft-swc-auth-vm_1')
+        if ($phase -eq 'inventory') { $names += 'AzureBackup_prod-skycraft-swc-world-vm_1' }
+        return $names | ForEach-Object { [pscustomobject]@{ Name = $_; ResourceType = 'Microsoft.Compute/restorePointCollections'; ResourceId = "/stub/$_" } }
     }
+    if ($phase -eq 'recheck') { return }
     if ($ResourceGroupName -ne 'AzureBackupRG_swedencentral_1') { return }
     [pscustomobject]@{
         Name         = 'AzureBackup_dev-skycraft-swc-auth-vm_7702140526018345310'
@@ -415,6 +418,7 @@ function Remove-AzResource {
     }
     # SKYCRAFT_STUB_SAS 'outstanding' refuses the delete until the disk restore points' SAS is ended.
     if ($env:SKYCRAFT_STUB_SAS -eq 'outstanding' -and -not (Test-StubCalled -Name 'DiskRestorePoint:endGetAccess')) { throw (Get-StubSasMessage) }
+    if ($env:SKYCRAFT_STUB_FOREIGN -eq '1') { Write-StubCall -Name "Remove-AzResource:$(($ResourceId -split '/')[-1])" }
     Invoke-StubGate -Name 'Remove-AzResource'
 }
 
@@ -799,7 +803,12 @@ Describe 'Lab 5.2 Remove-LabResource.ps1 - diagnostic settings go with their vau
         $env:SKYCRAFT_STUB_FOREIGN = '1'
         try { $run = Invoke-CleanupScript -Stub $script:Stub } finally { Remove-Item Env:SKYCRAFT_STUB_FOREIGN }
         $run.Calls | Should -Contain 'Remove-AzResourceGroup:AzureBackupRG_swedencentral_1' -Because $run.Output
-        $run.Output | Should -Not -Match 'team-skycraft-demo|AzureBackupRG_polandcentral_1'
+        @($run.Calls | Where-Object { $_ -like 'Remove-AzResource:*' }) | Sort-Object | Should -Be @(
+            'Remove-AzResource:AzureBackup_dev-skycraft-swc-auth-vm_7702140526018345310'
+            'Remove-AzResource:AzureBackup_prod-skycraft-swc-world-vm_1'
+        )
+        $run.Calls | Should -Not -Contain 'Remove-AzResourceGroup:AzureBackupRG_polandcentral_1'
+        $run.Output | Should -Match 'AzureBackupRG_polandcentral_1 still holds 2 resource\(s\) - left in place'
     }
 
     It 'removes nothing when there are no vaults' {
