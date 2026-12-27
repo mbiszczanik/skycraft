@@ -209,7 +209,7 @@ if ($secondary -eq $Location) {
     Write-CheckResult WARN "The second region is $secondary as well. Lab 5.2 needs another one: set `$env:SKYCRAFT_SECONDARY_LOCATION to another allowed region."
 }
 elseif ($allowed -and $secondary -notin $allowed) {
-    Write-CheckResult WARN "The second region, $secondary, is not allowed here. Lab 5.2 replicates a VM to it. Set `$env:SKYCRAFT_SECONDARY_LOCATION to another allowed region."
+    Write-CheckResult WARN "The second region, $secondary, is not allowed here. Lab 5.2 creates a recovery vault there, also when it replicates no VM, and fails. Set `$env:SKYCRAFT_SECONDARY_LOCATION to another allowed region."
 }
 
 Write-Host "Virtual machines in $Location (Lab 3.2 runs two)" -ForegroundColor Cyan

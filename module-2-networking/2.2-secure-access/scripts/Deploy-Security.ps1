@@ -302,7 +302,7 @@ else {
     $deployBastionNow = $DeployBastion.IsPresent
 
     if (-not $deployBastionNow -and $env:SKYCRAFT_PROFILE -eq 'Student') {
-        Write-Host "  -> The student profile leaves out Azure Bastion Basic (about 122 EUR per month). After Lab 3.2, open a dev VM and click Connect > Bastion: where the region offers it, Azure then creates the free Developer tier." -ForegroundColor Yellow
+        Write-Host "  -> The student profile leaves out Azure Bastion Basic (about 122 EUR per month). Lab 3.2's guide shows the free Developer tier. To deploy Basic anyway, run this script with -DeployBastion." -ForegroundColor Yellow
     }
     elseif (-not $deployBastionNow) {
         Write-Host "Do you want to deploy Azure Bastion? (This will take ~15 minutes and incur costs)" -ForegroundColor Yellow

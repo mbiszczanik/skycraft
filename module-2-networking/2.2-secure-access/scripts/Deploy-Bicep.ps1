@@ -151,7 +151,7 @@ if ($WhatIf) {
     $shouldDeployBastion = $false
 }
 elseif ($env:SKYCRAFT_PROFILE -eq 'Student') {
-    Write-Host "`n[OPTIONAL] The student profile leaves out Azure Bastion Basic (about 122 EUR per month). After Lab 3.2, open a dev VM and click Connect > Bastion: where the region offers it, Azure then creates the free Developer tier." -ForegroundColor Yellow
+    Write-Host "`n[OPTIONAL] The student profile leaves out Azure Bastion Basic (about 122 EUR per month). Lab 3.2's guide shows the free Developer tier. To deploy Basic anyway, clear `$env:SKYCRAFT_PROFILE for this run or use Deploy-Security.ps1 -DeployBastion." -ForegroundColor Yellow
     $shouldDeployBastion = $false
 }
 else {

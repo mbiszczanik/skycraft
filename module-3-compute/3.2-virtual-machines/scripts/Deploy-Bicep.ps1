@@ -17,6 +17,9 @@
     While $env:SKYCRAFT_PROFILE is 'Student' (#387), the script deploys dev only, takes
     Standard_B2als_v2 unless -VmSize names another size, and puts the VMs in no availability zone.
 
+    On a rerun, a VM that exists stays in its zone (Azure cannot change it), and its vCPUs count
+    as available for the size check.
+
 .PARAMETER Environment
     Target environment (dev or prod). Default: dev
 
@@ -226,10 +229,16 @@ $sizeQuota = [ordered]@{
 $usage = @(Get-AzVMUsage -Location $location -ErrorAction Stop)
 $freeCores = { param($size) $u = $usage | Where-Object { $_.Name.Value -eq $sizeQuota[$size].Family }; if ($u) { [int]$u.Limit - [int]$u.CurrentValue } else { $null } }
 $free = & $freeCores $VmSize
+# A VM that exists already holds its cores, so a rerun needs quota only for what is missing (#387).
+$existingVms = @(Get-AzVM -ResourceGroupName $rgName -ErrorAction Stop | Where-Object { $_.Name -in "$Environment-skycraft-swc-auth-vm", "$Environment-skycraft-swc-world-vm" })
 $needed = 2 * $sizeQuota[$VmSize].Cores
+foreach ($vm in $existingVms) {
+    $held = $sizeQuota[[string]$vm.HardwareProfile.VmSize]
+    if ($held.Family -eq $sizeQuota[$VmSize].Family) { $needed -= $held.Cores }
+}
 if ($null -ne $free -and $free -lt $needed) {
     $fits = @($sizeQuota.Keys | Where-Object { $free2 = & $freeCores $_; $null -ne $free2 -and $free2 -ge 2 * $sizeQuota[$_].Cores })
-    Write-Host "[ERROR] $VmSize needs $needed cores of '$($sizeQuota[$VmSize].Family)' in $location for the two VMs, and the subscription has $free free. Choose a size whose family has room ($(if ($fits) { $fits -join ', ' } else { 'none of the allowed sizes has' })), or ask for a quota increase." -ForegroundColor Red
+    Write-Host "[ERROR] $VmSize needs $needed more cores of '$($sizeQuota[$VmSize].Family)' in $location for the two VMs, and the subscription has $free free. Choose a size whose family has room ($(if ($fits) { $fits -join ', ' } else { 'none of the allowed sizes has' })), or ask for a quota increase." -ForegroundColor Red
     Exit-Lab -FailureCount 1
 }
 if ($null -eq $free) {
@@ -240,7 +249,7 @@ if ($null -eq $free) {
 Write-Host "`n[3/5] Deployment Configuration:" -ForegroundColor Yellow
 Write-Host "  Environment:          $Environment"
 Write-Host "  VM Size:              $VmSize"
-if ($isStudent) { Write-Host "  Student profile:      no availability zones" }
+if ($isStudent) { Write-Host "  Student profile:      no availability zones for new VMs" }
 Write-Host "  Encryption Strategy:  $EncryptionStrategy"
 if ($EncryptionStrategy -eq 'AzureDiskEncryption') {
     Write-Host "  Key vault:            $KeyVaultName"
@@ -299,6 +308,11 @@ try {
         ErrorAction         = 'Stop'
     }
     if ($isStudent) { $deployParams.parAvailabilityZoneAuth = $deployParams.parAvailabilityZoneWorld = -1 }
+    # Azure refuses to change the zone of a VM, also when the profile was switched in between.
+    foreach ($vm in $existingVms) {
+        $zoneParameter = $vm.Name -like '*-auth-vm' ? 'parAvailabilityZoneAuth' : 'parAvailabilityZoneWorld'
+        $deployParams[$zoneParameter] = $vm.Zones ? [int]$vm.Zones[0] : -1
+    }
 
     if ($WhatIf) {
         Write-Host "  Running in what-if mode (dry run)..." -ForegroundColor Cyan

@@ -24,7 +24,7 @@ BeforeAll {
     $script:SavedProfile = $env:SKYCRAFT_PROFILE
 
     $script:Commands = 'Get-AzContext', 'Get-AzVirtualNetwork', 'Get-AzPublicIpAddress', 'Get-AzResourceGroup', 'Get-AzLoadBalancer',
-    'Get-AzApplicationSecurityGroup', 'Get-AzVMUsage', 'New-AzSubscriptionDeployment'
+    'Get-AzApplicationSecurityGroup', 'Get-AzVMUsage', 'Get-AzVM', 'New-AzSubscriptionDeployment'
     # The deployment records its template parameters, whether they come as an object (2.1, 2.2) or by name (3.2).
     $script:Stub = Initialize-LabScriptStub -Name 'SkyCraftProfileStub' -Command $script:Commands -RequiredModule 'Az.Accounts', 'Az.Resources', 'Az.Network', 'Az.Compute' -Body @'
 function Get-AzContext { [pscustomobject]@{ Account = [pscustomobject]@{ Id = 'stub' }; Subscription = [pscustomobject]@{ Name = 'stub' } } }
@@ -33,7 +33,18 @@ function Get-AzPublicIpAddress { [CmdletBinding()] param($Name, $ResourceGroupNa
 function Get-AzResourceGroup { [CmdletBinding()] param($Name) [pscustomobject]@{ ResourceGroupName = $Name } }
 function Get-AzLoadBalancer { [CmdletBinding()] param($Name, $ResourceGroupName) [pscustomobject]@{ Name = $Name } }
 function Get-AzApplicationSecurityGroup { [CmdletBinding()] param($Name, $ResourceGroupName) [pscustomobject]@{ Name = $Name } }
-function Get-AzVMUsage { [CmdletBinding()] param($Location) }
+# SKYCRAFT_STUB_VMS lists the VMs that exist as name:size:zone; each holds 2 of the 4 cores of the family.
+function Get-AzVM {
+    [CmdletBinding()] param($ResourceGroupName)
+    foreach ($entry in "$env:SKYCRAFT_STUB_VMS" -split ',' -ne '') {
+        $name, $size, $zone = $entry -split ':'
+        [pscustomobject]@{ Name = $name; HardwareProfile = [pscustomobject]@{ VmSize = $size }; Zones = @($zone | Where-Object { $_ }) }
+    }
+}
+function Get-AzVMUsage {
+    [CmdletBinding()] param($Location)
+    foreach ($family in 'standardBasv2Family', 'standardBsv2Family') { [pscustomobject]@{ Name = [pscustomobject]@{ Value = $family }; Limit = 4; CurrentValue = 2 * @(Get-AzVM | Where-Object { ($_.HardwareProfile.VmSize -match 'a') -eq ($family -match 'Bas') }).Count } }
+}
 function New-AzSubscriptionDeployment {
     [CmdletBinding()]
     param($Name, $Location, $TemplateFile, $TemplateParameterObject, $parLocation, $parEnvironment, $parVmSize, $parEncryptionStrategy, $parKeyVaultName, $parSshPublicKey,
@@ -47,17 +58,17 @@ function New-AzSubscriptionDeployment {
     Set-Content -LiteralPath $script:SshKey -Value 'ssh-rsa AAAAstub stub@example'
 
     function Invoke-Deploy {
-        param([string]$Lab, [AllowEmptyString()][string]$ProfileName, [string[]]$Argument = @())
+        param([string]$Lab, [AllowEmptyString()][string]$ProfileName, [string[]]$Argument = @(), [string]$Existing = '')
         $log = Join-Path $script:Stub.Directory ([guid]::NewGuid().ToString('N') + '.json')
         $path = (Resolve-Path (Join-Path $script:RepoRoot $Lab 'scripts/Deploy-Bicep.ps1')).Path
-        $run = Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $path -ArgumentList $Argument -Environment @{ SKYCRAFT_STUB_LOG = $log; SKYCRAFT_PROFILE = $ProfileName }
+        $run = Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $path -ArgumentList $Argument -Environment @{ SKYCRAFT_STUB_LOG = $log; SKYCRAFT_PROFILE = $ProfileName; SKYCRAFT_STUB_VMS = $Existing }
         $run.Refused | Should -BeFalse -Because $run.Output
         $sent = if (Test-Path -LiteralPath $log) { Get-Content -Raw -LiteralPath $log | ConvertFrom-Json -AsHashtable }
         [pscustomobject]@{ ExitCode = $run.ExitCode; Output = $run.Output; Sent = $sent }
     }
     function Invoke-VmDeploy {
-        param([string]$ProfileName, [string[]]$Argument = @())
-        Invoke-Deploy -Lab 'module-3-compute/3.2-virtual-machines' -ProfileName $ProfileName -Argument (@('-Force', '-EncryptionStrategy', 'None', '-SshKeyPath', "'$($script:SshKey)'") + $Argument)
+        param([string]$ProfileName, [string[]]$Argument = @(), [string]$Existing = '')
+        Invoke-Deploy -Lab 'module-3-compute/3.2-virtual-machines' -ProfileName $ProfileName -Existing $Existing -Argument (@('-Force', '-EncryptionStrategy', 'None', '-SshKeyPath', "'$($script:SshKey)'") + $Argument)
     }
 }
 
@@ -87,6 +98,31 @@ Describe 'The student profile' {
         (Invoke-VmDeploy -ProfileName 'Student' -Argument '-VmSize', 'Standard_B2ats_v2').Sent.size | Should -Be 'Standard_B2ats_v2'
     }
 
+    It 'Lab 3.2 can be rerun with a quota of 4 cores: <case>' -ForEach @(
+        @{ case = 'both VMs exist'; existing = 'dev-skycraft-swc-auth-vm:Standard_B2als_v2:,dev-skycraft-swc-world-vm:Standard_B2als_v2:'; auth = -1; world = -1 }
+        @{ case = 'one VM exists'; existing = 'dev-skycraft-swc-auth-vm:Standard_B2als_v2:'; auth = -1; world = -1 }
+        @{ case = 'a VM of the full lab keeps its zone'; existing = 'dev-skycraft-swc-auth-vm:Standard_B2als_v2:1'; auth = 1; world = -1 }
+    ) {
+        $run = Invoke-VmDeploy -ProfileName 'Student' -Existing $existing
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Sent.auth | Should -Be $auth
+        $run.Sent.world | Should -Be $world
+    }
+
+    It 'Lab 3.2 counts the cores another VM holds' {
+        $run = Invoke-VmDeploy -ProfileName 'Student' -Existing 'someone-elses-vm:Standard_B2als_v2:'
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Match 'needs 4 more cores'
+        $run.Sent | Should -BeNullOrEmpty
+    }
+
+    It 'Lab 3.2 keeps VMs without a zone when the profile is switched off' {
+        $run = Invoke-VmDeploy -ProfileName '' -Existing 'dev-skycraft-swc-auth-vm:Standard_B2ls_v2:,dev-skycraft-swc-world-vm:Standard_B2ls_v2:2'
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Sent.auth | Should -Be -1
+        $run.Sent.world | Should -Be 2
+    }
+
     It 'Lab 3.2 deploys nothing for <case>' -ForEach @(
         @{ case = 'prod'; arguments = @('-Environment', 'prod'); message = 'dev VMs only' }
         @{ case = 'a size above 4 vCPUs'; arguments = @('-VmSize', 'Standard_D4s_v6'); message = 'need 8 vCPUs' }
@@ -111,7 +147,7 @@ Describe 'The student profile' {
         $run = Invoke-Deploy -Lab 'module-2-networking/2.2-secure-access' -ProfileName 'Student'
         $run.ExitCode | Should -Be 0 -Because $run.Output
         $run.Sent.parDeployBastion | Should -BeFalse
-        $run.Output | Should -Match 'free Developer tier'
+        $run.Output | Should -Match 'free Developer tier.*-DeployBastion'
     }
 
     It 'the parameter default of <script> $<parameter> is <student> in the profile, else <full>' -ForEach @(
