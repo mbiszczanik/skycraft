@@ -9,6 +9,24 @@ ADR-0007). Sections up to 0.9.0 were written by hand in
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form. Versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.0](https://github.com/mbiszczanik/skycraft/compare/v0.28.0...v0.29.0) (2026-12-27)
+
+
+### Features
+
+* **labs:** run the labs in any region and check a student subscription first ([#772](https://github.com/mbiszczanik/skycraft/issues/772)) ([02f2bd2](https://github.com/mbiszczanik/skycraft/commit/02f2bd24ffc3f21dc09d60513255a0fade1f6f32))
+
+
+### Bug Fixes
+
+* **guide-drift:** open the tab a result names and choose the file an upload step names ([#770](https://github.com/mbiszczanik/skycraft/issues/770)) ([f9c2a5c](https://github.com/mbiszczanik/skycraft/commit/f9c2a5c43f431ead2ccc52ab43f1f0a3c75f4351))
+* **tools:** price the alert rules and expand Lab 2.2 in the cost and security checks ([#771](https://github.com/mbiszczanik/skycraft/issues/771)) ([4e852c0](https://github.com/mbiszczanik/skycraft/commit/4e852c046441c9d825927333b9d4495f68318822))
+
+
+### Documentation
+
+* **readme:** name the subscription types the labs were checked on ([#768](https://github.com/mbiszczanik/skycraft/issues/768)) ([41d1d48](https://github.com/mbiszczanik/skycraft/commit/41d1d480ce64795e36c9f4398e289baf90077283))
+
 ## [0.28.0](https://github.com/mbiszczanik/skycraft/compare/v0.27.0...v0.28.0) (2026-12-27)
 
 
