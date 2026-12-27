@@ -1149,7 +1149,7 @@ Describe 'parse.py - labs 3.3-5.3, captions, lines outside the options and guide
 
     It 'assigns each role of step 5.2.5 on the storage account, one role per chain, through + Select members' {
         $items = @((Get-GapStep '5.2' '5.2.5').items)
-        $open = @($items | Where-Object { (@($_.labels) -join "`n") -ceq "prodskycraftswcsa`nAccess control (IAM)`n+ Add`nAdd role assignment" })
+        $open = @($items | Where-Object { (@($_.labels) -join "`n") -ceq "prodskycraftswcsa`nAccess Control (IAM)`n+ Add`nAdd role assignment" })
         $open.Count | Should -Be 1
         @($open[0].resources) | Should -Be @(0)
         $tail = @('Next', 'Managed identity', '+ Select members', 'platform-skycraft-swc-bv', 'Select', 'Review + assign', 'Review + assign')
