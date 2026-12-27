@@ -525,6 +525,20 @@ class DecisionRecordingTests(RunnerTestCase):
         super().setUp()
         (self.tmp / "guide.md").write_text("# Lab\n\n2. Click **+ New group**\n", encoding="utf-8")
 
+    def test_an_upload_step_hands_over_the_file_its_line_names(self) -> None:
+        for line, expected in (("5. Click **Browse for files** and choose your `test-asset.txt`.", ["test-asset.txt"]),
+                               ("5. Click **Browse for files**.", [])):
+            with self.subTest(line=line):
+                (self.tmp / "guide.md").write_text(f"# Lab\n\n{line}\n", encoding="utf-8")
+                screen = Screen(("button", "Browse for files", ScreenNode()))
+                r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+                item = {"kind": "action", "labels": ["Browse for files"], "line": 3}
+                with mock.patch.object(run, "all_frames", lambda page: [screen]), mock.patch("builtins.print"), \
+                        mock.patch.object(r, "choose_file") as choose:
+                    record = r.act_on_label({**self.STEP, "items": [item]}, item, "Browse for files")
+                self.assertEqual(record["outcome"], "match")
+                self.assertEqual([call.args[1]["name"] for call in choose.call_args_list], expected)
+
     def act(self, answers, element, label="+ New group", exact=None, extra=(), records=(), step=None):
         step = step or self.STEP
         r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers(*answers))
