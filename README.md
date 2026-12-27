@@ -35,7 +35,7 @@ Transform abstract cloud concepts into **tangible hands-on experience** by build
 | **4**        | Implement and Manage Storage              | 8     | 15-20%      |
 | **5**        | Monitor and Maintain Azure Resources      | 6     | 10-15%      |
 
-After Module 5, the [Capstone](./capstone/capstone-guide.md) (4 hours, on top of the 42) rebuilds the platform from an empty subscription with the code of the labs. Exam preparation is integrated throughout the modules.
+After Module 5, the [Capstone](./capstone/capstone-guide.md) (4 hours, on top of the 42) rebuilds the platform from an empty subscription with the code of the labs. Exam preparation is integrated throughout the modules. All hours are estimates, not measured times.
 
 ---
 
@@ -43,11 +43,21 @@ After Module 5, the [Capstone](./capstone/capstone-guide.md) (4 hours, on top of
 
 ### Prerequisites
 
-- Azure subscription (with credits or free trial)
+- Azure subscription, see [Which subscription](#which-subscription)
 - Azure CLI & Azure PowerShell installed
 - Bicep CLI (for Infrastructure as Code)
 - Basic Linux and cloud computing knowledge
 - Git for cloning this repository
+
+### Which subscription
+
+| Type | Were the labs checked on it? |
+| --- | --- |
+| **Pay-As-You-Go** | Yes, over several versions of the course. |
+| **Free Trial** | Yes. Lab 3.4 needed `-PlanSku P0v3`, and at times Azure refused every App Service plan ([details](module-3-compute/3.4-app-service/lab-guide-3.4.md)). |
+| **Azure for Students** | No. Azure can limit its regions and VM sizes, so some labs may fail ([#387](https://github.com/mbiszczanik/skycraft/issues/387)). |
+
+Any subscription can lack quota for a default size. The deployment scripts of Lab 3.2 (`-VmSize`) and Lab 3.4 (`-PlanSku`) then take another one.
 
 ### Getting Started
 
