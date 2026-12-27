@@ -244,7 +244,7 @@ The token holds the identity's Microsoft Graph application permissions. When one
 1.  Check your usage in the "Usage + quotas" blade of your Subscription.
 2.  Request a quota increase or delete unused resources from other projects.
 3.  On Azure for Students the message is often `Total Regional Core quota exceeded`, and the quota cannot be raised. Run `./scripts/Test-StudentSubscription.ps1` to see the free vCPUs and the VM sizes that fit, and delete the VMs of one environment before you build the next.
-3.  Note: Free Trial subscriptions have strict limits (often 4 vCPUs) which may limit simultaneous lab deployments.
+4.  Note: Free Trial subscriptions have strict limits (often 4 vCPUs) which may limit simultaneous lab deployments.
 
 ### "RequestDisallowedByAzure"
 
