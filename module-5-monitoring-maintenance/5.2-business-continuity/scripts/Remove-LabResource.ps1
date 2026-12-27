@@ -580,11 +580,11 @@ foreach ($backupRg in $backupRgCandidates) {
     if ($rgResourceLookup.Failed -or $rgResourceLookup.NotFound) { continue }
     $rgResources = $rgResourceLookup.Value
 
-    # Only SkyCraft's own collections: the group is shared, and an unrelated protected VM's
+    # Only the collections of Lab 3.2's VMs, by their exact names: the group is shared, and an unrelated protected VM's
     # collection must survive this teardown.
     $rpcs = @($rgResources | Where-Object {
         $_.ResourceType -eq 'Microsoft.Compute/restorePointCollections' -and
-        $_.Name -like 'AzureBackup_*skycraft*'
+        $_.Name -match '^AzureBackup_(dev|prod)-skycraft-swc-(auth|world)-vm_'
     })
     foreach ($rpc in $rpcs) {
         $resourcesToDelete.Add(@{

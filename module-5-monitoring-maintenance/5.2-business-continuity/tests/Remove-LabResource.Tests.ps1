@@ -323,6 +323,7 @@ function Get-AzResourceGroup {
     if (Invoke-StubLookup -Name 'Get-AzResourceGroup') { return }
     if (Test-StubEmpty) { return }
     [pscustomobject]@{ ResourceGroupName = 'AzureBackupRG_swedencentral_1'; Location = 'swedencentral' }
+    if ($env:SKYCRAFT_STUB_FOREIGN -eq '1') { [pscustomobject]@{ ResourceGroupName = 'AzureBackupRG_polandcentral_1'; Location = 'polandcentral' } }
     [pscustomobject]@{ ResourceGroupName = 'platform-skycraft-swc-rg';      Location = 'swedencentral' }
     [pscustomobject]@{ ResourceGroupName = 'platform-skycraft-swc-rpc1-rg'; Location = 'swedencentral' }
     if ($env:SKYCRAFT_STUB_ASR -eq '1') { [pscustomobject]@{ ResourceGroupName = 'platform-skycraft-neu-asr-rg'; Location = 'northeurope' } }
@@ -388,6 +389,9 @@ function Get-AzResource {
     $phase = if (Test-StubCalled -Name 'Remove-AzResource') { 'recheck' } else { 'inventory' }
     if (Invoke-StubLookup -Name "Get-AzResource:$phase") { return }
     if ($phase -eq 'recheck') { return }
+    if ($ResourceGroupName -eq 'AzureBackupRG_polandcentral_1') {
+        return [pscustomobject]@{ Name = 'AzureBackup_team-skycraft-demo-vm_1'; ResourceType = 'Microsoft.Compute/restorePointCollections'; ResourceId = '/stub/foreign' }
+    }
     if ($ResourceGroupName -ne 'AzureBackupRG_swedencentral_1') { return }
     [pscustomobject]@{
         Name         = 'AzureBackup_dev-skycraft-swc-auth-vm_7702140526018345310'
@@ -789,6 +793,13 @@ Describe 'Lab 5.2 Remove-LabResource.ps1 - diagnostic settings go with their vau
         $env:SKYCRAFT_LOCATION = 'polandcentral'
         try { $run = Invoke-CleanupScript -Stub $script:Stub } finally { Remove-Item Env:SKYCRAFT_LOCATION }
         $run.Calls | Should -Contain 'Remove-AzResourceGroup:AzureBackupRG_swedencentral_1' -Because $run.Output
+    }
+
+    It 'leaves a restore point collection of a VM that is not the lab''s, in any region (#387)' {
+        $env:SKYCRAFT_STUB_FOREIGN = '1'
+        try { $run = Invoke-CleanupScript -Stub $script:Stub } finally { Remove-Item Env:SKYCRAFT_STUB_FOREIGN }
+        $run.Calls | Should -Contain 'Remove-AzResourceGroup:AzureBackupRG_swedencentral_1' -Because $run.Output
+        $run.Output | Should -Not -Match 'team-skycraft-demo|AzureBackupRG_polandcentral_1'
     }
 
     It 'removes nothing when there are no vaults' {

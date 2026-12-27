@@ -583,7 +583,7 @@ Remove-AzResourceGroup -Name 'DefaultResourceGroup-EUS' -Force
 ### Issue 1: "Quota exceeded" for ACI
 
 **Symptom**: Deployment fails with a quota error.
-**Solution**: Ensure you are using a region where you have quota. **Sweden Central** usually has availability. The only other region this lab allows is **North Europe**: `bicep/main.bicep` accepts only `swedencentral` and `northeurope`, and after Lab 1.3 `Restrict-Azure-Regions` refuses every other region. To deploy there with Bicep, run `./scripts/Deploy-Bicep.ps1 -Location northeurope`; in the Portal, choose **North Europe** as the **Region** in Steps 3.3.4 and 3.3.6.
+**Solution**: Ensure you are using a region where you have quota. **Sweden Central** usually has availability. The only other region this lab allows is **North Europe** (or your own `SKYCRAFT_SECONDARY_LOCATION`, if you set one): after Lab 1.3 `Restrict-Azure-Regions` refuses every other region, and `scripts/Test-Lab.ps1` accepts only these two. To deploy there with Bicep, run `./scripts/Deploy-Bicep.ps1 -Location northeurope`; in the Portal, choose **North Europe** as the **Region** in Steps 3.3.4 and 3.3.6.
 
 ### Issue 2: The ACI wizard says the admin user must be enabled
 
