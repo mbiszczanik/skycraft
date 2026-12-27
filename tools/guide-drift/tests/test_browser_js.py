@@ -19,6 +19,7 @@ the count and the exit code. From tools/guide-drift:
 import contextlib
 import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -97,6 +98,39 @@ class HoldsValueTests(BrowserTestCase):
                                        ("#protocol", "TCP", True), ("#protocol", "Any", False)):
             with self.subTest(where=where, value=value):
                 self.assertEqual(run.holds_value(self.page.locator(where), value), expected)
+
+
+class UploadAndTabTests(BrowserTestCase):
+    """The file dialog of 'Browse for files' and the tab an Expected Result names (#759)."""
+
+    def runner(self, guide: str = ""):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        (Path(folder.name) / "guide.md").write_text(guide, encoding="utf-8")
+        r = run.Runner.__new__(run.Runner)
+        r.page, r.steps = self.page, {"guide": "guide.md"}
+        r.args = SimpleNamespace(repo_root=folder.name, run_id="r1")
+        return r
+
+    def test_the_one_text_file_a_line_names_is_handed_to_the_dialog(self) -> None:
+        r = self.runner("Click **Browse for files**, choose your `hello-skycraft.txt`\n"
+                        "Click **Browse for files**\n`a.txt` and `b.txt`\n")
+        self.show("<input id=file type=file hidden><button onclick='file.click()'>Browse for files</button>")
+        r.choose_file(self.page.get_by_role("button", name=run.BROWSE_FILES), r.file_to_upload(1))
+        self.assertEqual(self.page.evaluate("async () => [file.files[0].name, await file.files[0].text()]"),
+                         ["hello-skycraft.txt", "Hello from SkyCraft, run r1\n"])
+        for line in (2, 3, 9):
+            self.assertIsNone(r.file_to_upload(line), line)
+
+    def test_a_tab_that_is_not_selected_is_opened(self) -> None:
+        self.show("<div role=tablist><button role=tab aria-selected=true>Check access</button>"
+                  "<button role=tab aria-selected=false onclick='seen.textContent=\"opened\"'>Role assignments</button>"
+                  "</div><p id=seen></p>")
+        r = self.runner()
+        self.assertFalse(r.open_tab("Check access"))
+        self.assertFalse(r.open_tab("Deny assignments"))
+        self.assertTrue(r.open_tab("Role assignments"))
+        self.assertEqual(self.page.locator("#seen").text_content(), "opened")
 
 
 class SectionTests(BrowserTestCase):

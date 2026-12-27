@@ -5417,6 +5417,27 @@ class DeploymentWaitTests(RunnerTestCase):
         record, pressed = self.bell_check("A notification says it.")
         self.assertEqual((record["outcome"], pressed), ("drift", []))
 
+    def tab_check(self, expected: str, tab: str) -> dict:
+        """check_result when the text DENIAL shows only after the tab named `tab` is clicked."""
+        screen = Screen(tree=self.TOP_BAR)
+        screen.add(("tab", tab, ScreenNode(on_click=lambda: setattr(screen, "tree", f"- text: {self.DENIAL}\n"))))
+        self.recording["steps"]["9.9.1"]["result"] = {"text": self.DENIAL}
+        step = {**self.STEP, "expected": expected}
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "text_on_screen", lambda page, text: text in screen.tree), \
+                mock.patch("builtins.print"):
+            r.check_result(step, r.step_entry(step))
+        return r.records[-1]
+
+    def test_a_result_the_guide_puts_on_a_tab_is_looked_for_there(self) -> None:
+        on_tab = "On the **Role assignments** tab of **Access Control (IAM)**, the role is listed."
+        record = self.tab_check(on_tab, "Role assignments")
+        self.assertEqual((record["outcome"], record["observed"]), ("match", "found on the Role assignments tab"))
+        self.assertEqual(self.tab_check(on_tab, "Deny assignments")["outcome"], "drift")
+        self.assertEqual(self.tab_check("The role is listed.", "Role assignments")["outcome"], "drift")
+
     def test_an_expected_result_without_a_deployment_keeps_its_timing(self) -> None:
         record, r, said = self.check(Screen(tree=self.TOP_BAR), FakePage())
         self.assertEqual((record["outcome"], record["severity"], record["observed"]),
