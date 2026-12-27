@@ -451,13 +451,13 @@ The Bicep path does both: `bicep/main.bicep` creates the group and the vault `pl
 
 **b. Check the kernel**
 
-Site Recovery's Mobility service accepts an Ubuntu VM only when the full version of the running kernel is on its list. A VM from `Deploy-Bicep.ps1` of Lab 3.2 boots `7.0.0-1020-azure`, which is on the list for Mobility service 9.69. Open `dev-skycraft-swc-world-vm` and, under **Operations** (expand it if it is collapsed), click **Run command** → **RunShellScript**, and run:
+Site Recovery's Mobility service accepts an Ubuntu VM only when the full version of the running kernel is on its list. A VM from `Deploy-Bicep.ps1` of Lab 3.2 boots `7.0.0-1020-azure`, which Site Recovery accepted in Sweden Central on 2026-12-27. Open `dev-skycraft-swc-world-vm` and, under **Operations** (expand it if it is collapsed), click **Run command** → **RunShellScript**, and run:
 
 ```bash
 uname -r
 ```
 
-The output must be a kernel on the [supported kernels list](https://github.com/Azure/Azure-SiteRecovery/tree/main/MobilityAgent/AzureToAzure/SupportedKernels) for Ubuntu 24.04 (open the folder of the newest version). A VM that you built in the Portal got the newest image, which booted the unlisted `7.0.0-1027-azure` on 2026-12-26: Troubleshooting Issue 7 shows how to boot a listed kernel. Replication of an unlisted kernel fails with `ASRMobilityServiceKernelNotSupportedV2`.
+The output must be a kernel on the [supported kernels list](https://github.com/Azure/Azure-SiteRecovery/tree/main/MobilityAgent/AzureToAzure/SupportedKernels) for Ubuntu 24.04. The lists differ per Mobility service version, and the version that Azure installs in your region can be older than the newest folder. A VM that you built in the Portal got the newest image, which booted the unlisted `7.0.0-1027-azure` on 2026-12-26: Troubleshooting Issue 7 shows how to boot a listed kernel. Replication of an unlisted kernel fails with `ASRMobilityServiceKernelNotSupportedV2`.
 
 **c. Enable replication**
 
@@ -810,18 +810,25 @@ If the Activity Log names the restore point collection, check that `platform-sky
 
 **Root Cause**: For Ubuntu, the Mobility service compares the **full version of the running kernel** with its list; a newer stock kernel is unsupported until a hotfix lists it. On 2026-12-26 the list of Mobility service 9.69.8009.1 had `7.0.0-1020-azure` for Ubuntu 24.04, but not `7.0.0-1027-azure`, which the newest image booted ([Microsoft Learn's support matrix](https://learn.microsoft.com/azure/site-recovery/azure-to-azure-support-matrix) links the lists). Lab 3.2's Bicep pins image `24.04.202612110`, which boots `7.0.0-1020-azure`. A VM built in the Portal gets the newest image, and any VM that installed a newer kernel (an unattended upgrade) and restarted (a resize, Step 3.2.26) boots that one.
 
-**Solution**: Boot a kernel on the [supported kernels list](https://github.com/Azure/Azure-SiteRecovery/tree/main/MobilityAgent/AzureToAzure/SupportedKernels) for the VM. With **Run command** → **RunShellScript** on `dev-skycraft-swc-world-vm`:
+**Solution**: Boot a kernel that the failed job's error message names as supported. That list belongs to the Mobility service version Azure installed; the newest folder of the [supported kernels list](https://github.com/Azure/Azure-SiteRecovery/tree/main/MobilityAgent/AzureToAzure/SupportedKernels) can name kernels this version still refuses. The commands use `7.0.0-1020-azure`; replace it with the kernel you chose. With **Run command** → **RunShellScript** on `dev-skycraft-swc-world-vm`:
 
 1. Read the running and the installed kernels: `uname -r; dpkg -l 'linux-image-*-azure' | grep '^ii'`.
-2. Install a listed kernel and make it the GRUB default, then restart:
+2. Install that kernel, make it the GRUB default and restart. `set -e` stops before the restart if a command fails:
 
    ```bash
-   apt-get update && apt-get install -y linux-image-7.0.0-1020-azure
-   sed -i 's|^GRUB_DEFAULT=.*|GRUB_DEFAULT="Advanced options for Ubuntu>Ubuntu, with Linux 7.0.0-1020-azure"|' /etc/default/grub
-   update-grub && shutdown -r +1
+   set -e
+   apt-get update
+   apt-get install -y linux-image-7.0.0-1020-azure
+   echo 'GRUB_DEFAULT="Advanced options for Ubuntu>Ubuntu, with Linux 7.0.0-1020-azure"' > /etc/default/grub.d/99-skycraft-kernel.cfg
+   update-grub
+   grep -F 'with Linux 7.0.0-1020-azure"' /boot/grub/grub.cfg
+   shutdown -r +1
    ```
 
-3. After the restart, `uname -r` must print `7.0.0-1020-azure`. Run **Enable replication** again (Step 5.2.6 c). In the live run on Ubuntu 22.04 this sequence, with a listed 22.04 kernel, made the replication succeed.
+   The setting goes into its own file, because Azure's Ubuntu images carry files in `/etc/default/grub.d` that are read after `/etc/default/grub`.
+
+3. After the restart, `uname -r` must print `7.0.0-1020-azure`. Run **Enable replication** again (Step 5.2.6 c). In the live run on Ubuntu 22.04 a listed 22.04 kernel, set as default in `/etc/default/grub`, made the replication succeed.
+4. The VM now stays on this kernel and misses newer security fixes. If you keep the VM after the lab, undo it: `rm /etc/default/grub.d/99-skycraft-kernel.cfg && update-grub && shutdown -r +1`.
 
 To avoid the problem for new VMs, build Lab 3.2 with `Deploy-Bicep.ps1`, which pins the image.
 

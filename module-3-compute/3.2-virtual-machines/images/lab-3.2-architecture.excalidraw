@@ -150,8 +150,8 @@
     },
     {
       "type": "text", "id": "vm2d", "x": 450, "y": 274, "width": 400, "height": 55,
-      "text": "WorldSubnet 10.1.2.0/24  ·  listens on 8085\nUbuntu 24.04 LTS  ·  Standard_B2ls_v2\nOS disk   30 GB Standard SSD, encrypted\ndata disk 64 GB Standard SSD",
-      "originalText": "WorldSubnet 10.1.2.0/24  ·  listens on 8085\nUbuntu 24.04 LTS  ·  Standard_B2ls_v2\nOS disk   30 GB Standard SSD, encrypted\ndata disk 64 GB Standard SSD",
+      "text": "WorldSubnet 10.1.2.0/24  ·  listens on 8085\nUbuntu 24.04 LTS  ·  Standard_B2ls_v2\nOS disk   30 GB Standard SSD, unencrypted\ndata disk 64 GB Standard SSD",
+      "originalText": "WorldSubnet 10.1.2.0/24  ·  listens on 8085\nUbuntu 24.04 LTS  ·  Standard_B2ls_v2\nOS disk   30 GB Standard SSD, unencrypted\ndata disk 64 GB Standard SSD",
       "fontSize": 11, "fontFamily": 3, "textAlign": "left", "verticalAlign": "top",
       "strokeColor": "#374151", "backgroundColor": "transparent", "fillStyle": "solid",
       "strokeWidth": 1, "strokeStyle": "solid", "roughness": 0, "opacity": 100, "angle": 0,
@@ -282,8 +282,8 @@
     },
     {
       "type": "text", "id": "ev1_t", "x": 36, "y": 556, "width": 780, "height": 90,
-      "text": "az vm create -g dev-skycraft-swc-rg -n dev-skycraft-swc-auth-vm \\\n  --image Ubuntu2404 --size Standard_B2ls_v2 --zone 1 \\\n  --vnet-name dev-skycraft-swc-vnet --subnet AuthSubnet \\\n  --public-ip-address \"\" \\\n  --os-disk-size-gb 30 --storage-sku StandardSSD_LRS\n# --public-ip-address \"\" is what keeps the VM off the internet",
-      "originalText": "az vm create -g dev-skycraft-swc-rg -n dev-skycraft-swc-auth-vm \\\n  --image Ubuntu2404 --size Standard_B2ls_v2 --zone 1 \\\n  --vnet-name dev-skycraft-swc-vnet --subnet AuthSubnet \\\n  --public-ip-address \"\" \\\n  --os-disk-size-gb 30 --storage-sku StandardSSD_LRS\n# --public-ip-address \"\" is what keeps the VM off the internet",
+      "text": "az vm create -g dev-skycraft-swc-rg -n dev-skycraft-swc-auth-vm \\\n  --image Ubuntu2404 --size Standard_B2ls_v2 --zone 1 \\\n  --vnet-name dev-skycraft-swc-vnet --subnet AuthSubnet \\\n  --public-ip-address \"\" --security-type Standard \\\n  --os-disk-size-gb 30 --storage-sku StandardSSD_LRS\n# --public-ip-address \"\" is what keeps the VM off the internet",
+      "originalText": "az vm create -g dev-skycraft-swc-rg -n dev-skycraft-swc-auth-vm \\\n  --image Ubuntu2404 --size Standard_B2ls_v2 --zone 1 \\\n  --vnet-name dev-skycraft-swc-vnet --subnet AuthSubnet \\\n  --public-ip-address \"\" --security-type Standard \\\n  --os-disk-size-gb 30 --storage-sku StandardSSD_LRS\n# --public-ip-address \"\" is what keeps the VM off the internet",
       "fontSize": 12, "fontFamily": 3, "textAlign": "left", "verticalAlign": "top",
       "strokeColor": "#166534", "backgroundColor": "transparent", "fillStyle": "solid",
       "strokeWidth": 1, "strokeStyle": "solid", "roughness": 0, "opacity": 100, "angle": 0,
