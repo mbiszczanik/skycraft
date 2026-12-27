@@ -1,0 +1,3 @@
+configuration:
+  # PSRule stops a Bicep compilation after 5 seconds by default, too short on a busy machine (120 is its maximum).
+  AZURE_BICEP_FILE_EXPANSION_TIMEOUT: 120
