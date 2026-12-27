@@ -113,7 +113,7 @@ catch {
     Exit-Lab -FailureCount 1
 }
 
-$plan = @(Get-LabPolicyAssignmentPlan -Assignment $assignments -SubscriptionId $subscriptionId)
+$plan = @(Get-LabPolicyAssignmentPlan -Assignment $assignments -SubscriptionId $subscriptionId -Location $Location)
 $keep = [System.Collections.Generic.List[string]]::new()
 foreach ($item in $plan) {
     $name = $item.Spec.Name
@@ -207,7 +207,7 @@ Write-Host "  Owner: $Owner" -ForegroundColor Gray
 try {
     $params = @{
         parLocation                     = $Location
-        parAllowedLocations             = @(Get-LabAllowedLocation)
+        parAllowedLocations             = @(Get-LabAllowedLocation -Location $Location)
         parOwner                        = $Owner
         parExistingPolicyAssignments    = @($keep)
         parGrantInheritProjectTagRole   = $grantInheritRole

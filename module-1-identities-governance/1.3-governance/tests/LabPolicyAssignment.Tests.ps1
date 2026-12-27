@@ -352,7 +352,16 @@ Describe 'Lab 1.3 policy assignment lookup - the Modify assignment Inherit-Proje
         @(Get-LabPolicyAssignmentProblem -Assignment $old -Spec $script:Inherit) | Should -BeNullOrEmpty
     }
 
-    It 'checks no parameter or identity on the three Deny assignments' {
+    It 'names a configured region the Allowed locations assignment lacks, and accepts more regions than the lab''s (#387)' {
+        $regions = Get-AssignmentFixture -Name 'Restrict-Azure-Regions' -DisplayName 'Restrict-Azure-Regions'
+        $regions | Add-Member -NotePropertyName Parameter -NotePropertyValue ([pscustomobject]@{ listOfAllowedLocations = [pscustomobject]@{ value = @('swedencentral', 'northeurope', 'westeurope') } })
+        @(Get-LabPolicyAssignmentProblem -Assignment $regions -Spec $script:Specs[3]) | Should -BeNullOrEmpty
+        $env:SKYCRAFT_LOCATION = 'polandcentral'
+        try { $spec = @(Get-LabPolicyAssignmentSpec)[3] } finally { Remove-Item Env:SKYCRAFT_LOCATION }
+        @(Get-LabPolicyAssignmentProblem -Assignment $regions -Spec $spec) | Should -Be @("parameter listOfAllowedLocations is 'swedencentral, northeurope, westeurope', without polandcentral")
+    }
+
+    It 'checks no parameter or identity on the two tag Deny assignments' {
         $enforce = Get-AssignmentFixture -Name 'Enforce-Project-Tag' -DisplayName 'Enforce Project Tag Value'
         @(Get-LabPolicyAssignmentProblem -Assignment $enforce -Spec $script:Tag) | Should -BeNullOrEmpty
     }

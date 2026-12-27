@@ -432,6 +432,12 @@ Describe 'Lab 1.3 Deploy-Bicep.ps1 - an empty or Bicep-made lab (#406)' {
 
 Describe 'Lab 1.3 Deploy-Bicep.ps1 - deploys nothing it cannot account for (#406)' {
 
+    It 'allows the region given in -Location as well, with SKYCRAFT_LOCATION unset (#387)' {
+        $run = Invoke-DeployScript -Stub $script:Stub -PolicySet 'none' -Location 'polandcentral'
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        ($run.Calls -join "`n") | Should -Match '"parAllowedLocations":\["swedencentral","northeurope","polandcentral"\]'
+    }
+
     It 'names each difference of a mismatched assignment and calls neither the what-if nor the deployment' {
         foreach ($run in $script:Drifted, $script:DriftedDeploy) {
             $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"

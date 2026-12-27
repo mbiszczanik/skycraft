@@ -785,6 +785,12 @@ Describe 'Lab 5.2 Remove-LabResource.ps1 - diagnostic settings go with their vau
         $calls.IndexOf('Remove-AzDiagnosticSetting:rsv-backup-reports-diag') | Should -BeLessThan $calls.IndexOf('Remove-AzRecoveryServicesVault')
     }
 
+    It 'finds the AzureBackupRG_* group of the region the lab was built in, in a session set to another one (#387)' {
+        $env:SKYCRAFT_LOCATION = 'polandcentral'
+        try { $run = Invoke-CleanupScript -Stub $script:Stub } finally { Remove-Item Env:SKYCRAFT_LOCATION }
+        $run.Calls | Should -Contain 'Remove-AzResourceGroup:AzureBackupRG_swedencentral_1' -Because $run.Output
+    }
+
     It 'removes nothing when there are no vaults' {
         $script:Nothing.Calls | Should -Not -Contain 'Remove-AzDiagnosticSetting'
     }

@@ -94,6 +94,7 @@ $srcVnetName  = 'dev-skycraft-swc-vnet'
 $subnetName   = 'WorldSubnet'
 $srcLocation  = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 $dstLocation  = ($env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope')
+if ($srcLocation -eq $dstLocation) { throw "The first and the second region are both $srcLocation. Site Recovery needs two: set `$env:SKYCRAFT_SECONDARY_LOCATION to another region that your subscription allows." }
 $targetRg     = 'platform-skycraft-neu-asr-rg'
 $vaultName    = 'platform-skycraft-neu-asr-rsv'
 $dstVnetName  = 'platform-skycraft-neu-asr-vnet'

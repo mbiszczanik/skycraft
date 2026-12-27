@@ -93,6 +93,13 @@ Describe 'Test-StudentSubscription.ps1' {
         $run.Output | Should -Match 'Recommended region: polandcentral, with VM size Standard_B2als_v2'
     }
 
+    It 'names a second region of its own when it recommends North Europe' {
+        $run = Invoke-Check @{ policies = @{ value = @(Get-PolicyFixture -Name 'Allowed resource deployment regions' -Parameter 'anyName' -Region 'northeurope', 'polandcentral') }
+            'usage:northeurope' = Get-UsageFixture 6 4; 'sku:northeurope' = Get-SkuFixture }
+        $run.Output | Should -Match "SKYCRAFT_LOCATION = 'northeurope'"
+        $run.Output | Should -Match "SKYCRAFT_SECONDARY_LOCATION = 'polandcentral'"
+    }
+
     It 'fails when <case>' -ForEach @(
         @{ case = 'the region has too few vCPUs left'; cores = 3; family = 4; restriction = @() }
         @{ case = 'the size family has too few vCPUs left'; cores = 6; family = 2; restriction = @() }

@@ -87,13 +87,14 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
-# The regions Restrict-Azure-Regions allows: the two the labs deploy to (#387).
+# The regions Restrict-Azure-Regions allows: the two the labs deploy to (#387), and the -Location of a deploy script.
 function Get-LabAllowedLocation {
     [CmdletBinding()]
     [OutputType([string])]
-    param()
+    param([string]$Location)
 
-    @(($env:SKYCRAFT_LOCATION ?? 'swedencentral'), ($env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope')) | Select-Object -Unique
+    @(($env:SKYCRAFT_LOCATION ?? 'swedencentral'), ($env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope'), $Location) |
+        Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique
 }
 
 # The four assignments, in the order the guide creates them. Name, DisplayName, Description,
@@ -111,9 +112,9 @@ function Get-LabAllowedLocation {
 function Get-LabPolicyAssignmentSpec {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param()
+    param([string]$Location)
 
-    $allowed = @(Get-LabAllowedLocation)
+    $allowed = @(Get-LabAllowedLocation -Location $Location)
     $regionName = @{ swedencentral = 'Sweden Central'; northeurope = 'North Europe' }
     $allowedName = @($allowed | ForEach-Object { $regionName[$_] ?? $_ })
 
@@ -171,7 +172,7 @@ function Get-LabPolicyAssignmentSpec {
         DefinitionDisplayName = 'Allowed locations'
         Step                  = '1.3.9'
         Parameter             = [ordered]@{ listOfAllowedLocations = $allowed }
-        ExpectedParameter     = @{}
+        ExpectedParameter     = @{ listOfAllowedLocations = $allowed }
         ManagedIdentity       = $false
         RoleDefinitionId      = $null
     }
@@ -328,8 +329,9 @@ function Get-LabPolicyAssignmentIdentity {
 }
 
 # What in a found assignment differs from its spec, one line each; nothing when it matches. Only
-# the spec's ExpectedParameter values and its managed identity are compared: the three Deny
-# assignments are matched by definition and name alone, as before issue #350.
+# the spec's ExpectedParameter values and its managed identity are compared: the two tag Deny
+# assignments are matched by definition and name alone, as before issue #350. A list must hold every
+# expected value and may hold more: a policy without the learner's own region blocks the later labs (#387).
 function Get-LabPolicyAssignmentProblem {
     [CmdletBinding()]
     [OutputType([string])]
@@ -343,8 +345,13 @@ function Get-LabPolicyAssignmentProblem {
 
     if ($Spec.ExpectedParameter) {
         foreach ($name in @($Spec.ExpectedParameter.Keys | Sort-Object)) {
-            $expected = [string]$Spec.ExpectedParameter[$name]
+            $expected = $Spec.ExpectedParameter[$name]
             $actual = Get-LabPolicyAssignmentParameterValue -Assignment $Assignment -Name $name
+            if ($expected -is [array]) {
+                $missing = @($expected | Where-Object { $_ -notin $actual })
+                if ($missing.Count -gt 0) { "parameter $name is '$($actual -join ', ')', without $($missing -join ' and ')" }
+                continue
+            }
             if ($null -eq $actual) {
                 "parameter $name is not set, expected '$expected'"
             }
@@ -435,10 +442,12 @@ function Get-LabPolicyAssignmentPlan {
         [object[]]$Assignment,
 
         [Parameter(Mandatory = $true)]
-        [string]$SubscriptionId
+        [string]$SubscriptionId,
+
+        [string]$Location
     )
 
-    foreach ($spec in Get-LabPolicyAssignmentSpec) {
+    foreach ($spec in Get-LabPolicyAssignmentSpec -Location $Location) {
         $found = @(Select-LabPolicyAssignment -Assignment $Assignment -SubscriptionId $SubscriptionId -Spec $spec)
         $nearMiss = if ($found.Count -eq 0) { @(Get-LabPolicyAssignmentNearMiss -Assignment $Assignment -SubscriptionId $SubscriptionId -Spec $spec) } else { @() }
         $action = if ($nearMiss.Count -gt 0) { 'Unmatched' }

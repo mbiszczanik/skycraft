@@ -231,9 +231,9 @@ if (-not $WhatIf) {
     }
 }
 
-$plan = if ($null -ne $assignments) { @(Get-LabPolicyAssignmentPlan -Assignment $assignments -SubscriptionId $SubscriptionId) } else { $null }
+$plan = if ($null -ne $assignments) { @(Get-LabPolicyAssignmentPlan -Assignment $assignments -SubscriptionId $SubscriptionId -Location $Location) } else { $null }
 
-foreach ($policy in Get-LabPolicyAssignmentSpec) {
+foreach ($policy in Get-LabPolicyAssignmentSpec -Location $Location) {
     if ($WhatIf) {
          Write-Host "WHATIF: Would assign policy $($policy.Name)" -ForegroundColor Yellow
          continue

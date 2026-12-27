@@ -198,7 +198,10 @@ if ($Location -ne 'swedencentral') {
     Write-CheckResult WARN 'The labs were not checked outside Sweden Central (#387). In the Portal steps choose your region where the guide says Sweden Central.'
 }
 $secondary = $env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope'
-if ($allowed -and $secondary -notin $allowed) {
+if ($secondary -eq $Location) {
+    Write-CheckResult WARN "The second region is $secondary as well. Lab 5.2 needs another one: set `$env:SKYCRAFT_SECONDARY_LOCATION to another allowed region."
+}
+elseif ($allowed -and $secondary -notin $allowed) {
     Write-CheckResult WARN "The second region, $secondary, is not allowed here. Lab 5.2 replicates a VM to it. Set `$env:SKYCRAFT_SECONDARY_LOCATION to another allowed region."
 }
 
@@ -237,12 +240,16 @@ if (-not $regionReady -and $allowed) {
             $first = (Read-RegionCapacity -SubscriptionPath $subscriptionPath -Region $region -VmSize $VmSize).Size | Where-Object Usable | Select-Object -First 1
         }
         catch { Write-Host "  ${region}: could not be read ($($_.Exception.Message))" -ForegroundColor Yellow; continue }
-        if ($first) { $other = "$region, with VM size $($first.Name)"; break }
+        if ($first) { $other = $region; break }
         Write-Host "  ${region}: no quota for two VMs of any course size" -ForegroundColor Gray
     }
     if ($other) {
-        Write-Host "  Recommended region: $other" -ForegroundColor Green
-        Write-Host "  Use it in this session with: `$env:SKYCRAFT_LOCATION = '$(($other -split ',')[0])'" -ForegroundColor Green
+        Write-Host "  Recommended region: $other, with VM size $($first.Name)" -ForegroundColor Green
+        Write-Host "  Use it in this session with: `$env:SKYCRAFT_LOCATION = '$other'" -ForegroundColor Green
+        if ($secondary -eq $other -or $secondary -notin $allowed) {
+            $second = $allowed | Where-Object { $_ -ne $other } | Select-Object -First 1
+            if ($second) { Write-Host "  And the second region: `$env:SKYCRAFT_SECONDARY_LOCATION = '$second'" -ForegroundColor Green }
+        }
     }
     else { Write-Host '  No other allowed region has room for the two VMs of Lab 3.2.' -ForegroundColor Yellow }
 }
