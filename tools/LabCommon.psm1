@@ -1612,6 +1612,8 @@ $script:LabSubscriptionLabelPattern = "(?i)(\bsubscription\b[^\r\n(]{0,80}\()$($
 # with object id '<id>' does not have authorization ...".
 $script:LabAuthorizationClientPattern = "(?i)(\bclient\s+['""])[^'""\r\n]+(['""]\s+with\s+object\s+id\s+['""]?)$($script:LabGuid)\b"
 $script:LabScriptPathPattern = '[/\\](module-[^/\\]+[/\\][^/\\]+[/\\]scripts|tools)[/\\][^/\\]+$'
+# This repository's own scripts folder, by full path: a learner's other 'scripts' folders stay untouched.
+$script:RepositoryScriptDirectory = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../scripts'))
 
 function Protect-LabText {
     [CmdletBinding()]
@@ -1650,7 +1652,8 @@ function Write-Host {
     $parameter = @{}
     foreach ($name in $PSBoundParameters.Keys) { $parameter[$name] = $PSBoundParameters[$name] }
     $caller = [string](Get-PSCallStack | Select-Object -Skip 1 -First 1).ScriptName
-    if ($caller -match $script:LabScriptPathPattern -and $PSBoundParameters.ContainsKey('Object')) {
+    $isLabScript = $caller -match $script:LabScriptPathPattern -or [System.IO.Path]::GetDirectoryName($caller) -eq $script:RepositoryScriptDirectory
+    if ($isLabScript -and $PSBoundParameters.ContainsKey('Object')) {
         $joiner = if ($PSBoundParameters.ContainsKey('Separator')) { [string]$Separator } else { ' ' }
         $parameter['Object'] = Protect-LabText -Text (@($Object | ForEach-Object { "$_" }) -join $joiner)
         $parameter.Remove('Separator')

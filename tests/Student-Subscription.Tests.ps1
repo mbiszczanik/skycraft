@@ -135,6 +135,17 @@ Describe 'Test-StudentSubscription.ps1' {
         $run.Output | Should -Match 'no regional vCPU quota'
     }
 
+    It 'hides the sign-in name and the ids of an authorization error in <key>' -ForEach @(
+        @{ key = 'subscription' }, @{ key = 'usage:swedencentral' }
+    ) {
+        $id = '11111111-1111-1111-1111-111111111111'
+        $message = "The client 'learner.example' with object id '$id' does not have authorization over scope '/subscriptions/$id'."
+        $run = Invoke-Check @{ $key = @{ error = @{ code = 'AuthorizationFailed'; message = $message } } }
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Match "The client '<user>' with object id '<id>'"
+        $run.Output | Should -Not -Match "learner\.example|$id"
+    }
+
     It 'warns, and does not pass, when the region policy or the directory role is missing' {
         $run = Invoke-Check @{ policies = @{ value = @() }; roles = @{ value = @() } }
         $run.ExitCode | Should -Be 0 -Because $run.Output
