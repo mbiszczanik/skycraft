@@ -212,6 +212,8 @@ try {
         parDevLbPipExists            = $pipExists['dev']
         parProdLbPipExists           = $pipExists['prod']
     }
+    # Student profile: no zones (#387).
+    if ($env:SKYCRAFT_PROFILE -eq 'Student') { $params.parPublicIpZones = @() }
 
     $deployParams = @{
         Name                    = $deploymentName

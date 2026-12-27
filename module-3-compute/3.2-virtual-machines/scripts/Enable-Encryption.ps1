@@ -105,6 +105,7 @@ $worldVmName = "$Environment-skycraft-swc-world-vm"
 $resizeMap = @{
     'Standard_B2ls_v2'  = 'Standard_B2s_v2'
     'Standard_B2als_v2' = 'Standard_B2as_v2'
+    'Standard_B2ats_v2' = 'Standard_B2as_v2'
 }
 
 Write-Host "`n========================================" -ForegroundColor Cyan

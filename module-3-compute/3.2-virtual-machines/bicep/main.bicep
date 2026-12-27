@@ -47,6 +47,7 @@ param parAdminUsername string = 'azureuser'
   'Standard_D2als_v6'
   'Standard_D2s_v6'
   'Standard_D4s_v6'
+  'Standard_B2ats_v2'
 ])
 param parVmSize string = 'Standard_B2ls_v2'
 

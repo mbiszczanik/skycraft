@@ -11,6 +11,8 @@
     
     It enforces project standards including proper tagging.
 
+    While $env:SKYCRAFT_PROFILE is 'Student' (#387), it does not ask about Bastion and leaves it out.
+
 .PARAMETER Location
     The Azure region deployment target. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
@@ -146,6 +148,10 @@ Write-Host "`nDeploying Lab 2.2 resources..." -ForegroundColor Cyan
 # callers, and 'no' is the answer that keeps the ~EUR 125/month meter off.
 if ($WhatIf) {
     Write-Host "`n[OPTIONAL] Azure Bastion prompt skipped in what-if mode - previewing with Bastion off." -ForegroundColor Gray
+    $shouldDeployBastion = $false
+}
+elseif ($env:SKYCRAFT_PROFILE -eq 'Student') {
+    Write-Host "`n[OPTIONAL] The student profile leaves out Azure Bastion Basic (about 122 EUR per month). After Lab 3.2, open a dev VM and click Connect > Bastion: where the region offers it, Azure then creates the free Developer tier." -ForegroundColor Yellow
     $shouldDeployBastion = $false
 }
 else {

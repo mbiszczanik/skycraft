@@ -66,7 +66,8 @@
 
 .PARAMETER SkipSiteRecovery
     Deploy the Site Recovery target group and vault but do not start replication. Run
-    .\Enable-SiteRecovery.ps1 later.
+    .\Enable-SiteRecovery.ps1 later. On by default while $env:SKYCRAFT_PROFILE is 'Student' (#387),
+    because a failover needs 2 more vCPUs in the second region; -SkipSiteRecovery:$false replicates anyway.
 
 .EXAMPLE
     .\Deploy-Bicep.ps1
@@ -112,7 +113,7 @@ param(
     [switch]$Force,
 
     [Parameter()]
-    [switch]$SkipSiteRecovery
+    [switch]$SkipSiteRecovery = ($env:SKYCRAFT_PROFILE -eq 'Student')
 )
 
 $ErrorActionPreference = 'Stop'

@@ -14,6 +14,9 @@
     Azure Disk Encryption, the World VM not, because Lab 5.2 runs file-level recovery and Site
     Recovery on it. The encryption takes about 2 hours; -SkipEncryption leaves it for later.
 
+    While $env:SKYCRAFT_PROFILE is 'Student' (#387), the script deploys dev only, takes
+    Standard_B2als_v2 unless -VmSize names another size, and puts the VMs in no availability zone.
+
 .PARAMETER Environment
     Target environment (dev or prod). Default: dev
 
@@ -21,6 +24,7 @@
     Azure VM size (B-series v2 or D-series v6; B v1 and D v3 are not offered in Sweden Central on this subscription, #615). Default: Standard_B2ls_v2
     Standard_D2als_v6 (2 vCPU, 4 GB) is the 4 GB size to use when the B v2 families have no quota (#726).
     The D v6 sizes do not support Azure Disk Encryption: with -EncryptionStrategy AzureDiskEncryption they need -SkipEncryption.
+    Standard_B2ats_v2 (2 vCPU, 1 GB) is the smallest size, for a subscription that offers no larger one.
 
 .PARAMETER EncryptionStrategy
     Encryption approach: None, EncryptionAtHost, or AzureDiskEncryption. Default: AzureDiskEncryption,
@@ -82,8 +86,8 @@ param(
     [string]$Environment = 'dev',
 
     [Parameter()]
-    [ValidateSet('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2als_v6', 'Standard_D2s_v6', 'Standard_D4s_v6')]
-    [string]$VmSize = 'Standard_B2ls_v2',
+    [ValidateSet('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2als_v6', 'Standard_D2s_v6', 'Standard_D4s_v6', 'Standard_B2ats_v2')]
+    [string]$VmSize = (($env:SKYCRAFT_PROFILE -eq 'Student') ? 'Standard_B2als_v2' : 'Standard_B2ls_v2'),
 
     [Parameter()]
     [ValidateSet('None', 'EncryptionAtHost', 'AzureDiskEncryption')]
@@ -119,10 +123,21 @@ $templatePath = Join-Path $scriptPath "..\bicep\main.bicep"
 $location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 $deploymentName = "lab32-$Environment-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 if (-not $KeyVaultName) { $KeyVaultName = "$Environment-skycraft-swc-kv" }
+$isStudent = $env:SKYCRAFT_PROFILE -eq 'Student'
 
 Write-Host "`n========================================" -ForegroundColor Cyan
 Write-Host "  Lab 3.2 - Virtual Machines Deployment" -ForegroundColor Cyan
 Write-Host "========================================`n" -ForegroundColor Cyan
+
+# Two dev VMs already use the 4 vCPUs a student subscription can count on.
+if ($isStudent -and $Environment -ne 'dev') {
+    Write-Host "[ERROR] The student profile deploys the dev VMs only. For prod, clear `$env:SKYCRAFT_PROFILE." -ForegroundColor Red
+    Exit-Lab -FailureCount 1
+}
+if ($isStudent -and $VmSize -eq 'Standard_D4s_v6') {
+    Write-Host "[ERROR] Two VMs of $VmSize need 8 vCPUs; the student profile stays within 4. Choose a size with 2 vCPUs." -ForegroundColor Red
+    Exit-Lab -FailureCount 1
+}
 
 # Validate prerequisites
 Write-Host "[1/5] Validating prerequisites..." -ForegroundColor Yellow
@@ -206,6 +221,7 @@ $sizeQuota = [ordered]@{
     Standard_D2als_v6 = @{ Family = 'standardDalv6Family'; Cores = 2 }
     Standard_D2s_v6   = @{ Family = 'StandardDsv6Family';  Cores = 2 }
     Standard_D4s_v6   = @{ Family = 'StandardDsv6Family';  Cores = 4 }
+    Standard_B2ats_v2 = @{ Family = 'standardBasv2Family'; Cores = 2 }
 }
 $usage = @(Get-AzVMUsage -Location $location -ErrorAction Stop)
 $freeCores = { param($size) $u = $usage | Where-Object { $_.Name.Value -eq $sizeQuota[$size].Family }; if ($u) { [int]$u.Limit - [int]$u.CurrentValue } else { $null } }
@@ -224,6 +240,7 @@ if ($null -eq $free) {
 Write-Host "`n[3/5] Deployment Configuration:" -ForegroundColor Yellow
 Write-Host "  Environment:          $Environment"
 Write-Host "  VM Size:              $VmSize"
+if ($isStudent) { Write-Host "  Student profile:      no availability zones" }
 Write-Host "  Encryption Strategy:  $EncryptionStrategy"
 if ($EncryptionStrategy -eq 'AzureDiskEncryption') {
     Write-Host "  Key vault:            $KeyVaultName"
@@ -281,6 +298,7 @@ try {
         parSshPublicKey     = $sshPublicKeySecure
         ErrorAction         = 'Stop'
     }
+    if ($isStudent) { $deployParams.parAvailabilityZoneAuth = $deployParams.parAvailabilityZoneWorld = -1 }
 
     if ($WhatIf) {
         Write-Host "  Running in what-if mode (dry run)..." -ForegroundColor Cyan

@@ -561,6 +561,8 @@ This step makes no change, so it has no PowerShell block. ASGs group VM network 
 
 ### Step 2.2.10: Deploy Azure Bastion
 
+> **Azure for Students**: do not leave this Bastion running. One month of it costs more than the whole 100 USD credit. Read the step without creating it, or create it and delete it within the hour. Lab 3.2 shows the free Bastion Developer.
+
 > **Warning**: Azure Bastion bills by the hour for as long as it exists, used or not. Basic costs about 0.1672 EUR per hour (about 122 EUR per 730-hour month), and its public IP address about 3.21 EUR per month (Azure retail prices checked 2026-10-24, Sweden Central). Transfer charges are additional. The create form defaults to the **Premium** SKU, which costs more. Pick **Basic**, and delete the Bastion and its public IP when you finish (What This Lab Leaves Behind).
 
 1. In the Azure Portal, search for **Bastions**.

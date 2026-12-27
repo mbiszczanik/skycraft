@@ -23,7 +23,8 @@
     too, else swedencentral, the region the labs are written for.
 
 .PARAMETER VmSize
-    VM sizes to look for, in order of preference. Defaults to the sizes Lab 3.2's Deploy-Bicep.ps1 accepts.
+    VM sizes to look for, in order of preference. Defaults to the sizes Lab 3.2's Deploy-Bicep.ps1 accepts,
+    starting with the one it uses (Standard_B2als_v2 while $env:SKYCRAFT_PROFILE is 'Student').
 
 .EXAMPLE
     .\scripts\Test-StudentSubscription.ps1
@@ -50,7 +51,7 @@ param(
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
-    [string[]]$VmSize = @('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2als_v6', 'Standard_D2s_v6', 'Standard_D4s_v6')
+    [string[]]$VmSize = @('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2als_v6', 'Standard_D2s_v6', 'Standard_D4s_v6', 'Standard_B2ats_v2')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -157,6 +158,9 @@ function Read-RegionCapacity {
 }
 
 $Location = ($Location -replace ' ').ToLowerInvariant()
+$studentProfile = $env:SKYCRAFT_PROFILE -eq 'Student'
+# In the profile Lab 3.2 starts with B2als_v2 and refuses D4s_v6, whose two VMs need 8 vCPUs.
+if ($studentProfile -and -not $PSBoundParameters.ContainsKey('VmSize')) { $VmSize = @('Standard_B2als_v2') + ($VmSize -notmatch 'B2als_v2|D4s_v6') }
 
 Write-Host '=== SkyCraft: is this subscription ready for the labs? ===' -ForegroundColor Cyan
 
@@ -176,6 +180,9 @@ if ($subscription.state -ne 'Enabled') { Write-CheckResult FAIL "The subscriptio
 elseif ($quotaId -like 'DreamSpark*') { Write-CheckResult FAIL 'Azure for Students Starter has no credit for virtual machines. The course does not support it.' }
 elseif ($isStudent) { Write-CheckResult WARN 'Azure for Students: 100 USD for 12 months. The labs were not checked on it. Do not leave Azure Bastion, the App Service plan or the VMs running.' }
 else { Write-CheckResult PASS 'The subscription is enabled.' }
+if ($studentProfile) { Write-CheckResult PASS 'The student profile is on: smaller and cheaper resources, dev VMs only, no availability zones.' }
+elseif ($env:SKYCRAFT_PROFILE) { Write-CheckResult FAIL "SKYCRAFT_PROFILE is '$($env:SKYCRAFT_PROFILE)'. The lab scripts know only 'Student' and ignore any other value." }
+elseif ($isStudent) { Write-CheckResult WARN "The student profile is off. Turn it on in each new session, before you run a lab script: `$env:SKYCRAFT_PROFILE = 'Student'" }
 
 Write-Host 'Regions' -ForegroundColor Cyan
 # atScope() leaves out assignments on single resource groups, which do not limit the whole subscription.
@@ -223,7 +230,7 @@ try {
             Write-CheckResult WARN "The default size $($VmSize[0]) cannot be used. In Lab 3.2 run Deploy-Bicep.ps1 -VmSize $($usable[0].Name)$extra."
         }
         $missing = @('1', '2' | Where-Object { $_ -notin $usable[0].Zones })
-        if ($missing) { Write-CheckResult WARN "$($usable[0].Name) is not offered in availability zone $($missing -join ' and '), which Lab 3.2 uses." }
+        if ($missing -and -not $studentProfile) { Write-CheckResult WARN "$($usable[0].Name) is not offered in availability zone $($missing -join ' and '), which Lab 3.2 uses." }
     }
 }
 catch {

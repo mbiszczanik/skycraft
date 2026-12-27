@@ -59,7 +59,8 @@
 .PARAMETER SkipSiteRecovery
     Pass it when the deploy ran with -SkipSiteRecovery. The three replication checks (replication
     item present, Protected, health Normal) are printed as [SKIP] and not counted; the target
-    group, its tags and its vault are still checked (#543).
+    group, its tags and its vault are still checked (#543). On by default while
+    $env:SKYCRAFT_PROFILE is 'Student', as in Deploy-Bicep.ps1 (#387).
 
 .EXAMPLE
     .\Test-Lab.ps1
@@ -95,7 +96,7 @@ param(
     [int]$ProtectionPollSeconds = 15,
 
     [Parameter()]
-    [switch]$SkipSiteRecovery
+    [switch]$SkipSiteRecovery = ($env:SKYCRAFT_PROFILE -eq 'Student')
 )
 
 $ErrorActionPreference = 'Stop'
