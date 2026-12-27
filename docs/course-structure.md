@@ -261,13 +261,13 @@
 
 ---
 
-## **Capstone Project & Exam Preparation (Integrated throughout)**
+## **Capstone (4 hours, after the 42 hours of the modules)**
 
-**Final Assessment** (embedded in Hour 42): Deploy complete SkyCraft infrastructure from scratch using learned skills in sequence:
+[Capstone guide](../capstone/capstone-guide.md): rebuild SkyCraft from an empty subscription with the scripts and Bicep of the labs. The workload runs in the dev environment.
 
-- Establish governance framework (policies, RBAC, tags)
-- Deploy network infrastructure (VNets, NSGs, load balancer)
-- Provision and configure compute resources (VMs with proper sizing)
-- Attach storage and configure access
-- Implement comprehensive monitoring and backups
-- Document the architecture and operational procedures
+- Establish governance framework (policies, tags, locks)
+- Deploy network infrastructure (VNets, NSGs, load balancers)
+- Provision compute resources (VMs, containers, web app)
+- Deploy monitoring and prove with collected telemetry that the platform is alive
+- Write a one-page runbook
+- Remove everything and show that nothing is left

@@ -176,7 +176,7 @@ Once complete, you'll have:
 - ✅ A tested VM backup + restore cycle in the Recovery Services Vault
 - ✅ NSG Flow Logs streaming and a Connection Monitor watching hub → spoke reachability
 
-**You have reached the end of the SkyCraft course.** Next step: the **Capstone** — deploy the full SkyCraft platform from scratch against a blank subscription using only the Bicep and PowerShell you've written, and use this module's monitoring to prove the end state is healthy.
+**You have reached the end of the SkyCraft modules.** Next step: the [**Capstone**](../capstone/capstone-guide.md). Rebuild SkyCraft from an empty subscription with only the Bicep and PowerShell of the labs, and use this module's monitoring to prove that it is healthy.
 
 ---
 
@@ -187,3 +187,4 @@ Once complete, you'll have:
 - [Lab 5.1: Azure Monitor & Insights →](./5.1-azure-monitor/lab-guide-5.1.md)
 - [Lab 5.2: Business Continuity & Backup →](./5.2-business-continuity/lab-guide-5.2.md)
 - [Lab 5.3: Network Monitoring & Troubleshooting →](./5.3-network-monitoring/lab-guide-5.3.md)
+- [Capstone →](../capstone/capstone-guide.md)
