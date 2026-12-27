@@ -277,6 +277,20 @@ Describe 'Lab 2.2 template - a re-run declares everything the spoke subnets carr
     }
 }
 
+Describe 'Lab 2.2 template - open inbound rules' {
+    It 'opens only the two game ports to any source (#528)' {
+        # The security baseline accepts Azure.NSG.AnyInboundSource for the whole parameter file, so a new open rule must fail here.
+        $rules = @($script:Template22.resources.properties.parameters.securityRules.value | Where-Object { $_ })
+        $rules.Count | Should -BeGreaterThan 0
+        $open = @($rules | Where-Object {
+                $p = $_.properties
+                $p.direction -eq 'Inbound' -and $p.access -eq 'Allow' -and
+                @(@($p.sourceAddressPrefix) + @($p.sourceAddressPrefixes) | Where-Object { $_ -in '*', '0.0.0.0/0', 'Internet', 'Any' }).Count
+            } | ForEach-Object { "$($_.name) $($_.properties.protocol) $($_.properties.destinationPortRange)$($_.properties.destinationPortRanges)" })
+        ($open | Sort-Object) -join '; ' | Should -Be 'Allow-Auth-GamePort Tcp 3724; Allow-World-GamePort Tcp 8085'
+    }
+}
+
 Describe 'Lab 2.2 - a missing spoke is skipped, not failed (#275)' {
     It "takes <name> and passes it from the script" -ForEach @(
         @{ name = 'parDevSpokeExists' }
