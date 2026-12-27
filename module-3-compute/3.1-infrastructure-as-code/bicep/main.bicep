@@ -64,7 +64,7 @@ param parDevLbPipExists bool = false
 param parDevLbExists bool = false
 
 @description('Availability zones of the load balancer public IP. The parameter files leave it empty in the student profile.')
-param parPublicIpZones string[] = ['1', '2', '3']
+param parPublicIpZones array = ['1', '2', '3']
 
 /*******************
 *    Variables     *
