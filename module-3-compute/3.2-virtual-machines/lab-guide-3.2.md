@@ -2047,7 +2047,10 @@ Pass `$publicKey` to `az vm create --ssh-key-values`, to `Add-AzVMSshPublicKey -
 **Solution** (choose one):
 
 - Keep the VMs and do not run `Deploy-Bicep.ps1` on them again. The later labs work on Ubuntu 22.04; for Site Recovery, Lab 5.2 Troubleshooting Issue 7 shows how to boot a supported kernel, and on such a VM you choose a 22.04 kernel.
-- Rebuild on Ubuntu 24.04: copy what you need from the VMs, remove the lab's resources with `scripts/Remove-LabResource.ps1`, and deploy again. The clean-up deletes the VMs and their disks.
+- Rebuild on Ubuntu 24.04. This resets the whole lab in that environment: the clean-up deletes both VMs with their OS disks, the world VM's data disks, and the scale set with its autoscale setting. If you did Lab 5.2, run its `scripts/Remove-LabResource.ps1` first, because its backups and replication refer to these VMs.
+  1. List what would be deleted, with the environment you deployed to (without `-Environment` the script takes `dev`): `.\scripts\Remove-LabResource.ps1 -Environment dev -WhatIf`
+  2. Copy everything you want to keep from the listed VMs and disks.
+  3. Run the same command without `-WhatIf`, then `.\scripts\Deploy-Bicep.ps1` with the same `-Environment`.
 
 ---
 
