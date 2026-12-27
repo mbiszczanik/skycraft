@@ -243,7 +243,13 @@ The token holds the identity's Microsoft Graph application permissions. When one
 
 1.  Check your usage in the "Usage + quotas" blade of your Subscription.
 2.  Request a quota increase or delete unused resources from other projects.
+3.  On Azure for Students the message is often `Total Regional Core quota exceeded`, and the quota cannot be raised. Run `./scripts/Test-StudentSubscription.ps1` to see the free vCPUs and the VM sizes that fit, and delete the VMs of one environment before you build the next.
 3.  Note: Free Trial subscriptions have strict limits (often 4 vCPUs) which may limit simultaneous lab deployments.
+
+### "RequestDisallowedByAzure"
+
+**Cause**: Azure for Students allows only a few regions, a different set for each student.
+**Solution**: Run `./scripts/Test-StudentSubscription.ps1`. It lists your allowed regions and recommends one with room for the lab VMs. The labs are written for Sweden Central; another region needs changes by hand ([#387](https://github.com/mbiszczanik/skycraft/issues/387)).
 
 ### "Public IP Address is not available"
 

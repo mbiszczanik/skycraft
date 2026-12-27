@@ -65,7 +65,12 @@ Any subscription can lack quota for a default size. The deployment scripts of La
    `git clone https://github.com/mbiszczanik/skycraft.git`<p>
    `cd skycraft`
 
-2. Follow Lab instructions
+2. Check that your subscription can run the labs (it only reads) <p>
+   `Connect-AzAccount`<p>
+   `./scripts/Test-StudentSubscription.ps1`<p>
+   It prints the allowed regions, the free vCPUs and the VM size to use. Azure for Students needs this most, but it works on any subscription.
+
+3. Follow Lab instructions
 
 ### Supplementary Resources
 
