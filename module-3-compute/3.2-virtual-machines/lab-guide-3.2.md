@@ -2038,6 +2038,17 @@ Pass `$publicKey` to `az vm create --ssh-key-values`, to `Add-AzVMSshPublicKey -
 
 **Solution**: This guide creates the scale set in `dev-skycraft-swc-rg`, which has no lock. To delete one already in prod, remove the lock `lock-no-delete-prod` (**prod-skycraft-swc-rg** → **Settings** (expand it if it is collapsed) → **Locks**), delete the scale set, and leave the lock off (Lab 1.3, Step 1.3.14 removes it for the rest of the course); or run `scripts/Remove-LabResource.ps1 -Environment prod` with the lock removed.
 
+### Issue 10: `Changing property 'imageReference' is not allowed`
+
+**Symptom**: `Deploy-Bicep.ps1` fails on a VM that already exists.
+
+**Root Cause**: Azure does not change the image of an existing VM, and the image in the Bicep differs from the one the VM was built with. This happens to VMs built on Ubuntu 22.04 with an earlier version of this lab.
+
+**Solution** (choose one):
+
+- Keep the VMs and do not run `Deploy-Bicep.ps1` on them again. The later labs work on Ubuntu 22.04; for Site Recovery, Lab 5.2 Troubleshooting Issue 7 shows how to boot a supported kernel, and on such a VM you choose a 22.04 kernel.
+- Rebuild on Ubuntu 24.04: copy what you need from the VMs, remove the lab's resources with `scripts/Remove-LabResource.ps1`, and deploy again. The clean-up deletes the VMs and their disks.
+
 ---
 
 ## 📚 Additional Resources

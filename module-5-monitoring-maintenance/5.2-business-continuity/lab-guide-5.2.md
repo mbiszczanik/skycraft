@@ -821,9 +821,13 @@ If the Activity Log names the restore point collection, check that `platform-sky
    apt-get install -y linux-image-7.0.0-1020-azure
    echo 'GRUB_DEFAULT="Advanced options for Ubuntu>Ubuntu, with Linux 7.0.0-1020-azure"' > /etc/default/grub.d/99-skycraft-kernel.cfg
    update-grub
-   grep -F 'with Linux 7.0.0-1020-azure"' /boot/grub/grub.cfg
+   grep -F 'set default="Advanced options for Ubuntu>Ubuntu, with Linux 7.0.0-1020-azure"' /boot/grub/grub.cfg
+   grep -F "submenu 'Advanced options for Ubuntu'" /boot/grub/grub.cfg
+   grep -F "menuentry 'Ubuntu, with Linux 7.0.0-1020-azure'" /boot/grub/grub.cfg
    shutdown -r +1
    ```
+
+   The three `grep` lines check that the default is set and that the menu has the entry it names. If one finds nothing, the VM does not restart: undo the setting with `rm /etc/default/grub.d/99-skycraft-kernel.cfg && update-grub` and check the kernel's name before you try again.
 
    The setting goes into its own file, because Azure's Ubuntu images carry files in `/etc/default/grub.d` that are read after `/etc/default/grub`.
 
