@@ -8,5 +8,5 @@ VERSION: 1.0.0
 
 using '../main.bicep'
 
-param parLocation = 'swedencentral'
+param parLocation = readEnvironmentVariable('SKYCRAFT_LOCATION', 'swedencentral')
 param parEnvironment = 'prod'

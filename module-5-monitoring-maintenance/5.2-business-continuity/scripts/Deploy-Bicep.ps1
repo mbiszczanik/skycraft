@@ -124,7 +124,7 @@ trap { Write-Host "[ERROR] $($_.Exception.Message)" -ForegroundColor Red; Exit-L
 
 $scriptPath     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $templatePath   = Join-Path $scriptPath '..\bicep\main.bicep'
-$location       = 'swedencentral'
+$location       = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 $platformRg     = 'platform-skycraft-swc-rg'
 $workspaceName  = 'platform-skycraft-swc-law'
 # The auth VM is ADE-encrypted (Lab 3.2); the world VM is not.
@@ -295,6 +295,8 @@ $deployParams = @{
     Name           = $deploymentName
     Location       = $location
     TemplateFile   = $templatePath
+    parLocation    = $location
+    parSecondaryLocation = ($env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope')
     parWorkspaceId = $workspaceId
     parBackupManagementServicePrincipalId = $backupServicePrincipalId
     parKeyVaultName = $KeyVaultName

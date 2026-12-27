@@ -57,7 +57,7 @@ trap { Write-Host "[ERROR] $($_.Exception.Message)" -ForegroundColor Red; Exit-L
 # Script configuration
 $scriptPath     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $templatePath   = Join-Path $scriptPath '..\bicep\main.bicep'
-$location       = 'swedencentral'
+$location       = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 $platformRg     = 'platform-skycraft-swc-rg'
 $prodRg         = 'prod-skycraft-swc-rg'
 $devRg          = 'dev-skycraft-swc-rg'
@@ -178,12 +178,12 @@ foreach ($cmVm in @($sourceVm, $destVm)) {
 $nwExists = @(Get-AzNetworkWatcher -ErrorAction SilentlyContinue | Where-Object { $_.Location -eq $location })
 if ($WhatIf) {
     if (-not $nwExists -or $nwExists.Count -eq 0) {
-        Write-Host "  What-if: would create NetworkWatcherRG (if missing) and Network Watcher for swedencentral (skipped)" -ForegroundColor Cyan
+        Write-Host "  What-if: would create NetworkWatcherRG (if missing) and Network Watcher for $location (skipped)" -ForegroundColor Cyan
     } else {
-        Write-Host "  ✓ Network Watcher active for swedencentral" -ForegroundColor Green
+        Write-Host "  ✓ Network Watcher active for $location" -ForegroundColor Green
     }
 } elseif (-not $nwExists -or $nwExists.Count -eq 0) {
-    Write-Host "  [WARNING] Network Watcher not found for swedencentral. Enabling now..." -ForegroundColor Yellow
+    Write-Host "  [WARNING] Network Watcher not found for $location. Enabling now..." -ForegroundColor Yellow
     try {
         $nwRg = Get-AzResourceGroup -Name 'NetworkWatcherRG' -ErrorAction SilentlyContinue
         if (-not $nwRg) {
@@ -192,14 +192,14 @@ if ($WhatIf) {
         }
         New-AzNetworkWatcher -Name "NetworkWatcher_$location" -ResourceGroupName 'NetworkWatcherRG' -Location $location `
             -Tag @{ Project = 'SkyCraft'; Environment = 'Platform'; CostCenter = 'MSDN' } -ErrorAction Stop | Out-Null
-        Write-Host "  ✓ Network Watcher enabled for swedencentral" -ForegroundColor Green
+        Write-Host "  ✓ Network Watcher enabled for $location" -ForegroundColor Green
     }
     catch {
         Write-Host "  [ERROR] Could not enable Network Watcher: $_" -ForegroundColor Red
         Exit-Lab -FailureCount 1
     }
 } else {
-    Write-Host "  ✓ Network Watcher active for swedencentral" -ForegroundColor Green
+    Write-Host "  ✓ Network Watcher active for $location" -ForegroundColor Green
 }
 
 # ── [3/5] Display deployment configuration ────────────────────────────────
@@ -228,6 +228,7 @@ $deployParams = @{
     Name                        = $deploymentName
     Location                    = $location
     TemplateFile                = $templatePath
+    parLocation                 = $location
     parProdVnetResourceId       = $prodVnetId
     parStorageAccountResourceId = $storageId
     parWorkspaceResourceId      = $workspaceId

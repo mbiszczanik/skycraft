@@ -19,7 +19,8 @@
     Azure can still refuse a deployment in a region that passes: free quota is not free capacity.
 
 .PARAMETER Location
-    Azure region to check. Defaults to 'swedencentral', the region the labs are written for.
+    Azure region to check. Default: the SKYCRAFT_LOCATION environment variable, which the lab scripts read
+    too, else swedencentral, the region the labs are written for.
 
 .PARAMETER VmSize
     VM sizes to look for, in order of preference. Defaults to the sizes Lab 3.2's Deploy-Bicep.ps1 accepts.
@@ -45,7 +46,7 @@
 param(
     [Parameter(Mandatory = $false)]
     [ValidatePattern('^[A-Za-z0-9 ]+$')]
-    [string]$Location = 'swedencentral',
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
@@ -190,8 +191,15 @@ else {
     if ($Location -in $allowed) { Write-CheckResult PASS "$Location is allowed." }
     else { Write-CheckResult FAIL "$Location is not allowed on this subscription." }
 }
+if ($Location -ne ($env:SKYCRAFT_LOCATION ?? 'swedencentral')) {
+    Write-CheckResult WARN "The lab scripts deploy to $($env:SKYCRAFT_LOCATION ?? 'swedencentral'). To use $Location run this in each new session: `$env:SKYCRAFT_LOCATION = '$Location'"
+}
 if ($Location -ne 'swedencentral') {
-    Write-CheckResult WARN 'The labs are written for Sweden Central: their names, parameter files and Portal steps name that region, so another one needs changes by hand (#387).'
+    Write-CheckResult WARN 'The labs were not checked outside Sweden Central (#387). In the Portal steps choose your region where the guide says Sweden Central.'
+}
+$secondary = $env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope'
+if ($allowed -and $secondary -notin $allowed) {
+    Write-CheckResult WARN "The second region, $secondary, is not allowed here. Lab 5.2 replicates a VM to it. Set `$env:SKYCRAFT_SECONDARY_LOCATION to another allowed region."
 }
 
 Write-Host "Virtual machines in $Location (Lab 3.2 runs two)" -ForegroundColor Cyan
@@ -232,7 +240,10 @@ if (-not $regionReady -and $allowed) {
         if ($first) { $other = "$region, with VM size $($first.Name)"; break }
         Write-Host "  ${region}: no quota for two VMs of any course size" -ForegroundColor Gray
     }
-    if ($other) { Write-Host "  Recommended region: $other" -ForegroundColor Green }
+    if ($other) {
+        Write-Host "  Recommended region: $other" -ForegroundColor Green
+        Write-Host "  Use it in this session with: `$env:SKYCRAFT_LOCATION = '$(($other -split ',')[0])'" -ForegroundColor Green
+    }
     else { Write-Host '  No other allowed region has room for the two VMs of Lab 3.2.' -ForegroundColor Yellow }
 }
 

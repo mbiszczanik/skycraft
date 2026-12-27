@@ -14,7 +14,6 @@ targetScope = 'subscription'
 *******************/
 
 @description('Location for all resources')
-@allowed(['swedencentral', 'northeurope'])
 param parLocation string = 'swedencentral'
 
 @description('Environment name (used in resource names and mapped to the canonical Environment tag)')

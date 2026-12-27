@@ -7,7 +7,7 @@
     It targets the 'dev' environment by default.
 
 .PARAMETER Location
-    Azure region for deployment. Default: swedencentral.
+    Azure region for deployment. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER Environment
     Target environment (dev, prod). Default: dev.
@@ -52,8 +52,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateSet('dev', 'prod')]

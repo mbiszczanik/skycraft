@@ -10,7 +10,7 @@ using '../main.bicep'
 
 var varPlaceholderSubscription = '/subscriptions/00000000-0000-0000-0000-000000000000'
 
-param parLocation = 'swedencentral'
+param parLocation = readEnvironmentVariable('SKYCRAFT_LOCATION', 'swedencentral')
 param parEnvironment = 'Platform'
 param parOpsEmail = readEnvironmentVariable('SKYCRAFT_OPS_EMAIL', 'ops@example.com')
 param parProdVmResourceId = readEnvironmentVariable(

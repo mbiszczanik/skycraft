@@ -14,7 +14,6 @@ targetScope = 'subscription'
 *******************/
 
 @description('Azure region for resource deployment')
-@allowed(['swedencentral', 'northeurope'])
 param parLocation string = 'swedencentral'
 
 @description('Environment selected by the parameter file (the lab builds the dev spoke; prod receives only its resource group)')
@@ -68,7 +67,7 @@ param parDevLbExists bool = false
 *    Variables     *
 *******************/
 
-var varLocationShortCode = 'swc' // Sweden Central
+var varLocationShortCode = 'swc' // part of every resource name; stays the same in another region
 
 // Canonical tag set (docs/bicep-standards.md section 5); Environment is added per resource group.
 var varCommonTags = {

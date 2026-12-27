@@ -139,7 +139,11 @@ function Get-KnownResourceName {
     # the short codes the sources declare outright.
     $domain = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($environment in $EnvironmentPrefix) { [void]$domain.Add($environment) }
+    foreach ($region in $env:SKYCRAFT_LOCATION, $env:SKYCRAFT_SECONDARY_LOCATION) { if ($region) { [void]$domain.Add($region) } }
     foreach ($text in $texts) {
+        foreach ($match in [regex]::Matches($text, 'param par\w*Location string = ''([a-z0-9]+)''')) {
+            [void]$domain.Add($match.Groups[1].Value)
+        }
         foreach ($allowed in [regex]::Matches($text, '@allowed\(\s*\[([^\]]*)\]', 'IgnoreCase')) {
             foreach ($value in $singleQuoted.Matches($allowed.Groups[1].Value)) {
                 [void]$domain.Add($value.Groups[1].Value)

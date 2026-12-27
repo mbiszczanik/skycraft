@@ -36,8 +36,8 @@ param(
     [string]$Owner = 'mbiszczanik',
 
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]

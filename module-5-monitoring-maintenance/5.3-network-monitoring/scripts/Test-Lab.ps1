@@ -35,12 +35,12 @@ trap { Write-Host "[ERROR] $($_.Exception.Message)" -ForegroundColor Red; Exit-L
 
 # Configuration
 $networkWatcherRg      = 'NetworkWatcherRG'
-$networkWatcherName    = 'NetworkWatcher_swedencentral'
+$location              = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
+$networkWatcherName    = "NetworkWatcher_$location"
 $flowLogName           = 'prod-skycraft-swc-vnet-flowlog'
 $connectionMonitorName = 'skycraft-hub-spoke-cm'
 $workspaceName         = 'platform-skycraft-swc-law'
 $prodVnetName          = 'prod-skycraft-swc-vnet'
-$location              = 'swedencentral'
 # Explicit api-versions for the raw ARM reads (#452); Sweden Central serves both.
 $connectionMonitorApiVersion = '2024-05-01'
 $flowLogApiVersion           = '2024-05-01'
@@ -150,7 +150,7 @@ Write-Host ""
 # ============================================================================
 Write-Host "[Network Watcher]" -ForegroundColor Yellow
 
-Invoke-Test "Network Watcher exists for swedencentral" {
+Invoke-Test "Network Watcher exists for $location" {
     $nw = @(Get-AzNetworkWatcher -ErrorAction SilentlyContinue | Where-Object { $_.Location -eq $location })
     return ($null -ne $nw -and $nw.Count -gt 0)
 }

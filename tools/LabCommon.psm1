@@ -993,7 +993,7 @@ function Get-LabNameUnavailableReason {
         [string]$Name,
 
         [Parameter()]
-        [string]$Location = 'swedencentral',
+        [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
         [Parameter()]
         [string]$SubscriptionId
@@ -1069,7 +1069,7 @@ function Test-LabGlobalName {
         [bool]$Owned,
 
         [Parameter()]
-        [string]$Location = 'swedencentral'
+        [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
     )
 
     $spec = $script:LabGlobalNameKinds[$Kind]

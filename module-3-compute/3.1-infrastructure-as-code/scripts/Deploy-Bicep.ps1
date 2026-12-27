@@ -31,7 +31,7 @@
     On success the script prints every deployment output with its value (step 3.1.19).
 
 .PARAMETER Location
-    The Azure region deployment target. Default: 'swedencentral'
+    The Azure region deployment target. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER Environment
     Target environment. Default: 'dev'. Only dev is deployed: main.bicep builds the dev VNet,
@@ -64,8 +64,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateSet('dev', 'prod')]
@@ -152,7 +152,10 @@ $existenceFlags = [ordered]@{
     SKYCRAFT_DEV_LB_EXISTS     = @{ Cmdlet = 'Get-AzLoadBalancer'; ResourceGroup = 'dev-skycraft-swc-rg'; Name = 'dev-skycraft-swc-lb'; Kept = 'left untouched (what Lab 2.3 set on it stays)' }
 }
 
+$previousLocation = $env:SKYCRAFT_LOCATION
 try {
+    # The parameter file reads its region from here, so -Location must reach it too.
+    $env:SKYCRAFT_LOCATION = $Location
     Write-Host "`nLooking up existing VNets, the dev load balancer and its public IP..." -ForegroundColor Cyan
     foreach ($flag in $existenceFlags.GetEnumerator()) {
         $found = Find-ExistingResource -Lookup {
@@ -206,5 +209,6 @@ finally {
     foreach ($name in $existenceFlags.Keys) {
         Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
     }
+    $env:SKYCRAFT_LOCATION = $previousLocation
 }
 Exit-Lab -FailureCount 0

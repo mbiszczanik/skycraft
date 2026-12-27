@@ -249,7 +249,7 @@ The token holds the identity's Microsoft Graph application permissions. When one
 ### "RequestDisallowedByAzure"
 
 **Cause**: Azure for Students allows only a few regions, a different set for each student.
-**Solution**: Run `./scripts/Test-StudentSubscription.ps1`. It lists your allowed regions and recommends one with room for the lab VMs. The labs are written for Sweden Central; another region needs changes by hand ([#387](https://github.com/mbiszczanik/skycraft/issues/387)).
+**Solution**: Run `./scripts/Test-StudentSubscription.ps1`. It lists your allowed regions and recommends one with room for the lab VMs. Then set that region for the lab scripts, in each new session: `$env:SKYCRAFT_LOCATION = 'polandcentral'`.
 
 ### "Public IP Address is not available"
 

@@ -113,7 +113,18 @@ Describe 'Test-StudentSubscription.ps1' {
         $run = Invoke-Check -Argument '-Location', 'PolandCentral' -Change @{ 'usage:swedencentral' = Get-UsageFixture 0 0 }
         $run.ExitCode | Should -Be 0 -Because $run.Output
         $run.Output | Should -Match '\[PASS\] polandcentral is allowed'
-        $run.Output | Should -Match '\[WARN\] The labs are written for Sweden Central'
+        $run.Output | Should -Match "\[WARN\] The lab scripts deploy to swedencentral.*SKYCRAFT_LOCATION = 'polandcentral'"
+        $run.Output | Should -Match '\[WARN\] The labs were not checked outside Sweden Central'
+    }
+
+    It 'takes the region the lab scripts use from SKYCRAFT_LOCATION, and checks the second region' {
+        $env:SKYCRAFT_LOCATION = 'polandcentral'
+        try { $run = Invoke-Check @{ 'usage:swedencentral' = Get-UsageFixture 0 0 } }
+        finally { Remove-Item Env:SKYCRAFT_LOCATION }
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Output | Should -Match '\[PASS\] polandcentral is allowed'
+        $run.Output | Should -Not -Match 'The lab scripts deploy to'
+        $run.Output | Should -Match '\[WARN\] The second region, northeurope, is not allowed'
     }
 
     It 'keeps only the regions every enforced policy allows' {

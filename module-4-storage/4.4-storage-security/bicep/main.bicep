@@ -14,7 +14,6 @@ targetScope = 'subscription'
 *******************/
 
 @description('Location for all resources')
-@allowed(['swedencentral', 'northeurope'])
 param parLocation string = 'swedencentral'
 
 // platform is deliberately excluded: this lab allows a workload subnet through the storage

@@ -133,7 +133,7 @@ $prodRg         = 'prod-skycraft-swc-rg'
 $rsvName        = 'platform-skycraft-swc-rsv'
 $bvName         = 'platform-skycraft-swc-bv'
 $storageAccount = $ProdSaName
-$location       = 'swedencentral'
+$location       = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 $aprName        = 'skycraft-backup-critical-apr'
 # Azure Site Recovery target (main.bicep or Step 5.2.6): everything it needs lives in this group.
 $asrRgName      = 'platform-skycraft-neu-asr-rg'

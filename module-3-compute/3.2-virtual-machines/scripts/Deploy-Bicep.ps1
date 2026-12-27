@@ -116,7 +116,7 @@ trap { Write-Host "[ERROR] $($_.Exception.Message)" -ForegroundColor Red; Exit-L
 # Script configuration
 $scriptPath = Split-Path -Parent $MyInvocation.MyCommand.Path
 $templatePath = Join-Path $scriptPath "..\bicep\main.bicep"
-$location = 'swedencentral'
+$location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 $deploymentName = "lab32-$Environment-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 if (-not $KeyVaultName) { $KeyVaultName = "$Environment-skycraft-swc-kv" }
 
@@ -273,6 +273,7 @@ try {
         Name                = $deploymentName
         Location            = $location
         TemplateFile        = $templatePath
+        parLocation         = $location
         parEnvironment      = $Environment
         parVmSize           = $VmSize
         parEncryptionStrategy = $EncryptionStrategy

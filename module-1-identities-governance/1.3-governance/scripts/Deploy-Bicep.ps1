@@ -32,7 +32,7 @@
       - an assignment it would deploy over carries an identity in another region than -Location.
 
 .PARAMETER Location
-    Azure region for deployment. Default: swedencentral.
+    Azure region for deployment. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER Owner
     Value for the canonical Owner tag. Default: mbiszczanik.
@@ -59,8 +59,8 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [ValidateNotNullOrEmpty()]
     [string]$Owner = 'mbiszczanik',
@@ -207,6 +207,7 @@ Write-Host "  Owner: $Owner" -ForegroundColor Gray
 try {
     $params = @{
         parLocation                     = $Location
+        parAllowedLocations             = @(Get-LabAllowedLocation)
         parOwner                        = $Owner
         parExistingPolicyAssignments    = @($keep)
         parGrantInheritProjectTagRole   = $grantInheritRole

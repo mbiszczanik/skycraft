@@ -68,7 +68,8 @@ Any subscription can lack quota for a default size. The deployment scripts of La
 2. Check that your subscription can run the labs (it only reads) <p>
    `Connect-AzAccount`<p>
    `./scripts/Test-StudentSubscription.ps1`<p>
-   It prints the allowed regions, the free vCPUs and the VM size to use. Azure for Students needs this most, but it works on any subscription.
+   It prints the allowed regions, the free vCPUs and the VM size to use. Azure for Students needs this most, but it works on any subscription.<p>
+   The labs use Sweden Central. For another region set it in each new PowerShell session, before you run a lab script: `$env:SKYCRAFT_LOCATION = 'polandcentral'`. Lab 5.2 also uses a second region, `$env:SKYCRAFT_SECONDARY_LOCATION` (North Europe if unset). Keep both the same for the whole course. The names keep `swc`, and in the Portal steps you choose your region where the guide says Sweden Central. The labs were checked only in Sweden Central.
 
 3. Follow Lab instructions
 

@@ -87,6 +87,15 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
+# The regions Restrict-Azure-Regions allows: the two the labs deploy to (#387).
+function Get-LabAllowedLocation {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    @(($env:SKYCRAFT_LOCATION ?? 'swedencentral'), ($env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope')) | Select-Object -Unique
+}
+
 # The four assignments, in the order the guide creates them. Name, DisplayName, Description,
 # NonComplianceMessage and Parameter are what the guide has the learner type and pick in the Assign
 # policy wizard; bicep/main.bicep and Invoke-LabGovernance.ps1 set the same values, so every path
@@ -103,6 +112,10 @@ function Get-LabPolicyAssignmentSpec {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param()
+
+    $allowed = @(Get-LabAllowedLocation)
+    $regionName = @{ swedencentral = 'Sweden Central'; northeurope = 'North Europe' }
+    $allowedName = @($allowed | ForEach-Object { $regionName[$_] ?? $_ })
 
     [pscustomobject]@{
         Name                  = 'Require-Environment-Tag-RG'
@@ -152,12 +165,12 @@ function Get-LabPolicyAssignmentSpec {
         Name                  = 'Restrict-Azure-Regions'
         DisplayName           = 'Restrict-Azure-Regions'
         LegacyDisplayName     = 'Restrict to Allowed Regions'
-        Description           = 'Resources can only be created in Sweden Central and North Europe'
-        NonComplianceMessage  = 'Resources must be deployed to Sweden Central or North Europe regions only'
+        Description           = "Resources can only be created in $($allowedName -join ' and ')"
+        NonComplianceMessage  = "Resources must be deployed to $($allowedName -join ' or ') regions only"
         PolicyDefinitionId    = '/providers/Microsoft.Authorization/policyDefinitions/e56962a6-4747-49cd-b67b-bf8b01975c4c'
         DefinitionDisplayName = 'Allowed locations'
         Step                  = '1.3.9'
-        Parameter             = [ordered]@{ listOfAllowedLocations = @('swedencentral', 'northeurope') }
+        Parameter             = [ordered]@{ listOfAllowedLocations = $allowed }
         ExpectedParameter     = @{}
         ManagedIdentity       = $false
         RoleDefinitionId      = $null

@@ -14,7 +14,6 @@ targetScope = 'subscription'
 *******************/
 
 @description('Azure region for resource deployment')
-@allowed(['swedencentral', 'northeurope'])
 param parLocation string = 'swedencentral'
 
 @description('Environment name (selects the Lab 3.1 resource group, VNet and load balancer)')
@@ -81,7 +80,7 @@ param parAvailabilityZoneWorld int = 2
 *    Variables     *
 *******************/
 
-var varLocationShortCode = 'swc' // Sweden Central
+var varLocationShortCode = 'swc' // part of every resource name; stays the same in another region
 var varNamePrefix = '${parEnvironment}-${parProject}-${varLocationShortCode}'
 var varResourceGroupName = '${varNamePrefix}-rg'
 var varVnetName = '${varNamePrefix}-vnet'
