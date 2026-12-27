@@ -17,8 +17,8 @@
     While $env:SKYCRAFT_PROFILE is 'Student' (#387), the script deploys dev only, takes
     Standard_B2als_v2 unless -VmSize names another size, and puts the VMs in no availability zone.
 
-    On a rerun, a VM that exists stays in its zone (Azure cannot change it), and its vCPUs count
-    as available for the size check.
+    On a rerun, a VM or World data disk that exists stays in its zone (Azure cannot change it), and
+    the vCPUs of the VMs that exist count as available for the size check.
 
 .PARAMETER Environment
     Target environment (dev or prod). Default: dev
@@ -309,6 +309,9 @@ try {
     }
     if ($isStudent) { $deployParams.parAvailabilityZoneAuth = $deployParams.parAvailabilityZoneWorld = -1 }
     # Azure refuses to change the zone of a VM, also when the profile was switched in between.
+    # The World data disk is created before its VM, so it can exist alone; the VM must share its zone.
+    $worldDisk = @(Get-AzDisk -ResourceGroupName $rgName -ErrorAction Stop | Where-Object { $_.Name -eq "$Environment-skycraft-swc-world-vm-data" })
+    foreach ($disk in $worldDisk) { $deployParams.parAvailabilityZoneWorld = $disk.Zones ? [int]$disk.Zones[0] : -1 }
     foreach ($vm in $existingVms) {
         $zoneParameter = $vm.Name -like '*-auth-vm' ? 'parAvailabilityZoneAuth' : 'parAvailabilityZoneWorld'
         $deployParams[$zoneParameter] = $vm.Zones ? [int]$vm.Zones[0] : -1

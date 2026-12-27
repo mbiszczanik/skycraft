@@ -42,6 +42,7 @@ BeforeAll {
         'Get-AzSubscriptionDeploymentWhatIfResult'
         'Get-AzVMUsage'
         'Get-AzVM'
+        'Get-AzDisk'
     )
 
     # Every prerequisite exists and the key vault is already the lab's, so no name check runs; deployments are logged to SKYCRAFT_STUB_LOG.
@@ -60,6 +61,7 @@ function New-AzSubscriptionDeployment {
     [pscustomobject]@{ ProvisioningState = 'Succeeded'; Outputs = @{} }
 }
 function Get-AzVM { [CmdletBinding()] param([string]$ResourceGroupName) }
+function Get-AzDisk { [CmdletBinding()] param([string]$ResourceGroupName) }
 function Get-AzSubscriptionDeploymentWhatIfResult { [CmdletBinding()] param() }
 # SKYCRAFT_STUB_QUOTA: 'room' (10 cores in every family), 'bs0' (the Bsv2 family has limit 0) or 'unlisted' (no family listed).
 function Get-AzVMUsage {

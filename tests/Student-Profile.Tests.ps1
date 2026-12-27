@@ -24,7 +24,7 @@ BeforeAll {
     $script:SavedProfile = $env:SKYCRAFT_PROFILE
 
     $script:Commands = 'Get-AzContext', 'Get-AzVirtualNetwork', 'Get-AzPublicIpAddress', 'Get-AzResourceGroup', 'Get-AzLoadBalancer',
-    'Get-AzApplicationSecurityGroup', 'Get-AzVMUsage', 'Get-AzVM', 'New-AzSubscriptionDeployment'
+    'Get-AzApplicationSecurityGroup', 'Get-AzVMUsage', 'Get-AzVM', 'Get-AzDisk', 'New-AzSubscriptionDeployment'
     # The deployment records its template parameters, whether they come as an object (2.1, 2.2) or by name (3.2).
     $script:Stub = Initialize-LabScriptStub -Name 'SkyCraftProfileStub' -Command $script:Commands -RequiredModule 'Az.Accounts', 'Az.Resources', 'Az.Network', 'Az.Compute' -Body @'
 function Get-AzContext { [pscustomobject]@{ Account = [pscustomobject]@{ Id = 'stub' }; Subscription = [pscustomobject]@{ Name = 'stub' } } }
@@ -40,6 +40,13 @@ function Get-AzVM {
         $name, $size, $zone = $entry -split ':'
         [pscustomobject]@{ Name = $name; HardwareProfile = [pscustomobject]@{ VmSize = $size }; Zones = @($zone | Where-Object { $_ }) }
     }
+}
+# SKYCRAFT_STUB_DISK is the World data disk that exists without its VM, as name:zone.
+function Get-AzDisk {
+    [CmdletBinding()] param($ResourceGroupName)
+    if (-not $env:SKYCRAFT_STUB_DISK) { return }
+    $name, $zone = $env:SKYCRAFT_STUB_DISK -split ':'
+    [pscustomobject]@{ Name = $name; Zones = @($zone | Where-Object { $_ }) }
 }
 function Get-AzVMUsage {
     [CmdletBinding()] param($Location)
@@ -58,17 +65,17 @@ function New-AzSubscriptionDeployment {
     Set-Content -LiteralPath $script:SshKey -Value 'ssh-rsa AAAAstub stub@example'
 
     function Invoke-Deploy {
-        param([string]$Lab, [AllowEmptyString()][string]$ProfileName, [string[]]$Argument = @(), [string]$Existing = '')
+        param([string]$Lab, [AllowEmptyString()][string]$ProfileName, [string[]]$Argument = @(), [string]$Existing = '', [string]$Disk = '')
         $log = Join-Path $script:Stub.Directory ([guid]::NewGuid().ToString('N') + '.json')
         $path = (Resolve-Path (Join-Path $script:RepoRoot $Lab 'scripts/Deploy-Bicep.ps1')).Path
-        $run = Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $path -ArgumentList $Argument -Environment @{ SKYCRAFT_STUB_LOG = $log; SKYCRAFT_PROFILE = $ProfileName; SKYCRAFT_STUB_VMS = $Existing }
+        $run = Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $path -ArgumentList $Argument -Environment @{ SKYCRAFT_STUB_LOG = $log; SKYCRAFT_PROFILE = $ProfileName; SKYCRAFT_STUB_VMS = $Existing; SKYCRAFT_STUB_DISK = $Disk }
         $run.Refused | Should -BeFalse -Because $run.Output
         $sent = if (Test-Path -LiteralPath $log) { Get-Content -Raw -LiteralPath $log | ConvertFrom-Json -AsHashtable }
         [pscustomobject]@{ ExitCode = $run.ExitCode; Output = $run.Output; Sent = $sent }
     }
     function Invoke-VmDeploy {
-        param([string]$ProfileName, [string[]]$Argument = @(), [string]$Existing = '')
-        Invoke-Deploy -Lab 'module-3-compute/3.2-virtual-machines' -ProfileName $ProfileName -Existing $Existing -Argument (@('-Force', '-EncryptionStrategy', 'None', '-SshKeyPath', "'$($script:SshKey)'") + $Argument)
+        param([string]$ProfileName, [string[]]$Argument = @(), [string]$Existing = '', [string]$Disk = '')
+        Invoke-Deploy -Lab 'module-3-compute/3.2-virtual-machines' -ProfileName $ProfileName -Existing $Existing -Disk $Disk -Argument (@('-Force', '-EncryptionStrategy', 'None', '-SshKeyPath', "'$($script:SshKey)'") + $Argument)
     }
 }
 
@@ -106,6 +113,16 @@ Describe 'The student profile' {
         $run = Invoke-VmDeploy -ProfileName 'Student' -Existing $existing
         $run.ExitCode | Should -Be 0 -Because $run.Output
         $run.Sent.auth | Should -Be $auth
+        $run.Sent.world | Should -Be $world
+    }
+
+    It 'Lab 3.2 puts a missing World VM in the zone of its data disk: <case>' -ForEach @(
+        @{ case = 'disk of the full lab, profile on'; profileName = 'Student'; disk = 'dev-skycraft-swc-world-vm-data:2'; world = 2 }
+        @{ case = 'disk without a zone, profile off'; profileName = ''; disk = 'dev-skycraft-swc-world-vm-data:'; world = -1 }
+        @{ case = 'another disk changes nothing'; profileName = 'Student'; disk = 'someone-elses-disk:2'; world = -1 }
+    ) {
+        $run = Invoke-VmDeploy -ProfileName $profileName -Disk $disk
+        $run.ExitCode | Should -Be 0 -Because $run.Output
         $run.Sent.world | Should -Be $world
     }
 
