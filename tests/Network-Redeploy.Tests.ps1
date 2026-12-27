@@ -258,13 +258,13 @@ Describe 'Lab 2.2 template - a re-run declares everything the spoke subnets carr
     }
 
     It "uses Lab 2.1's address plan for the '<spoke>' subnets" -ForEach @(
-        @{ spoke = 'dev'; index = 0; variable = 'varDevSubnets' }
-        @{ spoke = 'prod'; index = 1; variable = 'varProdSubnets' }
+        @{ spoke = 'dev'; list = 'varDevSpoke'; variable = 'varDevSubnets' }
+        @{ spoke = 'prod'; list = 'varProdSpoke'; variable = 'varProdSubnets' }
     ) {
         $plan = @{}
         foreach ($s in $script:Template21.variables[$variable]) { $plan[$s.name] = $s }
-        # varAllSpokes lists both spokes; varSpokes is that list filtered to the ones that exist (#275).
-        $entry = $script:Template22.variables.varAllSpokes[$index]
+        # varSpokes joins the one-entry lists of the spokes that exist (#275).
+        $entry = $script:Template22.variables[$list][0]
         $entry.prefix | Should -Be $spoke
         $entry.authSubnetCidr  | Should -Be $plan['AuthSubnet'].addressPrefix
         $entry.worldSubnetCidr | Should -Be $plan['WorldSubnet'].addressPrefix
