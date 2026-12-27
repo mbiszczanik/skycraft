@@ -8,6 +8,6 @@ VERSION: 1.0.0
 
 using '../main.bicep'
 
-param parLocation = 'swedencentral'
+param parLocation = readEnvironmentVariable('SKYCRAFT_LOCATION', 'swedencentral')
 param parResourceGroupNameProd = 'prod-skycraft-swc-rg'
 param parResourceGroupNameDev = 'dev-skycraft-swc-rg'

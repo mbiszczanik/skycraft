@@ -45,6 +45,7 @@ BeforeAll {
 
     $script:StubCommands = @(
         'Get-AzContext'
+        'Get-AzLocation'
         'Get-AzVM'
         'Get-AzResourceGroup'
         'Get-AzRecoveryServicesVault'
@@ -196,10 +197,10 @@ function New-AzStorageAccount {
 function Get-AzRecoveryServicesAsrFabric {
     [CmdletBinding()] param()
     if (-not (Test-StubBuilt -CreateCall 'New-AzRecoveryServicesAsrFabric')) { return }
-    [pscustomobject]@{ Name = 'asr-a2a-swedencentral' }
+    [pscustomobject]@{ Name = "asr-a2a-$($env:SKYCRAFT_LOCATION ?? 'swedencentral')" }
     [pscustomobject]@{ Name = 'asr-a2a-northeurope' }
 }
-function New-AzRecoveryServicesAsrFabric { [CmdletBinding()] param([switch]$Azure, $Location, $Name) New-StubJob -Name 'New-AzRecoveryServicesAsrFabric' }
+function New-AzRecoveryServicesAsrFabric { [CmdletBinding()] param([switch]$Azure, $Location, $Name) Write-StubCall -Name "Fabric:$Name in $Location"; New-StubJob -Name 'New-AzRecoveryServicesAsrFabric' }
 function Get-AzRecoveryServicesAsrProtectionContainer {
     [CmdletBinding()] param($Fabric)
     if (-not (Test-StubBuilt -CreateCall 'New-AzRecoveryServicesAsrProtectionContainer')) { return }
@@ -294,6 +295,7 @@ function Get-AzVMUsage {
     [pscustomobject]@{ Name = [pscustomobject]@{ Value = 'cores' }; Limit = 4; CurrentValue = 0 }
     [pscustomobject]@{ Name = [pscustomobject]@{ Value = 'standardBsv2Family' }; Limit = $(if ($env:SKYCRAFT_STUB_SKU -eq 'noquota') { 0 } else { 4 }); CurrentValue = 0 }
 }
+function Get-AzLocation { [CmdletBinding()] param() [pscustomobject]@{ Location = 'polandcentral'; DisplayName = 'Poland Central' } }
 function Get-AzRecoveryServicesAsrJob { [CmdletBinding()] param($Job) $Job }
 function Start-AzRecoveryServicesAsrTestFailoverJob { [CmdletBinding()] param($ReplicationProtectedItem, $Direction, $AzureVMNetworkId) New-StubJob -Name 'Start-AzRecoveryServicesAsrTestFailoverJob' }
 function Start-AzRecoveryServicesAsrTestFailoverCleanupJob { [CmdletBinding()] param($ReplicationProtectedItem, $Comment) New-StubJob -Name 'Start-AzRecoveryServicesAsrTestFailoverCleanupJob' }
@@ -370,6 +372,24 @@ function Start-AzRecoveryServicesAsrTestFailoverCleanupJob { [CmdletBinding()] p
 
 AfterAll {
     if ($script:StubDir) { Remove-Item -LiteralPath $script:StubDir -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+Describe 'Lab 5.2 Enable-SiteRecovery.ps1 - two regions (#387)' {
+    It 'stops before any Azure call when both regions are the same' {
+        $env:SKYCRAFT_LOCATION = 'northeurope'
+        try { $run = Invoke-EnableScript -Stub $script:Stub } finally { Remove-Item Env:SKYCRAFT_LOCATION }
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Match 'both northeurope'
+        $run.Calls | Should -BeNullOrEmpty
+    }
+
+    It 'names the source fabric after the configured region and gives it the display name Azure lists' {
+        $env:SKYCRAFT_LOCATION = 'polandcentral'
+        try { $run = Invoke-EnableScript -Stub $script:Stub } finally { Remove-Item Env:SKYCRAFT_LOCATION }
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Calls | Should -Contain 'Fabric:asr-a2a-polandcentral in Poland Central'
+        $script:Fresh.Calls | Should -Contain 'Fabric:asr-a2a-swedencentral in Sweden Central'
+    }
 }
 
 Describe 'Lab 5.2 Enable-SiteRecovery.ps1 - test harness' {

@@ -42,7 +42,7 @@
 
 .PARAMETER Location
     Location of the managed identity of Inherit-Project-Tag (the guide's "System assigned
-    identity location"). Default: swedencentral.
+    identity location"). Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER ApplyLocks
     Also apply the CanNotDelete locks of Steps 1.3.11 and 1.3.13 (lock-no-delete-prod,
@@ -69,8 +69,8 @@ param(
     [string]$Owner = 'mbiszczanik',
 
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [switch]$ApplyLocks,
 
@@ -231,9 +231,9 @@ if (-not $WhatIf) {
     }
 }
 
-$plan = if ($null -ne $assignments) { @(Get-LabPolicyAssignmentPlan -Assignment $assignments -SubscriptionId $SubscriptionId) } else { $null }
+$plan = if ($null -ne $assignments) { @(Get-LabPolicyAssignmentPlan -Assignment $assignments -SubscriptionId $SubscriptionId -Location $Location) } else { $null }
 
-foreach ($policy in Get-LabPolicyAssignmentSpec) {
+foreach ($policy in Get-LabPolicyAssignmentSpec -Location $Location) {
     if ($WhatIf) {
          Write-Host "WHATIF: Would assign policy $($policy.Name)" -ForegroundColor Yellow
          continue

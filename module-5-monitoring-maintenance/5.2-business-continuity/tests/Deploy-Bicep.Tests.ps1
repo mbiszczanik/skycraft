@@ -188,7 +188,7 @@ function Get-AzResource {
 
 function New-AzSubscriptionDeployment {
     [CmdletBinding()]
-    param([string]$Name, [string]$Location, [string]$TemplateFile, [string]$parWorkspaceId, [string]$parBackupManagementServicePrincipalId, [string]$parKeyVaultName)
+    param([string]$Name, [string]$Location, [string]$TemplateFile, [string]$parLocation, [string]$parSecondaryLocation, [string]$parWorkspaceId, [string]$parBackupManagementServicePrincipalId, [string]$parKeyVaultName)
     Write-StubCall 'New-AzSubscriptionDeployment'
     $outputs = @{}
     foreach ($pair in @{ outRsvId = '/stub/rsv'; outBvId = '/stub/bv'; outBvPrincipalId = 'stub-principal'; outSnapshotRgName = 'stub-rpc1-rg'

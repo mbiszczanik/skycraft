@@ -8,7 +8,7 @@ VERSION: 1.0.0
 
 using '../main.bicep'
 
-param parLocation = 'swedencentral'
+param parLocation = readEnvironmentVariable('SKYCRAFT_LOCATION', 'swedencentral')
 param parEnvironment = 'dev'
 param parResourceGroupName = 'dev-skycraft-swc-rg'
 param parVnetName = 'dev-skycraft-swc-vnet'

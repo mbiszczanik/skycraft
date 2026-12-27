@@ -17,11 +17,11 @@ targetScope = 'subscription'
 param parApplyLocks bool = false
 
 @description('Deployment region; the location of the policy assignments and of the managed identity of Inherit-Project-Tag')
-@allowed([
-  'swedencentral'
-  'northeurope'
-])
 param parLocation string = 'swedencentral'
+
+@description('Regions the Restrict-Azure-Regions policy allows: the two the labs deploy to')
+@minLength(1)
+param parAllowedLocations array = ['swedencentral', 'northeurope']
 
 @description('Resource owner tag value')
 @minLength(1)
@@ -69,12 +69,12 @@ var varTagsPlatform = {
   Owner: parOwner
 }
 
-// Fixed list covering every region Lab 1.2 allows, so the Deny policy can never exclude
-// the region the existing resource groups live in (independent of the deployment region).
-var varAllowedLocations = [
-  'swedencentral'
-  'northeurope'
-]
+// The policy's texts name the course's own regions as the Portal does, any other by its id.
+var varRegionNames = {
+  swedencentral: 'Sweden Central'
+  northeurope: 'North Europe'
+}
+var varAllowedLocationNames = map(parAllowedLocations, region => varRegionNames[?region] ?? region)
 
 // Contributor: the role Inherit-Project-Tag's definition lists in roleDefinitionIds.
 var varContributorRoleId = '/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c'
@@ -253,15 +253,15 @@ module modAllowedLocationsPolicy 'br/public:avm/res/authorization/policy-assignm
     policyDefinitionId: '/providers/Microsoft.Authorization/policyDefinitions/e56962a6-4747-49cd-b67b-bf8b01975c4c'
     definitionVersion: '1.*.*'
     displayName: 'Restrict-Azure-Regions'
-    description: 'Resources can only be created in Sweden Central and North Europe'
+    description: 'Resources can only be created in ${join(varAllowedLocationNames, ' and ')}'
     parameters: {
       listOfAllowedLocations: {
-        value: varAllowedLocations
+        value: parAllowedLocations
       }
     }
     nonComplianceMessages: [
       {
-        message: 'Resources must be deployed to Sweden Central or North Europe regions only'
+        message: 'Resources must be deployed to ${join(varAllowedLocationNames, ' or ')} regions only'
       }
     ]
   }

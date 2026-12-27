@@ -118,7 +118,8 @@ $aprName        = 'skycraft-backup-critical-apr'
 # Azure Site Recovery target (Step 5.2.6): main.bicep creates the group and vault, or the learner does.
 $asrVm          = 'dev-skycraft-swc-world-vm'
 $asrRgName      = 'platform-skycraft-neu-asr-rg'
-$asrLocation    = 'northeurope'
+$location       = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
+$asrLocation    = ($env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope')
 $asrTags        = @('Project', 'Environment', 'CostCenter', 'Owner')
 $actionGroupName = 'skycraft-ops-ag'
 # Built-in ids, the same in every tenant: the Backup Management Service app and Key Vault Administrator.
@@ -246,9 +247,9 @@ Invoke-Test "RSV '$rsvName' exists" {
     return ($null -ne $rsv -and $rsv.Name -eq $rsvName)
 }
 
-Invoke-Test "RSV location is swedencentral" {
+Invoke-Test "RSV location is $location" {
     if (-not $rsv) { return $false }
-    return ($rsv.Location -eq 'swedencentral')
+    return ($rsv.Location -eq $location)
 }
 
 Invoke-Test "RSV storage redundancy is LocallyRedundant" {
@@ -507,9 +508,9 @@ Invoke-Test "Backup Vault '$bvName' exists" {
     return ($null -ne $bv -and $bv.Name -eq $bvName)
 }
 
-Invoke-Test "Backup Vault location is swedencentral" {
+Invoke-Test "Backup Vault location is $location" {
     if (-not $bv) { return $false }
-    return ($bv.Location -eq 'swedencentral')
+    return ($bv.Location -eq $location)
 }
 
 Invoke-Test "Backup Vault storage type is LocallyRedundant" {
@@ -720,7 +721,7 @@ Write-Host "[Azure Site Recovery]" -ForegroundColor Yellow
 
 $asrRg = Get-AzResourceGroup -Name $asrRgName -ErrorAction SilentlyContinue
 
-Invoke-Test "Target group '$asrRgName' exists in North Europe" {
+Invoke-Test "Target group '$asrRgName' exists in $asrLocation" {
     return ($null -ne $asrRg -and $asrRg.Location -eq $asrLocation)
 }
 

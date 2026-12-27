@@ -87,7 +87,8 @@ $script:cleanupFailures = 0
 
 # Configuration
 $networkWatcherRg      = 'NetworkWatcherRG'
-$networkWatcherName    = 'NetworkWatcher_swedencentral'
+$location              = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
+$networkWatcherName    = "NetworkWatcher_$location"
 $connectionMonitorName = 'skycraft-hub-spoke-cm'
 # Explicit api-versions for the raw ARM calls (#452).
 $connectionMonitorApiVersion = '2024-05-01'
@@ -95,7 +96,6 @@ $vmExtensionApiVersion       = '2024-07-01'
 $dataCollectionApiVersion    = '2023-03-11'   # NWTA-* rules and endpoints
 $flowLogName           = 'prod-skycraft-swc-vnet-flowlog'
 $platformRg            = 'platform-skycraft-swc-rg'
-$location              = 'swedencentral'
 
 # VMs Deploy-Bicep.ps1 can pick as connection monitor endpoints. Only used as a
 # fallback when the connection monitor is already gone and its endpoints — the

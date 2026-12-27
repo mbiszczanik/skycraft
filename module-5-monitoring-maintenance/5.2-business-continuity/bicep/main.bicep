@@ -14,8 +14,10 @@ targetScope = 'subscription'
 *******************/
 
 @description('Location for all resources')
-@allowed(['swedencentral', 'northeurope'])
 param parLocation string = 'swedencentral'
+
+@description('Region of the Azure Site Recovery target; Lab 1.3 must allow it')
+param parSecondaryLocation string = 'northeurope'
 
 @description('Environment tag value applied to all BCDR resources')
 @allowed(['Platform', 'Development', 'Production'])
@@ -51,10 +53,9 @@ var varCommonTags = {
 var varPlatformRgName = 'platform-skycraft-swc-rg'
 var varRsvName = 'platform-skycraft-swc-rsv'
 var varBvName = 'platform-skycraft-swc-bv'
-// Azure Site Recovery target: one tagged group in North Europe (an allowed region of Lab 1.3) for the
+// Azure Site Recovery target: one tagged group in the secondary region (allowed by Lab 1.3) for the
 // vault, the cache storage account, the target VNet and the replica disks. Site Recovery's own default
 // groups are created without tags and Require-Environment-Tag-RG denies them (issue #366).
-var varAsrLocation = 'northeurope'
 var varAsrRgName = 'platform-skycraft-neu-asr-rg'
 var varAsrVaultName = 'platform-skycraft-neu-asr-rsv'
 var varRsvDiagName = 'rsv-backup-reports-diag'
@@ -238,7 +239,7 @@ module modAsrResourceGroup 'br/public:avm/res/resources/resource-group:0.4.4' = 
   name: 'bcdr-asr-rg-deployment'
   params: {
     name: varAsrRgName
-    location: varAsrLocation
+    location: parSecondaryLocation
     tags: varCommonTags
   }
 }
@@ -251,7 +252,7 @@ module modAsrVault 'br/public:avm/res/recovery-services/vault:0.13.2' = {
   ]
   params: {
     name: varAsrVaultName
-    location: varAsrLocation
+    location: parSecondaryLocation
     tags: varCommonTags
     // Same lab-friction override as the backup vault (section 4.5).
     publicNetworkAccess: 'Enabled'
@@ -286,7 +287,7 @@ output outSnapshotRgSuffix string = varSnapshotRgSuffix
 @description('Resource ID of the alert processing rule')
 output outAlertProcessingRuleId string = modAlertProcessingRule.outputs.resourceId
 
-@description('Name of the Azure Site Recovery target resource group (North Europe)')
+@description('Name of the Azure Site Recovery target resource group')
 output outAsrRgName string = modAsrResourceGroup.outputs.name
 
 @description('Name of the Recovery Services vault in the Site Recovery target group')

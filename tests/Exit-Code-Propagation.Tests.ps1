@@ -673,6 +673,8 @@ Describe 'SkyCraft PowerShell - Exit-Lab tells the entry point of a pwsh -File p
             'Get-LabResourceOrFail'
             'Get-LabThrottleMessage'
             'Import-LabModule'
+            'Invoke-LabArmList'
+            'Invoke-LabArmRequest'
             'Invoke-LabCheck'
             'Invoke-LabRoleRetry'
             'Invoke-LabWithoutLock'

@@ -503,6 +503,8 @@ Prevent resource creation in unintended regions:
 
 - Open the **Allowed locations** list and tick **Sweden Central** and **North Europe**
 
+**Note**: If you set `SKYCRAFT_LOCATION` or `SKYCRAFT_SECONDARY_LOCATION` because your subscription does not allow Sweden Central or North Europe, tick your own two regions here instead. Otherwise this policy blocks every later lab.
+
 The list is a multi-select with a filter box; with both regions ticked, the field shows "2 selected".
 
 5. Click the **Non-compliance messages** tab and set:

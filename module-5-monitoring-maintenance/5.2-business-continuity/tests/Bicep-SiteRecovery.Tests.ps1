@@ -52,6 +52,7 @@ BeforeAll {
     function Resolve-TemplateValue {
         param($Value)
         if ($Value -is [string] -and $Value -match "^\[variables\('(?<name>[^']+)'\)\]$") { return $script:Template.variables[$Matches.name] }
+        if ($Value -is [string] -and $Value -match "^\[parameters\('(?<name>[^']+)'\)\]$") { return $script:Template.parameters[$Matches.name].defaultValue }
         $Value
     }
     function Read-Script { param([string]$Name) Get-Content -Raw -LiteralPath (Join-Path $script:LabRoot 'scripts' $Name) }
@@ -91,7 +92,7 @@ Describe 'Lab 5.2 main.bicep - Site Recovery target (#366)' {
     }
 
     It 'uses only Lab 1.3 allowed regions' {
-        $script:Template.variables.varAsrLocation | Should -BeIn @('swedencentral', 'northeurope')
+        $script:Template.parameters.parSecondaryLocation.defaultValue | Should -BeIn @('swedencentral', 'northeurope')
     }
 }
 

@@ -76,7 +76,7 @@ trap { Write-Host "[ERROR] $($_.Exception.Message)" -ForegroundColor Red; Exit-L
 # Script configuration
 $scriptPath     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $templatePath   = Join-Path $scriptPath '..\bicep\main.bicep'
-$location       = 'swedencentral'
+$location       = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 $platformRg     = 'platform-skycraft-swc-rg'
 $deploymentName = "lab51-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 
@@ -167,6 +167,7 @@ $deployParams = @{
     Name                        = $deploymentName
     Location                    = $location
     TemplateFile                = $templatePath
+    parLocation                 = $location
     parOpsEmail                 = $OpsEmail
     parProdVmResourceId         = $prodVmId
     parAgentVmResourceId        = $devVmId

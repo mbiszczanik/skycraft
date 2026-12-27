@@ -9,7 +9,7 @@ VERSION: 1.3.0
 using '../main.bicep'
 
 // Global parameters
-param parLocation = 'swedencentral'
+param parLocation = readEnvironmentVariable('SKYCRAFT_LOCATION', 'swedencentral')
 param parEnvironment = 'prod'
 param parProject = 'skycraft'
 

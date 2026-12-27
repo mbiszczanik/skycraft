@@ -13,7 +13,7 @@
     creating any resource groups.
 
 .PARAMETER Location
-    Azure region for all three resource groups. Defaults to 'Sweden Central'.
+    Azure region for all three resource groups. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER Owner
     Value of the Owner tag. Defaults to the same value as resource-groups.bicep's parOwner.
@@ -47,7 +47,7 @@ param(
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
-    [string]$Location = "Sweden Central",
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]

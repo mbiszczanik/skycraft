@@ -80,7 +80,7 @@ $prodRg         = 'prod-skycraft-swc-rg'
 $bvName         = 'platform-skycraft-swc-bv'
 $storageAccount = $ProdSaName
 $policyName     = 'SkyCraft-Blob-Policy'
-$location       = 'swedencentral'
+$location       = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 $retentionDays  = 30
 
 # What is wrong with a blob policy's ARM body for this lab: a vaulted rule, or no 30-day

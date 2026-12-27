@@ -124,7 +124,9 @@ trap { Write-Host "[ERROR] $($_.Exception.Message)" -ForegroundColor Red; Exit-L
 
 $scriptPath     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $templatePath   = Join-Path $scriptPath '..\bicep\main.bicep'
-$location       = 'swedencentral'
+$location       = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
+$secondaryLocation = ($env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope')
+if ($location -eq $secondaryLocation -and -not $SkipSiteRecovery) { throw "The first and the second region are both $location. Site Recovery needs two: set `$env:SKYCRAFT_SECONDARY_LOCATION to another region that your subscription allows." }
 $platformRg     = 'platform-skycraft-swc-rg'
 $workspaceName  = 'platform-skycraft-swc-law'
 # The auth VM is ADE-encrypted (Lab 3.2); the world VM is not.
@@ -295,6 +297,8 @@ $deployParams = @{
     Name           = $deploymentName
     Location       = $location
     TemplateFile   = $templatePath
+    parLocation    = $location
+    parSecondaryLocation = $secondaryLocation
     parWorkspaceId = $workspaceId
     parBackupManagementServicePrincipalId = $backupServicePrincipalId
     parKeyVaultName = $KeyVaultName

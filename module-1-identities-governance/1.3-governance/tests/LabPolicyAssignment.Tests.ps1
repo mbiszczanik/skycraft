@@ -105,6 +105,7 @@ Describe 'Lab 1.3 policy assignment lookup - the guide''s four assignments' {
         foreach ($spec in $script:Specs) {
             $module = [regex]::Match($bicep, "(?s)module \w+ 'br/public:avm/res/authorization/policy-assignment/sub-scope:[^']+' = if \(!contains\(parExistingPolicyAssignments, '$([regex]::Escape($spec.Name))'\)\) \{.*?\r?\n}\r?\n").Value
             $module | Should -Not -BeNullOrEmpty -Because "$($spec.Name) is deployed only when it does not exist under another name"
+            foreach ($word in 'and', 'or') { $module = $module.Replace("`${join(varAllowedLocationNames, ' $word ')}", "Sweden Central $word North Europe") }
             $module | Should -Match ([regex]::Escape("name: '$($spec.Name)'")) -Because $spec.Name
             $module | Should -Match ([regex]::Escape("displayName: '$($spec.DisplayName)'")) -Because $spec.Name
             $module | Should -Match ([regex]::Escape("policyDefinitionId: '$($spec.PolicyDefinitionId)'")) -Because $spec.Name
@@ -118,9 +119,9 @@ Describe 'Lab 1.3 policy assignment lookup - the guide''s four assignments' {
             foreach ($name in $spec.Parameter.Keys) {
                 $value = $spec.Parameter[$name]
                 if ($value -is [array]) {
-                    # The regions are a variable of the template.
-                    $module | Should -Match "${name}:\s*\{\s*value: varAllowedLocations" -Because $spec.Name
-                    $list = [regex]::Match($bicep, '(?s)var varAllowedLocations = \[(.*?)\]').Groups[1].Value
+                    # The regions are a parameter of the template.
+                    $module | Should -Match "${name}:\s*\{\s*value: parAllowedLocations" -Because $spec.Name
+                    $list = [regex]::Match($bicep, '(?s)param parAllowedLocations array = \[(.*?)\]').Groups[1].Value
                     @([regex]::Matches($list, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value }) | Should -Be $value
                 }
                 else {
@@ -351,7 +352,16 @@ Describe 'Lab 1.3 policy assignment lookup - the Modify assignment Inherit-Proje
         @(Get-LabPolicyAssignmentProblem -Assignment $old -Spec $script:Inherit) | Should -BeNullOrEmpty
     }
 
-    It 'checks no parameter or identity on the three Deny assignments' {
+    It 'names a configured region the Allowed locations assignment lacks, and accepts more regions than the lab''s (#387)' {
+        $regions = Get-AssignmentFixture -Name 'Restrict-Azure-Regions' -DisplayName 'Restrict-Azure-Regions'
+        $regions | Add-Member -NotePropertyName Parameter -NotePropertyValue ([pscustomobject]@{ listOfAllowedLocations = [pscustomobject]@{ value = @('swedencentral', 'northeurope', 'westeurope') } })
+        @(Get-LabPolicyAssignmentProblem -Assignment $regions -Spec $script:Specs[3]) | Should -BeNullOrEmpty
+        $env:SKYCRAFT_LOCATION = 'polandcentral'
+        try { $spec = @(Get-LabPolicyAssignmentSpec)[3] } finally { Remove-Item Env:SKYCRAFT_LOCATION }
+        @(Get-LabPolicyAssignmentProblem -Assignment $regions -Spec $spec) | Should -Be @("parameter listOfAllowedLocations is 'swedencentral, northeurope, westeurope', without polandcentral")
+    }
+
+    It 'checks no parameter or identity on the two tag Deny assignments' {
         $enforce = Get-AssignmentFixture -Name 'Enforce-Project-Tag' -DisplayName 'Enforce Project Tag Value'
         @(Get-LabPolicyAssignmentProblem -Assignment $enforce -Spec $script:Tag) | Should -BeNullOrEmpty
     }

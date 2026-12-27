@@ -17,7 +17,7 @@
     (Project, Environment, CostCenter, Owner), and the hub resources are tagged Platform.
 
 .PARAMETER Location
-    The Azure region deployment target. Default: 'swedencentral'
+    The Azure region deployment target. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER ProdResourceGroup
     The production resource group name. Default: 'prod-skycraft-swc-rg'
@@ -62,8 +62,8 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'ProdVnetName', Justification = 'Used as -VnetName in Set-SubnetSecurity calls; PSSA nested-scope false positive.')]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]

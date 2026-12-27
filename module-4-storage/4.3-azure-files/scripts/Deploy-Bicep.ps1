@@ -5,7 +5,7 @@
     Deploys the Storage Account and File Services required for Azure Files lab.
     Targets the Production environment by default to demonstrate GRS and protection features.
 .PARAMETER Location
-    Azure region for deployment. Default: swedencentral.
+    Azure region for deployment. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 .PARAMETER Environment
     Target environment (prod, dev, platform). Default: prod.
 .PARAMETER StorageAccountName
@@ -31,8 +31,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateSet('prod', 'dev', 'platform')]

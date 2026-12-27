@@ -369,7 +369,7 @@ Write-Host "`n=== 5. Validating region and tags ===" -ForegroundColor Cyan
 # Every create step sets the region and the SkyCraft tags (Owner is the learner's own, so it is not
 # compared). A resource that sections 1-3 did not find is not reported again here.
 $expectedEnvironmentTag = @{ dev = 'Development'; prod = 'Production'; platform = 'Platform' }[$Environment]
-$allowedRegions = @('swedencentral', 'northeurope')
+$allowedRegions = @(($env:SKYCRAFT_LOCATION ?? 'swedencentral'), ($env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope'))
 $labResources = @(
     @{ Type = 'Microsoft.ContainerRegistry/registries';      Name = $AcrName }
     @{ Type = 'Microsoft.ContainerInstance/containerGroups'; Name = $AciName }
@@ -385,7 +385,7 @@ try {
         if ("$($resource.Location)" -in $allowedRegions) {
             Write-Host "  - $($expected.Name): region $($resource.Location)" -ForegroundColor Green
         } else {
-            Write-Host "  - [FAIL] $($expected.Name) is in '$($resource.Location)' (Expected: swedencentral, or northeurope as in Troubleshooting Issue 1)" -ForegroundColor Red
+            Write-Host "  - [FAIL] $($expected.Name) is in '$($resource.Location)' (Expected: $($allowedRegions[0]), or $($allowedRegions[1]) as in Troubleshooting Issue 1)" -ForegroundColor Red
             $failCount++
         }
 

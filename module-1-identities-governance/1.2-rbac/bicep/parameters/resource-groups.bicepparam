@@ -8,4 +8,4 @@ VERSION: 0.1.0
 
 using '../resource-groups.bicep'
 
-param parLocation = 'swedencentral'
+param parLocation = readEnvironmentVariable('SKYCRAFT_LOCATION', 'swedencentral')

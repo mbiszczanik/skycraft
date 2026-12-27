@@ -14,10 +14,6 @@ targetScope = 'subscription'
 *******************/
 
 @description('Location for the load balancers (DNS zones are global)')
-@allowed([
-  'swedencentral'
-  'northeurope'
-])
 param parLocation string = 'swedencentral'
 
 @description('Resource owner tag value')

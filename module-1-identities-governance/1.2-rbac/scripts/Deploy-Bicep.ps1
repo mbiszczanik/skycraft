@@ -28,7 +28,7 @@
     second one beside it (guide Troubleshooting, Issue 6).
 
 .PARAMETER Location
-    Azure region for deployment. Default: swedencentral.
+    Azure region for deployment. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER IncludeRoleAssignments
     Also deploys role-assignments.bicep after the resource groups. Requires Lab 1.1's users and
@@ -70,8 +70,8 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [switch]$IncludeRoleAssignments,
 
@@ -297,6 +297,7 @@ try {
         Name         = $deploymentName
         Location     = $Location
         TemplateFile = $templateFile
+        parLocation  = $Location
         ErrorAction  = 'Stop'
     }
 

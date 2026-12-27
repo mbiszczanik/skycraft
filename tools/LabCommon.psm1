@@ -993,7 +993,7 @@ function Get-LabNameUnavailableReason {
         [string]$Name,
 
         [Parameter()]
-        [string]$Location = 'swedencentral',
+        [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
         [Parameter()]
         [string]$SubscriptionId
@@ -1069,7 +1069,7 @@ function Test-LabGlobalName {
         [bool]$Owned,
 
         [Parameter()]
-        [string]$Location = 'swedencentral'
+        [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
     )
 
     $spec = $script:LabGlobalNameKinds[$Kind]
@@ -1612,6 +1612,8 @@ $script:LabSubscriptionLabelPattern = "(?i)(\bsubscription\b[^\r\n(]{0,80}\()$($
 # with object id '<id>' does not have authorization ...".
 $script:LabAuthorizationClientPattern = "(?i)(\bclient\s+['""])[^'""\r\n]+(['""]\s+with\s+object\s+id\s+['""]?)$($script:LabGuid)\b"
 $script:LabScriptPathPattern = '[/\\](module-[^/\\]+[/\\][^/\\]+[/\\]scripts|tools)[/\\][^/\\]+$'
+# This repository's own scripts folder, by full path: a learner's other 'scripts' folders stay untouched.
+$script:RepositoryScriptDirectory = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../scripts'))
 
 function Protect-LabText {
     [CmdletBinding()]
@@ -1650,7 +1652,8 @@ function Write-Host {
     $parameter = @{}
     foreach ($name in $PSBoundParameters.Keys) { $parameter[$name] = $PSBoundParameters[$name] }
     $caller = [string](Get-PSCallStack | Select-Object -Skip 1 -First 1).ScriptName
-    if ($caller -match $script:LabScriptPathPattern -and $PSBoundParameters.ContainsKey('Object')) {
+    $isLabScript = $caller -match $script:LabScriptPathPattern -or [System.IO.Path]::GetDirectoryName($caller) -eq $script:RepositoryScriptDirectory
+    if ($isLabScript -and $PSBoundParameters.ContainsKey('Object')) {
         $joiner = if ($PSBoundParameters.ContainsKey('Separator')) { [string]$Separator } else { ' ' }
         $parameter['Object'] = Protect-LabText -Text (@($Object | ForEach-Object { "$_" }) -join $joiner)
         $parameter.Remove('Separator')
@@ -1943,4 +1946,4 @@ function Test-LabBlobRestoreConflict {
     return $true
 }
 
-Export-ModuleMember -Function Reset-LabCheckCount, Get-LabCheckCount, Skip-LabCheck, Invoke-LabCheck, Get-LabResourceOrFail, Assert-LabSubscription, Invoke-LabRoleRetry, Write-LabWhatIfResult, Write-Host, Protect-LabText, Exit-Lab, Get-LabBuiltInRoleId, Get-LabGraphSignInHint, Get-LabArmRoleAssignment, New-LabArmRoleAssignment, Remove-LabArmRoleAssignment, Get-LabArmBudget, Remove-LabArmBudget, Import-LabModule, Write-LabDeploymentOutput, Get-LabNameUnavailableReason, Test-LabGlobalName, Get-LabThrottleMessage, Get-LabDeploymentErrorText, Get-LabDnsLink, Remove-LabDnsLink, Invoke-LabWithoutLock, Get-LabDiagnosticResourceId, Get-LabResourceDiagnosticSetting, Remove-LabResourceDiagnosticSetting, Test-LabBlobRestoreConflict
+Export-ModuleMember -Function Reset-LabCheckCount, Get-LabCheckCount, Skip-LabCheck, Invoke-LabCheck, Get-LabResourceOrFail, Assert-LabSubscription, Invoke-LabRoleRetry, Write-LabWhatIfResult, Write-Host, Protect-LabText, Exit-Lab, Get-LabBuiltInRoleId, Get-LabGraphSignInHint, Get-LabArmRoleAssignment, New-LabArmRoleAssignment, Remove-LabArmRoleAssignment, Invoke-LabArmRequest, Invoke-LabArmList, Get-LabArmBudget, Remove-LabArmBudget, Import-LabModule, Write-LabDeploymentOutput, Get-LabNameUnavailableReason, Test-LabGlobalName, Get-LabThrottleMessage, Get-LabDeploymentErrorText, Get-LabDnsLink, Remove-LabDnsLink, Invoke-LabWithoutLock, Get-LabDiagnosticResourceId, Get-LabResourceDiagnosticSetting, Remove-LabResourceDiagnosticSetting, Test-LabBlobRestoreConflict

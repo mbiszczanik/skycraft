@@ -71,6 +71,8 @@ Import-Module (Join-Path $PSScriptRoot '../../../tools/LabCommon.psm1') -Force -
 # A terminating error under Stop ends the script through Exit-Lab, so a re-run at the prompt sees exit 1 (#398).
 trap { Write-Host "[ERROR] $($_.Exception.Message)" -ForegroundColor Red; Exit-Lab -FailureCount 1 }
 
+$location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
+
 Write-Host "=== Lab 4.1: Validate Storage Accounts ===" -ForegroundColor Cyan
 Write-Host ""
 
@@ -179,8 +181,8 @@ foreach ($env in $envsToTest) {
     
     # Test location
     Test-Condition `
-        -Description "Location is swedencentral" `
-        -Condition ($sa.PrimaryLocation -eq 'swedencentral') `
+        -Description "Location is $location" `
+        -Condition ($sa.PrimaryLocation -eq $location) `
         -FailMessage "Actual: $($sa.PrimaryLocation)" | Out-Null
     
     # Test security settings

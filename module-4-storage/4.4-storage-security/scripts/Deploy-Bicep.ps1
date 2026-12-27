@@ -27,7 +27,7 @@
     The script prints your public IP address when it detects it: do not paste its output into a
     public issue.
 .PARAMETER Location
-    Azure region for deployment. Default: swedencentral.
+    Azure region for deployment. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 .PARAMETER Environment
     Target environment (prod or dev). Default: prod.
     platform is not supported: the hub VNet has no workload subnet to allow through
@@ -66,8 +66,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateSet('prod', 'dev')]

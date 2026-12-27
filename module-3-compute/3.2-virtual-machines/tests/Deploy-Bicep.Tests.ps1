@@ -53,7 +53,7 @@ function Get-AzApplicationSecurityGroup { [CmdletBinding()] param([string]$Name,
 function Get-AzResource { [CmdletBinding()] param([string]$ResourceGroupName, [string]$ResourceType, [string]$Name, [string]$ApiVersion) [pscustomobject]@{ Name = $Name } }
 function New-AzSubscriptionDeployment {
     [CmdletBinding()]
-    param([string]$Name, [string]$Location, [string]$TemplateFile, [string]$parEnvironment, [string]$parVmSize,
+    param([string]$Name, [string]$Location, [string]$TemplateFile, [string]$parLocation, [string]$parEnvironment, [string]$parVmSize,
         [string]$parEncryptionStrategy, [string]$parKeyVaultName, [securestring]$parSshPublicKey)
     Add-Content -LiteralPath $env:SKYCRAFT_STUB_LOG -Value "New-AzSubscriptionDeployment:${parVmSize}:$parEncryptionStrategy"
     [pscustomobject]@{ ProvisioningState = 'Succeeded'; Outputs = @{} }
