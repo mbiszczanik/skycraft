@@ -56,7 +56,7 @@ The scripts themselves are the smaller part: in a full run in December 2026, Sta
 
 > **Platform wait**: the first `Heartbeat` row of Stage 4 can take 5 to 85 minutes to arrive in a new workspace. That wait is Azure's and is not in the 4 hours. Write the runbook (Stage 5) while you wait.
 
-**Cost**: the platform costs about 8 EUR for each full day it exists, by the daily figures in the lab guides, plus the logs it collects. Do the capstone in one day and finish with Stage 6.
+**Cost**: the platform costs about 8 EUR for each full day it exists, by the daily figures in the lab guides, plus the logs it collects. The same full run cost at most 0.73 EUR: it stood for about two hours and was cleaned up at once. Yours stands longer and costs more. Do the capstone in one day and finish with Stage 6.
 
 ---
 
