@@ -55,7 +55,7 @@ After Module 5, the [Capstone](./capstone/capstone-guide.md) (4 hours, on top of
 | --- | --- |
 | **Pay-As-You-Go** | Yes, over several versions of the course. |
 | **Free Trial** | Yes. Lab 3.4 needed `-PlanSku P0v3`, and at times Azure refused every App Service plan ([details](module-3-compute/3.4-app-service/lab-guide-3.4.md)). |
-| **Azure for Students** | No. Azure can limit its regions and VM sizes, so some labs may fail ([#387](https://github.com/mbiszczanik/skycraft/issues/387)). |
+| **Azure for Students** | No. Azure can limit its regions and VM sizes, so some labs may fail. Read [Azure for Students](docs/azure-for-students.md) first: who may use it, what to change and what it costs. |
 
 Any subscription can lack quota for a default size. The deployment scripts of Lab 3.2 (`-VmSize`) and Lab 3.4 (`-PlanSku`) then take another one.
 
@@ -73,7 +73,7 @@ Any subscription can lack quota for a default size. The deployment scripts of La
 
 3. On Azure for Students, turn on the student profile in each new PowerShell session <p>
    `$env:SKYCRAFT_PROFILE = 'Student'`<p>
-   The deployment scripts then create smaller and cheaper resources: two dev VMs of `Standard_B2als_v2` without availability zones (Lab 3.2), App Service plan S1 (Lab 3.4), no Azure Bastion Basic (Lab 2.2) and no Site Recovery replication (Lab 5.2, which still needs a second region that your subscription allows). It changes only the scripts, not the Portal steps, and it was not checked on a student subscription yet.
+   The deployment scripts then create only what a student subscription can usually run: two dev VMs of `Standard_B2als_v2` without availability zones (Lab 3.2), App Service plan S1 (Lab 3.4), no Azure Bastion Basic (Lab 2.2) and no Site Recovery replication (Lab 5.2, which still needs a second region that your subscription allows). It changes only the scripts, not the Portal steps, and it was not checked on a student subscription yet.
 
 4. Follow Lab instructions
 

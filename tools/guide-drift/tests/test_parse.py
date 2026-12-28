@@ -1518,7 +1518,7 @@ class RoleWordTests(unittest.TestCase):
                                   / "lab-guide-1.2.md")
         roles = {item["line"]: item["roles"] for step in guide["steps"] if step["id"] == "1.2.10" for item in step["items"]
                  if "roles" in item}
-        self.assertEqual(roles, {462: ["tab"], 463: ["button"]})
+        self.assertEqual(roles, {464: ["tab"], 465: ["button"]})
 
 
 class NextToItemTests(unittest.TestCase):

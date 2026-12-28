@@ -180,7 +180,7 @@ if ($subscription.state -ne 'Enabled') { Write-CheckResult FAIL "The subscriptio
 elseif ($quotaId -like 'DreamSpark*') { Write-CheckResult FAIL 'Azure for Students Starter has no credit for virtual machines. The course does not support it.' }
 elseif ($isStudent) { Write-CheckResult WARN 'Azure for Students: 100 USD for 12 months. The labs were not checked on it. Do not leave Azure Bastion, the App Service plan or the VMs running.' }
 else { Write-CheckResult PASS 'The subscription is enabled.' }
-if ($studentProfile) { Write-CheckResult PASS 'The student profile is on: smaller and cheaper resources, dev VMs only, no availability zones.' }
+if ($studentProfile) { Write-CheckResult PASS 'The student profile is on: dev VMs only, no availability zones, no Azure Bastion, no Site Recovery.' }
 elseif ($env:SKYCRAFT_PROFILE) { Write-CheckResult FAIL "SKYCRAFT_PROFILE is '$($env:SKYCRAFT_PROFILE)'. The lab scripts know only 'Student' and ignore any other value." }
 elseif ($isStudent) { Write-CheckResult WARN "The student profile is off. Turn it on in each new session, before you run a lab script: `$env:SKYCRAFT_PROFILE = 'Student'" }
 
