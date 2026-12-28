@@ -26,3 +26,6 @@
 
 # Git hooks run under sh, also on Windows - always LF (issue #303).
 tools/git-hooks/* text eol=lf
+
+# Copied to a Linux VM as it is - always LF.
+capstone/azerothcore/scripts/*.yml text eol=lf
