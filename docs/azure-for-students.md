@@ -43,6 +43,7 @@ The student profile changes what the deployment scripts create:
 
 | Lab | With the student profile |
 | --- | --- |
+| 2.1, 3.1 | New public IP addresses without availability zones |
 | 2.2 | No Azure Bastion Basic |
 | 3.2 | The two dev VMs only, size `Standard_B2als_v2`, no availability zones |
 | 3.4 | App Service plan S1 instead of P0V4. The price is the same; S1 is an older size that more subscriptions can get |

@@ -51,8 +51,7 @@ You'll set up the following identity structure in Microsoft Entra ID:
 ## ✅ Prerequisites
 
 - [ ] Azure Portal access
-- [ ] Global Administrator or User Administrator role
-- [ ] A tenant where you hold that role (see Tenant requirements below)
+- [ ] Global Administrator or User Administrator role in your tenant (see Tenant requirements below)
 - [ ] Understanding of user vs. group concepts
 - [ ] Only for the scripts in `scripts/` and the checklist commands (the Portal steps need none): PowerShell 7 with the Microsoft Graph modules `Microsoft.Graph.Authentication`, `Microsoft.Graph.Users`, `Microsoft.Graph.Groups`, `Microsoft.Graph.Identity.DirectoryManagement` and `Microsoft.Graph.Identity.SignIns`. Install them for your account:
 
