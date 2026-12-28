@@ -30,7 +30,7 @@ $RepoRoot  = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 # standards as tooling inside it (issue #116).
 Import-Module (Join-Path $PSScriptRoot 'Support/RepoFiles.psm1') -Force -Verbose:$false
 $AllScripts = Get-RepoFile -Root $RepoRoot -Filter '*.ps1' |
-              Where-Object { (($_.FullName.Substring($RepoRoot.Length + 1)) -replace '\\', '/') -match '^(module-\d.*/)?(scripts|tools)/' }
+              Where-Object { (($_.FullName.Substring($RepoRoot.Length + 1)) -replace '\\', '/') -match '^((module-\d|capstone/).*/)?(scripts|tools)/' }
 
 $ScriptCases = $AllScripts | ForEach-Object {
     @{ file = $_.FullName.Substring($RepoRoot.Length + 1); path = $_.FullName }
@@ -199,7 +199,7 @@ Describe 'SkyCraft PowerShell - deploy scripts preview with a real what-if' {
 
     It "'<file>' calls the ARM what-if API inside its -WhatIf branch" -ForEach $DeployBicepCases {
         $whatIfBody | Should -Not -BeNullOrEmpty -Because 'the script must branch on its own $WhatIf switch'
-        $whatIfBody | Should -Match 'Get-AzSubscriptionDeploymentWhatIfResult' -Because 'a what-if that prints a message and exits previews nothing (#74)'
+        $whatIfBody | Should -Match 'Get-Az(Subscription|ResourceGroup)DeploymentWhatIfResult' -Because 'a what-if that prints a message and exits previews nothing (#74)'
     }
 
     It "'<file>' deploys nothing from its -WhatIf branch" -ForEach $DeployBicepCases {

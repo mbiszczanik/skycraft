@@ -35,7 +35,7 @@ Transform abstract cloud concepts into **tangible hands-on experience** by build
 | **4**        | Implement and Manage Storage              | 8     | 15-20%      |
 | **5**        | Monitor and Maintain Azure Resources      | 6     | 10-15%      |
 
-After Module 5, the [Capstone](./capstone/capstone-guide.md) (4 hours, on top of the 42) rebuilds the platform from an empty subscription with the code of the labs. Exam preparation is integrated throughout the modules. All hours are estimates, not measured times.
+After Module 5, the [Capstone](./capstone/capstone-guide.md) (4 hours, on top of the 42) rebuilds the platform from an empty subscription with the code of the labs; an [optional part 2](./capstone/azerothcore/azerothcore-guide.md) runs a real game server on it. Exam preparation is integrated throughout the modules. All hours are estimates, not measured times.
 
 ---
 

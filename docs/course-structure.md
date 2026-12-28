@@ -271,3 +271,4 @@
 - Deploy monitoring and prove with collected telemetry that the platform is alive
 - Write a one-page runbook
 - Remove everything and show that nothing is left
+- Optional, 1.5 hours more: [run an AzerothCore game server](../capstone/azerothcore/azerothcore-guide.md) on the two dev VMs

@@ -36,6 +36,8 @@ Three things to know before you start:
 - Lab 3.1 builds the dev network and load balancer that Labs 2.1 and 2.3 already give you, so the capstone leaves it out.
 - Left out because each adds 45 minutes to 2 hours of waiting: disk encryption (Lab 3.2), backup and Site Recovery (Lab 5.2).
 
+**Optional part 2**: after Stage 3 you can [run a real game server](./azerothcore/azerothcore-guide.md) on the two virtual machines (1.5 hours more). If you plan to, read its Step 1 before Stage 3, because it recommends another VM size.
+
 **Manual steps**: signing in, creating the SSH key and writing the runbook. Everything else is code from this repository.
 
 ---
