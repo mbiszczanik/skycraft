@@ -11,7 +11,8 @@
     anything reached one.
 
     Covered: the switch off, both second runs passing, the second Deploy failing, the second Test
-    failing, a failed first run, and -DryRun. A finding must leave the phase status, its
+    failing, a second run that creates or removes a resource, a resource list that cannot be read, a
+    failed first run, and -DryRun. A finding must leave the phase status, its
     dependents and the exit code as they were.
 
 .EXAMPLE
@@ -73,6 +74,7 @@ BeforeAll {
     SoftDeleteGuards = @()
     CompileOnly = @()
     Teardowns = @()
+    ResidualSweep = @{ ResourceGroups = @('lab-rg') }
 }
 '@
 
@@ -96,8 +98,17 @@ BeforeAll {
         @{ Runner = $runner; Seen = $seen; Arguments = $args2 }
     }
 
+    function New-FakeResource {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSUseShouldProcessForStateChangingFunctions", "", Justification = "Builds an in-memory fake.")]
+        [CmdletBinding()]
+        param([string[]]$Name, [string]$Group = 'lab-rg')
+        foreach ($one in $Name) {
+            [pscustomobject]@{ ResourceGroupName = $Group; ResourceId = "/subscriptions/fixture-subscription/resourceGroups/$Group/providers/T/x/$one" }
+        }
+    }
+
     function Invoke-FixtureCycle {
-        param([hashtable]$Fake, [switch]$IdempotencePass, [switch]$DryRun)
+        param([hashtable]$Fake, [switch]$IdempotencePass, [switch]$DryRun, [scriptblock]$ResourceProbe = { New-FakeResource 'vm-1' })
         $name = [guid]::NewGuid().ToString('N')
         $paths = @{
             LogDirectory = (Join-Path $script:Scratch "logs-$name")
@@ -107,7 +118,7 @@ BeforeAll {
             StatePath    = (Join-Path $script:Scratch "state-$name.json")
         }
         $result = & $script:InvokeCycle -SubscriptionId 'fixture-subscription' -ManifestPath $script:ManifestPath `
-            -PhaseRunner $Fake.Runner -PreflightRunner { @() } -ContextProbe $script:GoodContext `
+            -PhaseRunner $Fake.Runner -PreflightRunner { @() } -ContextProbe $script:GoodContext -ResourceProbe $ResourceProbe `
             -Yes -SkipCleanup -IdempotencePass:$IdempotencePass -DryRun:$DryRun @paths
         $exit = $LASTEXITCODE
         $lines = if (Test-Path -LiteralPath $paths.ResultsPath) { @(Get-Content -LiteralPath $paths.ResultsPath | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
@@ -191,7 +202,7 @@ Describe 'Idempotence pass on, both second runs exit 0' {
         $alpha.DeployExitCode | Should -Be 0
         $alpha.TestExitCode   | Should -Be 0
         $script:Run.Report | Should -Match '## Idempotence'
-        $script:Run.Report | Should -Match '\| alpha \| .* \| Idempotent \| 0 \| 0 \|'
+        $script:Run.Report | Should -Match '\| alpha \| .* \| Idempotent \| 0 \| 0 \| unchanged \|'
         $script:Run.Report | Should -Not -Match 'NotIdempotent \|'
     }
 
@@ -250,6 +261,47 @@ Describe 'Idempotence pass on, the second Test exits non-zero' {
         (Get-Phase $script:Run 'staged').Status | Should -Be 'Succeeded'
         $script:Run.Result.FailedCount | Should -Be 0
         $script:Run.Exit | Should -Be 1
+    }
+}
+
+Describe 'Idempotence pass on, the second run changes the resource list' {
+    It 'records NotIdempotent and names what was created and removed, though both steps exited 0' {
+        $fake = New-FakeRunner
+        $seen = $fake.Seen
+        $run  = Invoke-FixtureCycle -Fake $fake -IdempotencePass -ResourceProbe {
+            if ($seen -contains 'staged:Deploy:2') { New-FakeResource 'vm-1', 'vm-copy' } else { New-FakeResource 'vm-1', 'nic-old' }
+        }
+        $staged = $run.Idempotence | Where-Object { $_.Id -eq 'staged' }
+        $staged.Status         | Should -Be 'NotIdempotent'
+        $staged.DeployExitCode | Should -Be 0
+        $staged.TestExitCode   | Should -Be 0
+        @($staged.Created) | Should -Be @('lab-rg/providers/T/x/vm-copy')
+        @($staged.Removed) | Should -Be @('lab-rg/providers/T/x/nic-old')
+        $run.Report | Should -Match '\| staged \| .* \| NotIdempotent \| 0 \| 0 \| created lab-rg/providers/T/x/vm-copy; removed lab-rg/providers/T/x/nic-old \|'
+        $run.Result.NotIdempotentCount | Should -Be 1
+        $run.Exit | Should -Be 1
+    }
+
+    It 'ignores resources outside the groups of the labs, and a change of letter case' {
+        $fake = New-FakeRunner
+        $seen = $fake.Seen
+        $run  = Invoke-FixtureCycle -Fake $fake -IdempotencePass -ResourceProbe {
+            if ($seen -contains 'alpha:Deploy:2') { New-FakeResource 'VM-1' -Group 'LAB-RG'; New-FakeResource 'vm-9' -Group 'other-rg' }
+            else { New-FakeResource 'vm-1' }
+        }
+        $run.Result.NotIdempotentCount | Should -Be 0
+        $run.Exit | Should -Be 0
+    }
+}
+
+Describe 'Idempotence pass on, the resource list cannot be read' {
+    It 'records NotIdempotent with the reason instead of a pass, and still reruns both steps' {
+        $fake = New-FakeRunner
+        $run  = Invoke-FixtureCycle -Fake $fake -IdempotencePass -ResourceProbe { throw 'token | expired' }
+        @($run.Idempotence | Where-Object { $_.Status -eq 'NotIdempotent' }).Count | Should -Be 4
+        @($fake.Seen | Where-Object { $_ -like '*:2' }).Count | Should -Be 7
+        $run.Report | Should -Match '\| alpha \| .* \| NotIdempotent \| 0 \| 0 \| not compared: token / expired \|'
+        $run.Exit | Should -Be 4
     }
 }
 
