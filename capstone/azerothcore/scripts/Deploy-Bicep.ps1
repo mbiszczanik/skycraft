@@ -113,7 +113,9 @@ if (-not $WhatIf -and -not $Force) {
 
 Write-Host "`n[3/3] Deploying (about 15 minutes the first time)..." -ForegroundColor Yellow
 
-$password = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(16))
+$random = [byte[]]::new(16)
+[Security.Cryptography.RandomNumberGenerator]::Fill($random)
+$password = [BitConverter]::ToString($random) -replace '-'
 $deployParams = @{
     Name                = "azerothcore-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
     ResourceGroupName   = $rgName

@@ -53,8 +53,11 @@ function Get-ServerAnswer {
         $stream.ReadTimeout = 10000
         if ($Send.Count) { $stream.Write($Send, 0, $Send.Count) }
         $buffer = [byte[]]::new($Count)
-        $stream.ReadExactly($buffer, 0, $Count)
-        [Convert]::ToHexString($buffer)
+        for ($have = 0; $have -lt $Count; $have += $read) {
+            $read = $stream.Read($buffer, $have, $Count - $have)
+            if ($read -eq 0) { throw 'the server closed the connection without an answer' }
+        }
+        [BitConverter]::ToString($buffer) -replace '-'
     }
     finally { $client.Dispose() }
 }
@@ -80,7 +83,9 @@ $null = foreach ($rule in @{ nsg = 'dev-skycraft-swc-auth-nsg'; name = 'Allow-Au
 
 $null = Invoke-LabCheck -Name 'The login server (3724) answers from its database' -Test {
     # Logon of the unknown account "A-B" by a 3.3.5a client (build 12340); 00 00 04 = unknown account.
-    $logon = [Convert]::FromHexString('00082100576F57000303053430' + '36387800' + '6E695700' + '53556E65' + '00000000' + '7F000001' + '03412D42')
+    $text = { param($Value) [Text.Encoding]::ASCII.GetBytes($Value) }
+    $logon = [byte[]](0, 8, 33, 0) + (& $text "WoW`0") + [byte[]](3, 3, 5, 0x34, 0x30) + (& $text "68x`0niW`0SUne") +
+        [byte[]](0, 0, 0, 0, 127, 0, 0, 1, 3) + (& $text 'A-B')
     $answer = Get-ServerAnswer -Address $address -Port 3724 -Send $logon -Count 3
     if ($answer -ne '000004') { throw "unexpected answer $answer" }
     $true

@@ -6,8 +6,6 @@ set -euo pipefail
 stop() { echo "[ERROR] $1" >&2; exit 1; }
 
 # --- Data disk of Lab 3.2 (LUN 0) at /data ---
-on_disk() { lsblk -nrpo NAME "$1" | grep -qxF "$(findmnt -no SOURCE /data)"; }
-
 # Empty: no partition, no known signature, and only zeros in 256 samples of 1 MiB spread over the disk.
 # shortcut: samples, because reading 64 GB takes about 20 minutes on this disk type.
 is_empty() {
@@ -24,17 +22,18 @@ is_empty() {
 }
 
 mount_data() {
-    local disk="${DATA_DEVICE:-}" path part
+    local disk="${DATA_DEVICE:-}" path part entry source
     for path in /dev/disk/azure/scsi1/lun0 /dev/disk/azure/data/by-lun/0; do
         if [ -z "$disk" ] && [ -b "$path" ]; then disk=$(readlink -f "$path"); fi
     done
     [ -n "$disk" ] || stop 'The data disk of Lab 3.2 (LUN 0) was not found.'
 
     if mountpoint -q /data; then
-        on_disk "$disk" || stop '/data is mounted from another disk.'
-        return
+        part=$(findmnt -no SOURCE /data)
+        lsblk -nrpo NAME "$disk" | grep -qxF "$part" || stop '/data is mounted from another disk.'
+    else
+        part=$(lsblk -nrpo NAME,FSTYPE "$disk" | awk '$2 == "ext4" { print $1 }')
     fi
-    part=$(lsblk -nrpo NAME,FSTYPE "$disk" | awk '$2 == "ext4" { print $1 }')
     if [ -z "$part" ]; then
         is_empty "$disk" || stop "The data disk $disk is not empty and has no ext4 file system. Nothing was changed on it."
         mkfs.ext4 -q "$disk"
@@ -42,12 +41,15 @@ mount_data() {
     fi
     [ "$(wc -l <<<"$part")" -eq 1 ] || stop "The data disk $disk has more than one ext4 file system."
     mkdir -p /data
-    grep -qE '^[^#]\S*\s+/data\s' /etc/fstab || echo "UUID=$(blkid -s UUID -o value "$part") /data ext4 defaults,nofail 0 2" >>/etc/fstab
-    mount /data
-    if ! on_disk "$disk"; then
-        umount /data
+    # Also when /data is mounted already: a mount made by hand is gone after a restart.
+    entry=$(awk '$1 !~ /^#/ && $2 == "/data" { print $1 }' /etc/fstab)
+    if [[ $entry == *=* ]]; then source=$(findfs "$entry" 2>/dev/null || true); else source=$(readlink -f "$entry" || true); fi
+    if [ -z "$entry" ]; then
+        echo "UUID=$(blkid -s UUID -o value "$part") /data ext4 defaults,nofail 0 2" >>/etc/fstab
+    elif [ "$source" != "$part" ]; then
         stop 'The /data entry in /etc/fstab names another disk. Correct or delete that line.'
     fi
+    mountpoint -q /data || mount /data
 }
 
 mount_data
