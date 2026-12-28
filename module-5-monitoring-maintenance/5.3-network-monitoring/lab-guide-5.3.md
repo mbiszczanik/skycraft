@@ -391,6 +391,8 @@ module modNetworkWatcher 'br/public:avm/res/network/network-watcher:0.5.1' = {
 
 `tools/lab-cycle-manifest.psd1` lists no lab that depends on Lab 5.3.
 
+> **Clean up the same day.** The flow log, Traffic Analytics and the Connection Monitor keep writing logs that you pay for until you run `scripts/Remove-LabResource.ps1`.
+
 | Left behind | Where | What it does in later labs |
 | --- | --- | --- |
 | Connection Monitor `skycraft-hub-spoke-cm` | `NetworkWatcherRG` | Keeps probing every five minutes while it exists. `Remove-LabResource.ps1` deletes it |

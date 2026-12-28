@@ -51,7 +51,7 @@ You'll set up the following identity structure in Microsoft Entra ID:
 ## ✅ Prerequisites
 
 - [ ] Azure Portal access
-- [ ] Global Administrator or User Administrator role
+- [ ] Global Administrator or User Administrator role in your tenant (see Tenant requirements below)
 - [ ] Understanding of user vs. group concepts
 - [ ] Only for the scripts in `scripts/` and the checklist commands (the Portal steps need none): PowerShell 7 with the Microsoft Graph modules `Microsoft.Graph.Authentication`, `Microsoft.Graph.Users`, `Microsoft.Graph.Groups`, `Microsoft.Graph.Identity.DirectoryManagement` and `Microsoft.Graph.Identity.SignIns`. Install them for your account:
 
@@ -67,6 +67,19 @@ You'll set up the following identity structure in Microsoft Entra ID:
   ```
 
   A script that finds a module missing, or not installed at the version the other Graph modules share, stops before it signs in and prints the `Install-Module` command with the version to install. A Cloud Shell session without a storage account can run the scripts only if this install works there, which Microsoft Learn does not document; if it fails, mount a storage account or run the scripts in PowerShell 7 on your own machine. An ephemeral session also deletes the clone of the repository and the module when it ends, so install the module again in each new session. In Cloud Shell the scripts sign in to Microsoft Graph with Cloud Shell's own sign-in, without a prompt; it cannot delete users, so run `Remove-LabResource.ps1` on your own machine or delete the lab users in the Portal ([TROUBLESHOOTING.md](../../TROUBLESHOOTING.md#lab-11-and-lab-12-scripts-in-azure-cloud-shell)). Details and sources: [Module 1 prerequisites](../README.md#-prerequisites).
+
+### Tenant requirements
+
+A **tenant** is one organization's Microsoft Entra ID directory. This lab creates users and groups in it, so it matters whose tenant you are in:
+
+- **Your own tenant** (you signed up for Azure with a personal account): you are its Global Administrator and can do every step.
+- **A university or company tenant**: you are normally a plain user and cannot create users.
+
+To check your role, open **Microsoft Entra ID** in the Portal. The **Overview** page shows your role under **My feed**.
+
+**Without the role**, read this lab and look at its screenshots, then continue with Lab 1.2. No lab in Modules 2 to 5 uses these users and groups. [Azure for Students](../../docs/azure-for-students.md#module-1-without-administrator-rights) says what to do in each Module 1 lab.
+
+**Licence**: Microsoft Entra ID Free is enough. Only the optional Step 1.1.12 needs Microsoft Entra ID P1.
 
 ---
 

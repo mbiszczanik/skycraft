@@ -75,6 +75,8 @@ Before starting this lab:
 - Users: Malfurion Stormrage, Khadgar Archmage, Chromie Timewalker, and the guest Illidan Stormrage
 - Groups: SkyCraft-Admins, SkyCraft-Developers, SkyCraft-Testers
 
+**Tenant and licence**: Microsoft Entra ID Free is enough. If you could not create the users and groups of Lab 1.1, do Section 2 (every later lab needs its resource groups) and read Sections 3 to 5. With the scripts, run `Deploy-Bicep.ps1` without `-IncludeRoleAssignments` and `Test-Lab.ps1` with `-SkipRoleAssignments`.
+
 ### Portal, PowerShell and Bicep: three ways to the same result
 
 Every step that changes Azure in this lab has a Bicep counterpart in the lab's `bicep/` folder, deployed by `scripts/Deploy-Bicep.ps1`; the role assignments also have an Az PowerShell one. The steps that only look at what is there, and the optional sign-in test, are Portal-only. `scripts/Test-Lab.ps1` checks the three resource groups, the five role assignments and that Malfurion Stormrage's Owner assignment has no condition, whichever way you built them.
