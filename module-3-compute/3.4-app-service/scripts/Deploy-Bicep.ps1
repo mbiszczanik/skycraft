@@ -18,7 +18,7 @@
     and Remove-LabResource.ps1.
 
 .PARAMETER PlanSku
-    App Service plan SKU. Default: P0v4. P0v3 and S1 are fallbacks when the subscription has no
+    App Service plan SKU. Default: P0v4, or S1 while $env:SKYCRAFT_PROFILE is 'Student' (#387). P0v3 and S1 are fallbacks when the subscription has no
     P0v4 quota; both keep deployment slots and autoscale. A subscription that throttles plan
     creation (429, seen on a Free Trial) refuses every SKU: use a Pay-As-You-Go or Visual Studio
     subscription. Test-Lab.ps1 accepts all three.
@@ -66,7 +66,7 @@ param(
 
     [Parameter(Mandatory = $false)]
     [ValidateSet('P0v4', 'P0v3', 'S1')]
-    [string]$PlanSku = 'P0v4',
+    [string]$PlanSku = (($env:SKYCRAFT_PROFILE -eq 'Student') ? 'S1' : 'P0v4'),
 
     [Parameter(Mandatory = $false)]
     [switch]$WhatIf

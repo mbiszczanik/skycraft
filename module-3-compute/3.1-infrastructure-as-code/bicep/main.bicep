@@ -63,6 +63,9 @@ param parDevLbPipExists bool = false
 @description('True when the dev load balancer already exists (set by scripts/Deploy-Bicep.ps1 from a lookup). It is then left untouched, so what Lab 2.3 set on it survives.')
 param parDevLbExists bool = false
 
+@description('Availability zones of the load balancer public IP. The parameter files leave it empty in the student profile.')
+param parPublicIpZones array = ['1', '2', '3']
+
 /*******************
 *    Variables     *
 *******************/
@@ -282,6 +285,7 @@ module modDevLbPublicIp 'modules/publicip.bicep' = if (!parDevLbPipExists) {
     parLocation: parLocation
     parSku: 'Standard'
     parAllocationMethod: 'Static'
+    parAvailabilityZones: parPublicIpZones
     parTags: varTagsDev
   }
 }

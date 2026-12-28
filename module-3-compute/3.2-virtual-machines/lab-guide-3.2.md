@@ -213,6 +213,8 @@ The NSG rules created in Lab 2.2 allow SSH (port 22) from the Bastion subnet (10
 > [!IMPORTANT]
 > **Prerequisite Check**: the SSH sessions in Step 3.2.15 and Step 3.2.32 need Azure Bastion (`platform-skycraft-swc-bas`) in the hub VNet. Without it, run the commands of Step 3.2.15 through **Run command** instead (a tip there shows how); Step 3.2.32 then has nothing to connect with.
 
+> **Azure for Students**: when you create the VMs in the Portal, choose **Standard_B2als_v2**, and choose **No infrastructure redundancy required** if a zone is refused. For SSH use the free Bastion Developer, where your region offers it: open the VM, click **Connect** → **Bastion**, fill in the sign-in form and click **Connect**. Do not click **Deploy Bastion**: that creates the paid Standard tier. If the page shows no sign-in form, use **Run command** (Step 3.2.15). Bastion Developer connects to one VM at a time. Delete it together with the VMs.
+
 ### Step 3.2.1: Generate SSH Key Pair
 
 Every VM in this lab uses SSH key authentication. **The public key is added to the VM during creation. The private key is provided through Azure Bastion's web UI when connecting.** Choose where the key pair lives:
@@ -1300,6 +1302,8 @@ Read more in [Move a VM to another resource group or subscription](https://learn
 | **Event-based**      | ❌ Slow response      | ✅ Rapid scale-out |
 
 ### Step 3.2.29: Create a Virtual Machine Scale Set
+
+> **Azure for Students**: the two VMs of this lab already use 4 vCPUs, about as many as a student subscription gets. This scale set needs 4 more, and 6 in Step 3.2.30. Read this section without creating the scale set, unless `scripts/Test-StudentSubscription.ps1` shows 6 or more free vCPUs.
 
 The scale set goes into **`dev-skycraft-swc-rg`**. A scale set in `prod-skycraft-swc-rg` could not be deleted in Step 3.2.33 (`ScopeLocked`) if you kept Lab 1.3's `CanNotDelete` lock on that group; the dev group never had one.
 

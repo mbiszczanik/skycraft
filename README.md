@@ -71,7 +71,11 @@ Any subscription can lack quota for a default size. The deployment scripts of La
    It prints the allowed regions, the free vCPUs and the VM size to use. Azure for Students needs this most, but it works on any subscription.<p>
    The labs use Sweden Central. For another region set it in each new PowerShell session, before you run a lab script: `$env:SKYCRAFT_LOCATION = 'polandcentral'`. Lab 5.2 also uses a second region, `$env:SKYCRAFT_SECONDARY_LOCATION` (North Europe if unset). Keep both the same for the whole course. The names keep `swc`, and in the Portal steps you choose your region where the guide says Sweden Central. The labs were checked only in Sweden Central.
 
-3. Follow Lab instructions
+3. On Azure for Students, turn on the student profile in each new PowerShell session <p>
+   `$env:SKYCRAFT_PROFILE = 'Student'`<p>
+   The deployment scripts then create smaller and cheaper resources: two dev VMs of `Standard_B2als_v2` without availability zones (Lab 3.2), App Service plan S1 (Lab 3.4), no Azure Bastion Basic (Lab 2.2) and no Site Recovery replication (Lab 5.2, which still needs a second region that your subscription allows). It changes only the scripts, not the Portal steps, and it was not checked on a student subscription yet.
+
+4. Follow Lab instructions
 
 ### Supplementary Resources
 

@@ -41,6 +41,8 @@ BeforeAll {
         'New-AzSubscriptionDeployment'
         'Get-AzSubscriptionDeploymentWhatIfResult'
         'Get-AzVMUsage'
+        'Get-AzVM'
+        'Get-AzDisk'
     )
 
     # Every prerequisite exists and the key vault is already the lab's, so no name check runs; deployments are logged to SKYCRAFT_STUB_LOG.
@@ -58,6 +60,8 @@ function New-AzSubscriptionDeployment {
     Add-Content -LiteralPath $env:SKYCRAFT_STUB_LOG -Value "New-AzSubscriptionDeployment:${parVmSize}:$parEncryptionStrategy"
     [pscustomobject]@{ ProvisioningState = 'Succeeded'; Outputs = @{} }
 }
+function Get-AzVM { [CmdletBinding()] param([string]$ResourceGroupName) }
+function Get-AzDisk { [CmdletBinding()] param([string]$ResourceGroupName) }
 function Get-AzSubscriptionDeploymentWhatIfResult { [CmdletBinding()] param() }
 # SKYCRAFT_STUB_QUOTA: 'room' (10 cores in every family), 'bs0' (the Bsv2 family has limit 0) or 'unlisted' (no family listed).
 function Get-AzVMUsage {
@@ -131,7 +135,7 @@ Describe 'Lab 3.2 Deploy-Bicep.ps1 - the vCPU quota of the size family (#726)' {
     It 'stops with exit 1 before any deployment when the default size has no cores, and names the family and the sizes that fit' {
         $run = $script:NoBsv2
         $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
-        $run.Output | Should -Match "needs 4 cores of 'standardBsv2Family'.*0 free"
+        $run.Output | Should -Match "needs 4 more cores of 'standardBsv2Family'.*0 free"
         $run.Output | Should -Match 'Standard_D2als_v6, Standard_D2s_v6, Standard_D4s_v6'
         $run.Output | Should -Not -Match 'Standard_B2ls_v2,|Standard_B2s_v2,'
         $run.Calls | Should -BeNullOrEmpty

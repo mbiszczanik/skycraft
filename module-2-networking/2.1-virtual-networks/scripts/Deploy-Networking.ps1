@@ -201,7 +201,9 @@ function New-SkyCraftPip {
     try {
         $pip = Get-AzPublicIpAddress -Name $Name -ResourceGroupName $RgName -ErrorAction SilentlyContinue
         if (-not $pip) {
-            New-AzPublicIpAddress -Name $Name -ResourceGroupName $RgName -Location $Location -Sku Standard -AllocationMethod Static -Zone 1, 2, 3 -Tag $Tags -ErrorAction Stop | Out-Null
+            # Student profile: no zones (#387).
+            $zone = ($env:SKYCRAFT_PROFILE -eq 'Student') ? @{} : @{ Zone = 1, 2, 3 }
+            New-AzPublicIpAddress -Name $Name -ResourceGroupName $RgName -Location $Location -Sku Standard -AllocationMethod Static @zone -Tag $Tags -ErrorAction Stop | Out-Null
             Write-Host "  -> Created PIP: $Name" -ForegroundColor Green
         } else { Write-Host "  -> exists" -ForegroundColor Gray }
     } catch { Write-Host "  -> [ERROR] Failed to create PIP $Name : $_" -ForegroundColor Red; $script:deployFailures++ }

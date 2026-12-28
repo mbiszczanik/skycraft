@@ -116,6 +116,26 @@ Describe 'Test-StudentSubscription.ps1' {
         $run.Output | Should -Match 'not offered in availability zone 2'
     }
 
+    It 'says how to turn the student profile on' {
+        (Invoke-Check).Output | Should -Match "\[WARN\] The student profile is off.*SKYCRAFT_PROFILE = 'Student'"
+    }
+
+    It 'checks for the student profile when it is on: its size, and no zones' {
+        $env:SKYCRAFT_PROFILE = 'Student'
+        try { $run = Invoke-Check @{ 'sku:swedencentral' = Get-SkuFixture @(@{ type = 'Zone'; reasonCode = 'NotAvailableForSubscription'; restrictionInfo = @{ zones = @('2') } }) } }
+        finally { Remove-Item Env:SKYCRAFT_PROFILE }
+        $run.ExitCode | Should -Be 0 -Because $run.Output
+        $run.Output | Should -Match 'The student profile is on'
+        $run.Output | Should -Not -Match 'cannot be used|availability zone 2'
+    }
+
+    It 'fails on a profile name the lab scripts would ignore' {
+        $env:SKYCRAFT_PROFILE = 'Studnet'
+        try { $run = Invoke-Check } finally { Remove-Item Env:SKYCRAFT_PROFILE }
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Match "SKYCRAFT_PROFILE is 'Studnet'"
+    }
+
     It 'checks the region given in -Location, and warns that the labs name Sweden Central' {
         $run = Invoke-Check -Argument '-Location', 'PolandCentral' -Change @{ 'usage:swedencentral' = Get-UsageFixture 0 0 }
         $run.ExitCode | Should -Be 0 -Because $run.Output

@@ -28,3 +28,6 @@ param parDevVnetExists = bool(readEnvironmentVariable('SKYCRAFT_DEV_VNET_EXISTS'
 // the load balancer is Lab 2.3's. Unset means both are declared.
 param parDevLbPipExists = bool(readEnvironmentVariable('SKYCRAFT_DEV_LB_PIP_EXISTS', 'false'))
 param parDevLbExists = bool(readEnvironmentVariable('SKYCRAFT_DEV_LB_EXISTS', 'false'))
+
+// The student profile uses no availability zones (issue #387).
+param parPublicIpZones = toLower(readEnvironmentVariable('SKYCRAFT_PROFILE', '')) == 'student' ? [] : ['1', '2', '3']

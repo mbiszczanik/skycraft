@@ -124,7 +124,7 @@ Describe 'Lab 3.4 main.bicep plan SKU' {
 
 Describe 'Lab 3.4 Deploy-Bicep.ps1' {
     It 'takes -PlanSku limited to the template''s SKUs and passes it on' {
-        $script:Deploy | Should -Match "ValidateSet\('P0v4', 'P0v3', 'S1'\)\]\s*\[string\]\`$PlanSku = 'P0v4'"
+        $script:Deploy | Should -Match "ValidateSet\('P0v4', 'P0v3', 'S1'\)\]\s*\[string\]\`$PlanSku = \(\(\`$env:SKYCRAFT_PROFILE -eq 'Student'\) \? 'S1' : 'P0v4'\)"
         $script:Deploy | Should -Match 'parPlanSkuName\s*=\s*\$PlanSku'
     }
 

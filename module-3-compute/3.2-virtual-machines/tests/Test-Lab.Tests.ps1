@@ -161,6 +161,8 @@ function Get-AzVmss {
             [switch]$NoWorldVm,
             [switch]$WorldVmFailed,
             [switch]$LeftoverVmss,
+            [string[]]$AuthZone = @('1'),
+            [string[]]$WorldZone = @('2'),
             [string]$KeyVaultName = 'dev-skycraft-swc-kv'
         )
         $rg      = '/subscriptions/s/resourceGroups/dev-skycraft-swc-rg/providers'
@@ -173,13 +175,13 @@ function Get-AzVmss {
 
         $vms = [ordered]@{
             'dev-skycraft-swc-auth-vm' = @{
-                power = 'running'; zones = @('1'); nicIds = @($authNic); dataDisks = @()
+                power = 'running'; zones = @($AuthZone); nicIds = @($authNic); dataDisks = @()
                 ade = @{ os = $(if ($AuthUnencrypted) { 'NotEncrypted' } elseif ($AuthAdeInProgress) { 'EncryptionInProgress' } else { 'Encrypted' }); data = 'NotMounted' }
             }
         }
         if (-not $NoWorldVm) {
             $vms['dev-skycraft-swc-world-vm'] = @{
-                power = 'running'; zones = @('2'); nicIds = @($worldNic)
+                power = 'running'; zones = @($WorldZone); nicIds = @($worldNic)
                 state = $(if ($WorldVmFailed) { 'Failed' } else { 'Succeeded' })
                 dataDisks = @(if (-not $NoDataDisk) { @{ lun = 0; name = $diskName; sizeGB = 64 } })
                 ade = $(if ($WorldEncrypted) { @{ os = 'Encrypted'; data = 'Encrypted' } } else { @{ os = 'NotEncrypted'; data = 'NotEncrypted' } })
@@ -205,10 +207,10 @@ function Get-AzVmss {
     }
 
     function Invoke-Validator {
-        param([hashtable]$Estate, [string[]]$ArgumentList = @())
+        param([hashtable]$Estate, [string[]]$ArgumentList = @(), [string]$ProfileName = '')
         $path = Join-Path $script:Stub.Directory ('estate-' + [guid]::NewGuid().ToString('N') + '.json')
         $Estate | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8
-        Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $script:ScriptPath -ArgumentList $ArgumentList -Environment @{ SKYCRAFT_STUB_ESTATE = $path }
+        Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $script:ScriptPath -ArgumentList $ArgumentList -Environment @{ SKYCRAFT_STUB_ESTATE = $path; SKYCRAFT_PROFILE = $ProfileName }
     }
 
     $script:Stub = Initialize-LabScriptStub -Name 'SkyCraftLab32TestLabStub' -Command $script:StubCommands `
@@ -231,7 +233,13 @@ function Get-AzVmss {
     # Key vault names are globally unique: a learner may have had to pick another one.
     $script:OwnVault        = Invoke-Validator (Get-StubEstate -KeyVaultName 'dev-skycraft-swc-kv-mb') -ArgumentList '-KeyVaultName', 'dev-skycraft-swc-kv-mb'
 
+    # The student profile accepts VMs in no zone, but not in a wrong one (#387).
+    $script:NoZoneFull      = Invoke-Validator (Get-StubEstate -AuthZone @() -WorldZone @())
+    $script:NoZoneStudent   = Invoke-Validator (Get-StubEstate -AuthZone @() -WorldZone @()) -ProfileName 'Student'
+    $script:BadZoneStudent  = Invoke-Validator (Get-StubEstate -WorldZone '3') -ProfileName 'Student'
+
     $script:AllRuns = @(
+        $script:NoZoneFull, $script:NoZoneStudent, $script:BadZoneStudent,
         $script:Portal, $script:BicepBuilt, $script:NoAuthAsg, $script:NoEgress, $script:NoDataDisk,
         $script:AuthUnencrypted, $script:AuthNoVault, $script:AuthAdeProgress, $script:WorldEncrypted, $script:NoKeyVault, $script:NoWorldVm, $script:LeftoverVmss,
         $script:WorldVmFailed, $script:OwnVault
@@ -247,6 +255,22 @@ Describe 'Lab 3.2 Test-Lab.ps1 - test harness' {
         foreach ($run in $script:AllRuns) {
             $run.Refused | Should -BeFalse -Because "the harness must never fall through to the real Az commands (exit $($run.ExitCode)): $($run.Output)"
         }
+    }
+}
+
+Describe 'Lab 3.2 Test-Lab.ps1 - zones in the student profile (#387)' {
+    It 'passes VMs in no zone' {
+        $script:NoZoneStudent.ExitCode | Should -Be 0 -Because "output was:`n$($script:NoZoneStudent.Output)"
+    }
+
+    It 'fails a VM in a wrong zone' {
+        $script:BadZoneStudent.ExitCode | Should -Be 1 -Because "output was:`n$($script:BadZoneStudent.Output)"
+        $script:BadZoneStudent.Output | Should -Match 'Failed: 1'
+    }
+
+    It 'fails VMs in no zone when the profile is unset' {
+        $script:NoZoneFull.ExitCode | Should -Be 1 -Because "output was:`n$($script:NoZoneFull.Output)"
+        $script:NoZoneFull.Output | Should -Match 'Failed: 2'
     }
 }
 
