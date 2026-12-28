@@ -5,7 +5,24 @@ set -euo pipefail
 
 stop() { echo "[ERROR] $1" >&2; exit 1; }
 
-# --- Data disk of Lab 3.2 (LUN 0) at /data. Only a disk that is all empty is formatted. ---
+# --- Data disk of Lab 3.2 (LUN 0) at /data ---
+on_disk() { lsblk -nrpo NAME "$1" | grep -qxF "$(findmnt -no SOURCE /data)"; }
+
+# Empty: no partition, no known signature, and only zeros in 256 samples of 1 MiB spread over the disk.
+# shortcut: samples, because reading 64 GB takes about 20 minutes on this disk type.
+is_empty() {
+    local names signature size step i bytes
+    names=$(lsblk -nro NAME "$1") || stop "The data disk $1 cannot be inspected."
+    signature=$(wipefs -n "$1") || stop "The data disk $1 cannot be inspected."
+    size=$(blockdev --getsize64 "$1") || stop "The data disk $1 cannot be inspected."
+    [ "$(wc -l <<<"$names")" -eq 1 ] && [ -z "$signature" ] || return 1
+    step=$((size / 1048576 / 256))
+    for i in $(seq 0 255); do
+        bytes=$(dd if="$1" bs=1M count=1 skip=$((i * step)) status=none | tr -d '\0' | wc -c) || stop "The data disk $1 cannot be read."
+        [ "$bytes" -eq 0 ] || return 1
+    done
+}
+
 mount_data() {
     local disk="${DATA_DEVICE:-}" path part
     for path in /dev/disk/azure/scsi1/lun0 /dev/disk/azure/data/by-lun/0; do
@@ -14,15 +31,12 @@ mount_data() {
     [ -n "$disk" ] || stop 'The data disk of Lab 3.2 (LUN 0) was not found.'
 
     if mountpoint -q /data; then
-        lsblk -nrpo NAME "$disk" | grep -qxF "$(findmnt -no SOURCE /data)" || stop '/data is mounted from another disk.'
+        on_disk "$disk" || stop '/data is mounted from another disk.'
         return
     fi
     part=$(lsblk -nrpo NAME,FSTYPE "$disk" | awk '$2 == "ext4" { print $1 }')
     if [ -z "$part" ]; then
-        if [ "$(lsblk -nro NAME "$disk" | wc -l)" -ne 1 ] || [ -n "$(wipefs -n "$disk")" ] ||
-            [ "$(head -c 1M "$disk" | tr -d '\0' | wc -c)" -ne 0 ]; then
-            stop "The data disk $disk is not empty and has no ext4 file system. Nothing was changed on it."
-        fi
+        is_empty "$disk" || stop "The data disk $disk is not empty and has no ext4 file system. Nothing was changed on it."
         mkfs.ext4 -q "$disk"
         part=$disk
     fi
@@ -30,6 +44,10 @@ mount_data() {
     mkdir -p /data
     grep -qE '^[^#]\S*\s+/data\s' /etc/fstab || echo "UUID=$(blkid -s UUID -o value "$part") /data ext4 defaults,nofail 0 2" >>/etc/fstab
     mount /data
+    if ! on_disk "$disk"; then
+        umount /data
+        stop 'The /data entry in /etc/fstab names another disk. Correct or delete that line.'
+    fi
 }
 
 mount_data

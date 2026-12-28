@@ -4,7 +4,8 @@
 
 .DESCRIPTION
     Read-only. Run it on the computer whose address you gave to Deploy-Bicep.ps1. It checks that:
-    - the two game ports are open for one address only, not for the whole internet
+    - the two rules let one internet address reach the game ports (machines inside the SkyCraft
+      networks can always reach them, by Azure's default rule for virtual networks)
     - the login server answers a logon for an unknown account with "unknown account", which it can
       only say after it asked the database on the world VM
     - the world server greets a client
@@ -66,7 +67,7 @@ Write-Host "  Server address: $address`n"
 Reset-LabCheckCount
 
 $null = foreach ($rule in @{ nsg = 'dev-skycraft-swc-auth-nsg'; name = 'Allow-Auth-GamePort' }, @{ nsg = 'dev-skycraft-swc-world-nsg'; name = 'Allow-World-GamePort' }) {
-    Invoke-LabCheck -Name "$($rule.name) lets one address in" -Test {
+    Invoke-LabCheck -Name "$($rule.name) lets one internet address in" -Test {
         $found = (Get-AzNetworkSecurityGroup -ResourceGroupName $rgName -Name $rule.nsg).SecurityRules | Where-Object Name -eq $rule.name
         if (-not $found) { throw 'the rule does not exist' }
         $source = @($found.SourceAddressPrefix)

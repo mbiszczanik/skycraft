@@ -16,7 +16,7 @@ targetScope = 'resourceGroup'
 @description('Azure region of the dev VMs')
 param parLocation string = 'swedencentral'
 
-@description('The only public IPv4 address that may reach the game ports')
+@description('The only public IPv4 address that may reach the game ports from the internet')
 @minLength(7)
 @maxLength(15)
 param parAllowedIpAddress string

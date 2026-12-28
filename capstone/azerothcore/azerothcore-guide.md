@@ -14,7 +14,7 @@ By completing this part, you will:
 
 - Configure software on VMs from Bicep with managed Run Command, without SSH
 - Put a stateful workload on a data disk that survives the containers
-- Limit an internet-facing port to one source address
+- Limit an internet-facing port to one address on the internet
 - Prove that a service works by its answer, not by its open port
 
 ---
@@ -93,7 +93,7 @@ Open these files first and answer the questions:
 1. In what order do the security rules, the world VM and the auth VM change, and why?
 2. How does the password reach the VMs without showing up in the deployment history?
 3. What happens to the characters when the world VM's containers are deleted?
-4. Why does the setup script not format a disk that has data on it?
+4. When does the setup script format the data disk, and when does it refuse?
 
 <details>
   <summary>Click to see the answers</summary>
@@ -101,8 +101,10 @@ Open these files first and answer the questions:
 1. The rules first, so that no port is open to everyone when the servers start. Then the world VM, because the login server needs its database. The auth VM is last.
 2. As a `@secure()` parameter that goes into `protectedParameters` of the Run Command. Azure stores it encrypted and never returns it.
 3. Nothing. They are in `/data/azerothcore/db` on the data disk, outside the containers.
-4. The script cannot know whether you still need the data. It formats only a disk that is completely empty and stops with an error otherwise.
+4. It formats only a disk that has no partition, no file system and only zeros in 256 places it reads. It uses an ext4 file system that is already there, and stops at anything else, because it cannot know whether you still need the data.
 </details>
+
+The security rules limit the internet, not your own platform: other machines in the SkyCraft networks can still reach the game ports through Azure's default rule for virtual networks. A second default rule lets the health checks of the load balancer in.
 
 Preview the deployment, then run it:
 
@@ -166,6 +168,7 @@ To pause for a day, stop both VMs in the Portal or with `Stop-AzVM`. You then pa
 | --- | --- | --- |
 | `is not one public IPv4 address` | You passed a private address, a range or an IPv6 address | Use the address from Step 1 |
 | `Allow-Auth-GamePort` fails with source `*` | A new deployment of Lab 2.2 opened the ports to everyone again | Run `Deploy-Bicep.ps1` of this part again |
+| `The /data entry in /etc/fstab names another disk` | `/data` was set up by hand for another disk | Correct or delete that line in `/etc/fstab` on the world VM, then deploy again |
 | All answers time out, the two rules pass | Your public address changed, or you use a VPN | Find the address again and deploy with it |
 | `The data disk ... is not empty and has no ext4 file system` | The disk has partitions or another file system | Look at the disk. If you need nothing on it, delete it with Lab 3.2 and deploy that lab again |
 | `The world server was not ready after 20 minutes` | A small or slowed-down VM | Run the script again, or use `Standard_D2als_v6` |

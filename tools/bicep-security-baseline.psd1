@@ -61,5 +61,6 @@
     # Files PSRule for Azure cannot expand, each with the cause.
     Unanalysable = @(
         @{ File = 'module-1-identities-governance/1.2-rbac/bicep/role-assignments.bicep'; Reason = 'four required principal id parameters have no default; Deploy-Bicep.ps1 resolves them at deployment and no parameter file exists' }
+        @{ File = 'capstone/azerothcore/bicep/main.bicep'; Reason = 'the address and the password have no default on purpose; Deploy-Bicep.ps1 passes them and no parameter file exists' }
     )
 }
