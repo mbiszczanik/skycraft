@@ -2052,10 +2052,32 @@ Pass `$publicKey` to `az vm create --ssh-key-values`, to `Add-AzVMSshPublicKey -
 **Solution** (choose one):
 
 - Keep the VMs and do not run `Deploy-Bicep.ps1` on them again. The later labs work on Ubuntu 22.04; for Site Recovery, Lab 5.2 Troubleshooting Issue 7 shows how to boot a supported kernel, and on such a VM you choose a 22.04 kernel.
-- Rebuild on Ubuntu 24.04. This resets the whole lab in that environment: the clean-up deletes both VMs with their OS disks, the world VM's data disks, and the scale set with its autoscale setting. If you did Lab 5.2, run its `scripts/Remove-LabResource.ps1` first, because its backups and replication refer to these VMs.
-  1. List what would be deleted, with the environment you deployed to (without `-Environment` the script takes `dev`): `.\scripts\Remove-LabResource.ps1 -Environment dev -WhatIf`
-  2. Copy everything you want to keep from the listed VMs and disks.
-  3. Run the same command without `-WhatIf`, then `.\scripts\Deploy-Bicep.ps1` with the same `-Environment`.
+- Rebuild on Ubuntu 24.04. This resets the whole lab in that environment: the clean-up deletes both VMs with their OS disks and network interfaces, the world VM's data disks, the scale set with its autoscale setting, and every network security group in the resource group whose name starts with `basicNsg`. If you did Lab 5.2, its clean-up has to run first, because its backups and replication refer to these VMs. It deletes **all backups and recovery points** of Lab 5.2, so they are not a copy you can go back to. Run the commands from the Lab 3.2 folder, and delete nothing before step 5. For prod, replace `dev` in each command.
+  1. Write down the region, size and image of the VMs you have:
+
+     ```powershell
+     Get-AzVM -ResourceGroupName dev-skycraft-swc-rg |
+         Select-Object Name, Location, @{ n = 'Size'; e = { $_.HardwareProfile.VmSize } }, @{ n = 'Image'; e = { $_.StorageProfile.ImageReference.Offer } }
+     ```
+
+     Also write down the other options you deployed with: `-SkipEncryption` or `-EncryptionStrategy`, `-KeyVaultName`, `-SshKeyPath`, and whether `$env:SKYCRAFT_PROFILE` was `Student`.
+  2. In the PowerShell window you will use for the rest, set the region from step 1, and the student profile if you used it. Then check that the new image is offered there; an error means you should not go on:
+
+     ```powershell
+     $env:SKYCRAFT_LOCATION = '<region from step 1>'
+     Get-AzVMImage -Location $env:SKYCRAFT_LOCATION -PublisherName Canonical -Offer ubuntu-24_04-lts -Skus server -Version 24.04.202612110
+     ```
+
+  3. List what would be deleted. Skip the first command if you did not do Lab 5.2:
+
+     ```powershell
+     ..\..\module-5-monitoring-maintenance\5.2-business-continuity\scripts\Remove-LabResource.ps1 -WhatIf
+     .\scripts\Remove-LabResource.ps1 -Environment dev -WhatIf
+     ```
+
+  4. Copy everything you want to keep to a place that neither list names, for example your own computer, and open the copy to check it. If you need something from a Lab 5.2 recovery point, restore it and copy it now.
+  5. Run the commands of step 3 again, in the same order, without `-WhatIf`.
+  6. Deploy with the size from step 1 and your other options from there: `.\scripts\Deploy-Bicep.ps1 -Environment dev -VmSize <size from step 1>`
 
 ---
 
