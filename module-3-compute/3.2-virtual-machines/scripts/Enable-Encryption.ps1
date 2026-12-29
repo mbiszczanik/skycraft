@@ -143,7 +143,7 @@ $originalSize = $vm.HardwareProfile.VmSize
 Write-Host "  ✓ $vmName (Size: $originalSize)" -ForegroundColor Green
 # Microsoft Learn lists ADE as not supported on v6 sizes (#615).
 if ($originalSize -like '*_v6') {
-    Write-Host "[ERROR] $originalSize does not support Azure Disk Encryption. Redeploy Lab 3.2 on a B-series v2 size to encrypt $vmName." -ForegroundColor Red
+    Write-Host "[ERROR] $originalSize does not support Azure Disk Encryption. Redeploy Lab 3.2 on a B-series v2 size or Standard_E2bs_v5 to encrypt $vmName." -ForegroundColor Red
     Exit-Lab -FailureCount 1
 }
 

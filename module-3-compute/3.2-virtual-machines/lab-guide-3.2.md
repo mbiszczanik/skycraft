@@ -1942,8 +1942,9 @@ Test your understanding with these questions:
 
 **Solution**:
 
-- Check the quota of the families the allowed sizes use (`Limit` 0 means no cores): `Get-AzVMUsage -Location swedencentral | Where-Object { $_.Name.Value -in 'standardBsv2Family', 'standardBasv2Family', 'standardDalv6Family', 'StandardDsv6Family' } | Select-Object @{ n = 'Family'; e = { $_.Name.Value } }, CurrentValue, Limit`
+- Check the quota of the families the allowed sizes use (`Limit` 0 means no cores): `Get-AzVMUsage -Location swedencentral | Where-Object { $_.Name.Value -in 'standardBsv2Family', 'standardBasv2Family', 'standardDalv6Family', 'StandardDsv6Family', 'standardEBSv5Family' } | Select-Object @{ n = 'Family'; e = { $_.Name.Value } }, CurrentValue, Limit`
 - Deploy a size whose family has room: `.\Deploy-Bicep.ps1 -VmSize Standard_D2als_v6 -SkipEncryption` (2 vCPU and 4 GB like `Standard_B2ls_v2`, about twice the price; the v6 sizes cannot use Azure Disk Encryption, see Issue 4). `Get-AzVMUsage` lists `standardDalv6Family` for it.
+- To keep Azure Disk Encryption, deploy `.\Deploy-Bicep.ps1 -VmSize Standard_E2bs_v5` (2 vCPU and 16 GB, about 0.15 EUR per hour and VM on 2026-12-29; `Get-AzVMUsage` lists `standardEBSv5Family`). It has enough memory for the encryption, so `Enable-Encryption.ps1` does not resize it. Delete or stop the VMs when you finish.
 - Request quota increase: Azure Portal → Subscriptions → your subscription → **Settings** (expand it if it is collapsed) → Usage + quotas → Request increase
 - Alternatively, use smaller VM size or different region
 - MSDN subscriptions have limited quotas (~20 cores)

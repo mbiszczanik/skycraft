@@ -154,7 +154,9 @@ function Get-AzVMDiskEncryptionStatus {
     $script:OwnVault   = Invoke-EncryptionScript -ArgumentList '-Force', '-PollSeconds', '0', '-KeyVaultName', 'dev-skycraft-swc-kv-mb'
     $script:V6Size     = Invoke-EncryptionScript -Size 'Standard_D2s_v6'
 
-    $script:AllRuns = @($script:Completes, $script:Already, $script:PolicyDeny, $script:TimesOut, $script:NoKv, $script:NoConsole, $script:OwnVault, $script:V6Size)
+    $script:E2bs       = Invoke-EncryptionScript -Size 'Standard_E2bs_v5'
+
+    $script:AllRuns = @($script:Completes, $script:Already, $script:PolicyDeny, $script:TimesOut, $script:NoKv, $script:NoConsole, $script:OwnVault, $script:V6Size, $script:E2bs)
 }
 
 AfterAll {
@@ -223,6 +225,13 @@ Describe 'Lab 3.2 Enable-Encryption.ps1 - every way short of an encrypted auth V
         $run = $script:NoConsole
         $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
         @($run.Calls | Where-Object { $_ -notlike 'Get-*' }) | Should -BeNullOrEmpty
+    }
+
+    It 'encrypts Standard_E2bs_v5 without a resize, because it already has 16 GB (#539)' {
+        $script:E2bs.ExitCode | Should -Be 0 -Because "output was:`n$($script:E2bs.Output)"
+        $script:E2bs.Output | Should -Match 'Standard_E2bs_v5 needs no resize'
+        ($script:E2bs.Calls -join "`n") | Should -Not -Match 'Update-AzVM'
+        ($script:E2bs.Calls -join "`n") | Should -Match 'Set-AzVMDiskEncryptionExtension'
     }
 
     It 'exits 1 on a v6 size, which Azure Disk Encryption does not support, and changes nothing (#615)' {
