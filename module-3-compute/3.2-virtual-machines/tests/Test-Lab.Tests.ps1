@@ -160,6 +160,7 @@ function Get-AzVmss {
             [switch]$AuthUnencrypted,
             [switch]$AuthAdeInProgress,
             [switch]$WorldEncrypted,
+            [switch]$WorldAdeEmpty,
             [switch]$NoKeyVault,
             [switch]$NoWorldVm,
             [switch]$WorldVmFailed,
@@ -188,7 +189,7 @@ function Get-AzVmss {
                 power = 'running'; zones = @($WorldZone); nicIds = @($worldNic)
                 state = $(if ($WorldVmFailed) { 'Failed' } else { 'Succeeded' })
                 dataDisks = @(if (-not $NoDataDisk) { @{ lun = 0; name = $diskName; sizeGB = 64 } })
-                ade = $(if ($WorldEncrypted) { @{ os = 'Encrypted'; data = 'Encrypted' } } else { @{ os = 'NotEncrypted'; data = 'NotEncrypted' } })
+                ade = $(if ($WorldAdeEmpty) { @{ os = $null; data = $null } } elseif ($WorldEncrypted) { @{ os = 'Encrypted'; data = 'Encrypted' } } else { @{ os = 'NotEncrypted'; data = 'NotEncrypted' } })
             }
         }
         foreach ($name in @($vms.Keys)) { $vms[$name].atHost = $name -in $AtHost }
@@ -231,6 +232,7 @@ function Get-AzVmss {
     $script:AuthNoVault     = Invoke-Validator (Get-StubEstate -AuthUnencrypted -NoKeyVault)
     $script:AuthAdeProgress = Invoke-Validator (Get-StubEstate -AuthAdeInProgress)
     $script:WorldEncrypted  = Invoke-Validator (Get-StubEstate -WorldEncrypted)
+    $script:WorldAdeEmpty   = Invoke-Validator (Get-StubEstate -WorldAdeEmpty)
     $script:NoKeyVault      = Invoke-Validator (Get-StubEstate -NoKeyVault)
     $script:NoWorldVm       = Invoke-Validator (Get-StubEstate -NoWorldVm)
     $script:LeftoverVmss    = Invoke-Validator (Get-StubEstate -LeftoverVmss)
@@ -246,12 +248,12 @@ function Get-AzVmss {
     # Encryption at host, the alternative to Azure Disk Encryption (#538): no key vault, no ADE.
     $atHostRun = '-EncryptionStrategy', 'EncryptionAtHost'
     $vmNames = 'dev-skycraft-swc-auth-vm', 'dev-skycraft-swc-world-vm'
-    $script:AtHost         = Invoke-Validator (Get-StubEstate -Bicep -AuthUnencrypted -NoKeyVault -AtHost $vmNames) -ArgumentList $atHostRun
+    $script:AtHost         = Invoke-Validator (Get-StubEstate -Bicep -AuthUnencrypted -WorldAdeEmpty -NoKeyVault -AtHost $vmNames) -ArgumentList $atHostRun
     $script:AtHostWorldOff = Invoke-Validator (Get-StubEstate -Bicep -AuthUnencrypted -NoKeyVault -AtHost $vmNames[0]) -ArgumentList $atHostRun
     $script:AtHostNoWorld  = Invoke-Validator (Get-StubEstate -AuthUnencrypted -NoKeyVault -NoWorldVm -AtHost $vmNames) -ArgumentList $atHostRun
 
     $script:AllRuns = @(
-        $script:AtHost, $script:AtHostWorldOff, $script:AtHostNoWorld,
+        $script:AtHost, $script:AtHostWorldOff, $script:AtHostNoWorld, $script:WorldAdeEmpty,
         $script:NoZoneFull, $script:NoZoneStudent, $script:BadZoneStudent,
         $script:Portal, $script:BicepBuilt, $script:NoAuthAsg, $script:NoEgress, $script:NoDataDisk,
         $script:AuthUnencrypted, $script:AuthNoVault, $script:AuthAdeProgress, $script:WorldEncrypted, $script:NoKeyVault, $script:NoWorldVm, $script:LeftoverVmss,
@@ -361,6 +363,7 @@ Describe 'Lab 3.2 Test-Lab.ps1 - fails on a broken lab' {
         @{ name = 'a world VM without its data disk'; run = 'NoDataDisk'; pattern = 'data disk at LUN 0[^\r\n]*FAIL' }
         @{ name = 'an auth VM whose encryption is only in progress (#534)'; run = 'AuthAdeProgress'; pattern = 'Auth VM OS disk encrypted[^\r\n]*FAIL' }
         @{ name = 'a world VM that is encrypted (#368)'; run = 'WorldEncrypted'; pattern = 'World VM not encrypted[^\r\n]*FAIL' }
+        @{ name = 'a world VM whose encryption status is empty (#538)'; run = 'WorldAdeEmpty'; pattern = 'World VM not encrypted[^\r\n]*FAIL' }
         @{ name = 'a VM left in provisioning state Failed (#371)'; run = 'WorldVmFailed'; pattern = 'World VM provisioning state is Succeeded[^\r\n]*FAIL' }
         @{ name = 'a missing key vault'; run = 'NoKeyVault'; pattern = 'Key vault dev-skycraft-swc-kv[^\r\n]*FAIL' }
     ) {

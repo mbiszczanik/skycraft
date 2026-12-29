@@ -240,6 +240,9 @@ $keyVault = Get-AzResource -ResourceGroupName $vmRg -ResourceType 'Microsoft.Key
 if (-not $keyVault) {
     Write-Host "  [WARNING] Key vault '$keyVaultName' not found in '$vmRg' - no Key Vault role for Azure Backup." -ForegroundColor Yellow
     Write-Host "    Lab 3.2 creates it; an ADE-encrypted VM cannot be backed up without the role." -ForegroundColor Gray
+} elseif ((Get-AzVM -Name $vmNames[0] -ResourceGroupName $vmRg -ErrorAction SilentlyContinue).SecurityProfile.EncryptionAtHost) {
+    # Encryption at host excludes ADE, so the vault holds no keys of this VM (#538).
+    Write-Host "  [SKIP]   $($vmNames[0]) has encryption at host: Azure Backup needs no Key Vault role." -ForegroundColor Gray
 } else {
     $servicePrincipal = $null
     $lookupFailed = $false

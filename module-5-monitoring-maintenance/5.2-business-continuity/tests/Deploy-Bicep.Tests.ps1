@@ -167,7 +167,8 @@ Describe 'Lab 5.2 - Business Continuity Deploy-Bicep.ps1 step 7 waits for the ba
 
         # Every call is logged to SKYCRAFT_STUB_LOG. The vault lists a VM as a backup item only after
         # Enable was called for it and the item was read SKYCRAFT_STUB_LISTAFTER times since: the
-        # listing delay seen live on 2026-10-31. The key vault is absent, so no role grant or wait.
+        # listing delay seen live on 2026-10-31. The key vault is absent, so no role grant or wait;
+        # SKYCRAFT_STUB_ATHOST '1' leaves one behind and gives the VMs encryption at host (#538).
         $script:StubBody = @'
 $script:LogPath = $env:SKYCRAFT_STUB_LOG
 
@@ -178,12 +179,13 @@ function Get-AzResourceProvider { [CmdletBinding()] param([string]$ProviderNames
 function Register-AzResourceProvider { [CmdletBinding()] param([string]$ProviderNamespace) Write-StubCall "Register-AzResourceProvider:$ProviderNamespace" }
 function Get-AzResourceGroup { [CmdletBinding()] param([string]$Name) [pscustomobject]@{ ResourceGroupName = $Name } }
 function Get-AzOperationalInsightsWorkspace { [CmdletBinding()] param([string]$ResourceGroupName, [string]$Name) [pscustomobject]@{ ResourceId = "/stub/workspaces/$Name" } }
-function Get-AzADServicePrincipal { [CmdletBinding()] param([string]$ApplicationId) throw 'stub: no key vault, so no service principal lookup' }
+function Get-AzADServicePrincipal { [CmdletBinding()] param([string]$ApplicationId) throw 'stub: this lookup must not run' }
 
 function Get-AzResource {
     [CmdletBinding()]
     param([string]$ResourceGroupName, [string]$ResourceType, [string]$Name, [string]$ApiVersion)
     if ($ResourceType -eq 'Microsoft.Insights/actionGroups') { return [pscustomobject]@{ ResourceId = "/stub/actionGroups/$Name" } }
+    if ($ResourceType -eq 'Microsoft.KeyVault/vaults' -and $env:SKYCRAFT_STUB_ATHOST -eq '1') { return [pscustomobject]@{ ResourceId = "/stub/vaults/$Name" } }
 }
 
 function New-AzSubscriptionDeployment {
@@ -211,7 +213,8 @@ function Get-AzRecoveryServicesBackupProtectionPolicy {
 function Get-AzVM {
     [CmdletBinding()]
     param([string]$Name, [string]$ResourceGroupName)
-    [pscustomobject]@{ Name = $Name; ResourceGroupName = $ResourceGroupName }
+    [pscustomobject]@{ Name = $Name; ResourceGroupName = $ResourceGroupName
+        SecurityProfile = $(if ($env:SKYCRAFT_STUB_ATHOST -eq '1') { [pscustomobject]@{ EncryptionAtHost = $true } }) }
 }
 
 function Enable-AzRecoveryServicesBackupProtection {
@@ -280,7 +283,7 @@ function Start-Sleep { [CmdletBinding()] param([int]$Seconds) Write-StubCall "Sl
 '@
 
         function Invoke-DeployScript {
-            param([int]$ListAfter, [string[]]$ArgumentList, [int]$JobNull = 0, [string]$JobList = '')
+            param([int]$ListAfter, [string[]]$ArgumentList, [int]$JobNull = 0, [string]$JobList = '', [switch]$AtHost)
             $log = Join-Path $script:Stub.Directory ('calls-' + [guid]::NewGuid().ToString('N') + '.log')
             New-Item -ItemType File -Path $log | Out-Null
             $run = Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $script:ScriptPath -ArgumentList $ArgumentList -Environment @{
@@ -288,6 +291,7 @@ function Start-Sleep { [CmdletBinding()] param([int]$Seconds) Write-StubCall "Sl
                 SKYCRAFT_STUB_LISTAFTER = $ListAfter
                 SKYCRAFT_STUB_JOBNULL   = $JobNull
                 SKYCRAFT_STUB_JOBLIST   = $JobList
+                SKYCRAFT_STUB_ATHOST    = if ($AtHost) { '1' } else { '0' }
             }
             [pscustomobject]@{ ExitCode = $run.ExitCode; Refused = $run.Refused; Output = $run.Output; Calls = @(Get-Content -LiteralPath $log) }
         }
@@ -296,6 +300,7 @@ function Start-Sleep { [CmdletBinding()] param([int]$Seconds) Write-StubCall "Sl
             -Body $script:StubBody -RequiredModule $script:RequiredModules
 
         $script:Listed      = Invoke-DeployScript -ListAfter 1 -ArgumentList '-Force', '-SkipSiteRecovery', '-BackupItemPollSeconds', '0', '-BackupItemWaitMinutes', '5'
+        $script:AtHost      = Invoke-DeployScript -ListAfter 1 -AtHost -ArgumentList '-Force', '-SkipSiteRecovery', '-BackupItemPollSeconds', '0', '-BackupItemWaitMinutes', '5'
         $script:ListedLate  = Invoke-DeployScript -ListAfter 3 -ArgumentList '-Force', '-SkipSiteRecovery', '-BackupItemPollSeconds', '0', '-BackupItemWaitMinutes', '5'
         $script:JobLate     = Invoke-DeployScript -ListAfter 1 -JobNull 3 -ArgumentList '-Force', '-SkipSiteRecovery', '-BackupItemPollSeconds', '0', '-BackupItemWaitMinutes', '5'
         $script:NeverListed = Invoke-DeployScript -ListAfter 999 -ArgumentList '-Force', '-SkipSiteRecovery', '-BackupItemPollSeconds', '0', '-BackupItemWaitMinutes', '0'
@@ -310,7 +315,7 @@ function Start-Sleep { [CmdletBinding()] param([int]$Seconds) Write-StubCall "Sl
     }
 
     It 'shadows the real Az commands instead of touching a subscription' {
-        foreach ($run in $script:Listed, $script:ListedLate, $script:JobLate, $script:NeverListed, $script:JobListed, $script:JobThrows, $script:JobLost, $script:JobAllThrow) {
+        foreach ($run in $script:Listed, $script:AtHost, $script:ListedLate, $script:JobLate, $script:NeverListed, $script:JobListed, $script:JobThrows, $script:JobLost, $script:JobAllThrow) {
             $run.Refused | Should -BeFalse -Because "the harness must never fall through to the real Az commands (exit $($run.ExitCode)): $($run.Output)"
         }
     }
@@ -328,6 +333,13 @@ function Start-Sleep { [CmdletBinding()] param([int]$Seconds) Write-StubCall "Sl
         $run.Calls | Should -Contain 'Backup:dev-skycraft-swc-auth-vm'
         $run.Calls | Should -Contain 'Backup:dev-skycraft-swc-world-vm'
         $run.Output | Should -Not -Match 'Poll \d+:'
+    }
+
+    It 'grants no key vault role for a VM with encryption at host, also when a vault was left behind (#538)' {
+        $run = $script:AtHost
+        $run.ExitCode | Should -Be 0 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match '\[SKIP\]\s+dev-skycraft-swc-auth-vm has encryption at host'
+        $run.Calls | Should -Contain 'Backup:dev-skycraft-swc-auth-vm'
     }
 
     It 'polls with a progress line, triggers the backup once the item is listed and exits 0' {

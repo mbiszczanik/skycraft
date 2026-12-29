@@ -251,12 +251,13 @@ else {
             "$($status.OsVolumeEncrypted)" -eq 'Encrypted'
         }
     }
-}
 
-# Lab 5.2 restores files from and replicates the World VM; file recovery is not available for an ADE VM.
-Invoke-Test "World VM not encrypted with Azure Disk Encryption (Lab 5.2)" {
-    $status = Get-AzVMDiskEncryptionStatus -ResourceGroupName $rgName -VMName $world.Vm -ErrorAction Stop
-    $status -and "$($status.OsVolumeEncrypted)" -ne 'Encrypted' -and "$($status.DataVolumesEncrypted)" -ne 'Encrypted'
+    # Lab 5.2 restores files from and replicates the World VM; file recovery is not available for an ADE VM.
+    # A VM with encryption at host cannot have ADE, so the other strategy needs no such check.
+    Invoke-Test "World VM not encrypted with Azure Disk Encryption (Lab 5.2)" {
+        $status = Get-AzVMDiskEncryptionStatus -ResourceGroupName $rgName -VMName $world.Vm -ErrorAction Stop
+        "$($status.OsVolumeEncrypted)" -eq 'NotEncrypted' -and "$($status.DataVolumesEncrypted)" -in 'NotEncrypted', 'NotMounted', 'NoDiskFound'
+    }
 }
 
 # ============================================================================
