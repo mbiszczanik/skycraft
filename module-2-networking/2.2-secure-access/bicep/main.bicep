@@ -14,10 +14,6 @@ targetScope = 'subscription'
 *******************/
 
 @description('Location for all resources')
-@allowed([
-  'swedencentral'
-  'northeurope'
-])
 param parLocation string = 'swedencentral'
 
 @description('Resource owner tag value')
@@ -99,10 +95,10 @@ var varBastionPipName = 'platform-skycraft-swc-bas-pip'
 
 // One entry per spoke; every spoke-scoped module below loops over varSpokes, the entries whose
 // VNet exists. Order is dev then prod, so prod is the last entry when it is present.
-var varAllSpokes = [
+// concat() and not filter(): PSRule for Azure reads a filter() on a parameter as an empty list (#528).
+var varDevSpoke = [
   {
     prefix: 'dev'
-    exists: parDevSpokeExists
     resourceGroupName: parResourceGroupNameDev
     vnetName: parVnetNameDev
     tags: varTagsDev
@@ -110,9 +106,11 @@ var varAllSpokes = [
     worldSubnetCidr: '10.1.2.0/24'
     dbSubnetCidr: '10.1.3.0/24'
   }
+]
+
+var varProdSpoke = [
   {
     prefix: 'prod'
-    exists: parProdSpokeExists
     resourceGroupName: parResourceGroupNameProd
     vnetName: parVnetNameProd
     tags: varTagsProd
@@ -122,7 +120,7 @@ var varAllSpokes = [
   }
 ]
 
-var varSpokes = filter(varAllSpokes, spoke => spoke.exists)
+var varSpokes = concat(parDevSpokeExists ? varDevSpoke : [], parProdSpokeExists ? varProdSpoke : [])
 
 /*******************
 *    Resources     *

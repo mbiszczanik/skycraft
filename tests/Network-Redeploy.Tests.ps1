@@ -258,13 +258,13 @@ Describe 'Lab 2.2 template - a re-run declares everything the spoke subnets carr
     }
 
     It "uses Lab 2.1's address plan for the '<spoke>' subnets" -ForEach @(
-        @{ spoke = 'dev'; index = 0; variable = 'varDevSubnets' }
-        @{ spoke = 'prod'; index = 1; variable = 'varProdSubnets' }
+        @{ spoke = 'dev'; list = 'varDevSpoke'; variable = 'varDevSubnets' }
+        @{ spoke = 'prod'; list = 'varProdSpoke'; variable = 'varProdSubnets' }
     ) {
         $plan = @{}
         foreach ($s in $script:Template21.variables[$variable]) { $plan[$s.name] = $s }
-        # varAllSpokes lists both spokes; varSpokes is that list filtered to the ones that exist (#275).
-        $entry = $script:Template22.variables.varAllSpokes[$index]
+        # varSpokes joins the one-entry lists of the spokes that exist (#275).
+        $entry = $script:Template22.variables[$list][0]
         $entry.prefix | Should -Be $spoke
         $entry.authSubnetCidr  | Should -Be $plan['AuthSubnet'].addressPrefix
         $entry.worldSubnetCidr | Should -Be $plan['WorldSubnet'].addressPrefix
@@ -274,6 +274,20 @@ Describe 'Lab 2.2 template - a re-run declares everything the spoke subnets carr
             $plan[$name].defaultOutboundAccess | Should -BeFalse -Because 'Lab 2.2 restates the value Lab 2.1 creates the subnet with'
             $plan[$name].ContainsKey('delegation') | Should -BeFalse -Because 'Lab 2.2 declares no delegation on this subnet'
         }
+    }
+}
+
+Describe 'Lab 2.2 template - open inbound rules' {
+    It 'opens only the two game ports to any source (#528)' {
+        # The security baseline accepts Azure.NSG.AnyInboundSource for the whole parameter file, so a new open rule must fail here.
+        $rules = @($script:Template22.resources.properties.parameters.securityRules.value | Where-Object { $_ })
+        $rules.Count | Should -BeGreaterThan 0
+        $open = @($rules | Where-Object {
+                $p = $_.properties
+                $p.direction -eq 'Inbound' -and $p.access -eq 'Allow' -and
+                @(@($p.sourceAddressPrefix) + @($p.sourceAddressPrefixes) | Where-Object { $_ -in '*', '0.0.0.0/0', 'Internet', 'Any' }).Count
+            } | ForEach-Object { "$($_.name) $($_.properties.protocol) $($_.properties.destinationPortRange)$($_.properties.destinationPortRanges)" })
+        ($open | Sort-Object) -join '; ' | Should -Be 'Allow-Auth-GamePort Tcp 3724; Allow-World-GamePort Tcp 8085'
     }
 }
 

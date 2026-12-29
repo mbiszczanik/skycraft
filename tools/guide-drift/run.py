@@ -483,6 +483,13 @@ RESULT_TIMEOUT_S = 15
 # screen', 1.3.12) is looked for in the Notifications pane when its toast is gone (#710).
 BELL_IN_GUIDE = re.compile(r"notification bell", re.IGNORECASE)
 BELL_BUTTON = "Notifications"
+# A result the guide puts on a tab ('On the **Role assignments** tab of ...', 4.4.7): after the Add role
+# assignment wizard the Portal shows the Check access tab, so the named tab is opened (#759).
+TAB_IN_RESULT = re.compile(r"^(?:On the|The) \*\*([^*]+)\*\* tab\b")
+# 'Browse for files' opens the system's file dialog; the item names the file in a code span (4.2.11,
+# 4.4.8: 'choose your `hello-skycraft.txt`'), which the runner hands over without a dialog (#759).
+BROWSE_FILES = "Browse for files"
+TEXT_FILE = re.compile(r"`([\w.-]+\.txt)`")
 BELL_LOOK_S = 5
 # How much longer a label is looked for while the newest blade is still loading (issue #233): on a
 # slow Portal a blade's frame opens well before its form or list does.
@@ -4834,7 +4841,12 @@ class Runner:
                 if SUBMIT_LABEL.match(acted_on.strip()):
                     submitted = blade_errors(element)
                 acted = True
-                click_target(element).click(timeout=FIND_TIMEOUT_MS)
+                upload = self.file_to_upload(line) if label == BROWSE_FILES else None
+                if upload:
+                    self.choose_file(element, upload)
+                    note = f"chose {upload['name']}"
+                else:
+                    click_target(element).click(timeout=FIND_TIMEOUT_MS)
                 self.page.wait_for_timeout(SETTLE_MS)
                 if opens:
                     self.open_list = element      # the item's later labels are looked for in it first
@@ -4876,6 +4888,23 @@ class Runner:
         else:
             record.update(outcome="match", observed=note or decision.name)
         return record
+
+    def file_to_upload(self, line: int) -> dict | None:
+        """The text file the guide line names, as Playwright's in-memory file: nothing is written to
+        disk. None when the line names no single .txt file: 'Browse for files' is then only clicked.
+        The run id in the text makes each run's blob a new version."""
+        guide_lines = (Path(self.args.repo_root) / self.steps["guide"]).read_text(encoding="utf-8-sig").splitlines()
+        names = TEXT_FILE.findall(guide_lines[line - 1]) if 1 <= line <= len(guide_lines) else []
+        if len(names) != 1:
+            return None
+        return {"name": names[0], "mimeType": "text/plain",
+                "buffer": f"Hello from SkyCraft, run {self.args.run_id}\n".encode()}
+
+    def choose_file(self, element: Locator, upload: dict) -> None:
+        """Click `element` and answer the file dialog it opens with `upload`."""
+        with self.page.expect_file_chooser(timeout=FIND_TIMEOUT_MS) as chooser:
+            click_target(element).click(timeout=FIND_TIMEOUT_MS)
+        chooser.value.set_files(upload)
 
     def search_from_anywhere(self, step: dict, label: str) -> Locator | None:
         """The result named `label` in the Portal's global search (search_portal), or None with the
@@ -5598,6 +5627,7 @@ class Runner:
 
         waited: float | None = None
         in_bell = False
+        in_tab = None
         try:
             found = shown_within(RESULT_TIMEOUT_S)
             if not found:
@@ -5607,6 +5637,9 @@ class Runner:
                 found = bool(shown) or (waited is not None and shown_within(RESULT_TIMEOUT_S))
             if not found and BELL_IN_GUIDE.search(step.get("expected") or ""):
                 found = in_bell = self.look_in_bell(text)
+            if not found and slot is None and (named := TAB_IN_RESULT.match(step.get("expected") or "")):
+                in_tab = named.group(1)
+                found = self.open_tab(in_tab) and shown_within(RESULT_TIMEOUT_S)
         except PlaywrightError as error:
             record.update(outcome="unknown", observed=error_text(error))
             self.write(record)
@@ -5620,8 +5653,20 @@ class Runner:
             missing += (f", {duration(waited)} of waiting for a deployment, "
                         f"and {RESULT_TIMEOUT_S} s after it ended")
         record.update(outcome="match" if found else "drift", severity=None if found else "misleading",
-                      observed=("found in the notification bell" if in_bell else None) if found else missing)
+                      observed=("found in the notification bell" if in_bell else
+                                f"found on the {in_tab} tab" if in_tab else None) if found else missing)
         self.write(record)
+
+    def open_tab(self, name: str) -> bool:
+        """Click the one visible tab named `name` that is not selected; False when there is none."""
+        try:
+            tab = unique_visible(self.page, lambda f: f.get_by_role("tab", name=name, exact=True))
+        except Ambiguous:
+            return False
+        if tab is None or option_selected(tab):
+            return False
+        click_target(tab).click(timeout=FIND_TIMEOUT_MS)
+        return True
 
     def look_in_bell(self, text: str) -> bool:
         """Open the Notifications pane, look for `text` in it for BELL_LOOK_S, and close the pane

@@ -14,7 +14,6 @@ targetScope = 'subscription'
 *******************/
 
 @description('Azure region for resource deployment')
-@allowed(['swedencentral', 'northeurope'])
 param parLocation string = 'swedencentral'
 
 @description('Environment selected by the parameter file (the lab builds the dev spoke; prod receives only its resource group)')
@@ -64,11 +63,14 @@ param parDevLbPipExists bool = false
 @description('True when the dev load balancer already exists (set by scripts/Deploy-Bicep.ps1 from a lookup). It is then left untouched, so what Lab 2.3 set on it survives.')
 param parDevLbExists bool = false
 
+@description('Availability zones of the load balancer public IP. The parameter files leave it empty in the student profile.')
+param parPublicIpZones array = ['1', '2', '3']
+
 /*******************
 *    Variables     *
 *******************/
 
-var varLocationShortCode = 'swc' // Sweden Central
+var varLocationShortCode = 'swc' // part of every resource name; stays the same in another region
 
 // Canonical tag set (docs/bicep-standards.md section 5); Environment is added per resource group.
 var varCommonTags = {
@@ -283,6 +285,7 @@ module modDevLbPublicIp 'modules/publicip.bicep' = if (!parDevLbPipExists) {
     parLocation: parLocation
     parSku: 'Standard'
     parAllocationMethod: 'Static'
+    parAvailabilityZones: parPublicIpZones
     parTags: varTagsDev
   }
 }

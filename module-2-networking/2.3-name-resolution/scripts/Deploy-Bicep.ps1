@@ -9,7 +9,7 @@
     do not overwrite each other in the deployment history.
 
 .PARAMETER Location
-    The Azure region for the subscription-scoped deployment. Defaults to 'swedencentral'.
+    The Azure region for the subscription-scoped deployment. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER TemplateFile
     Path to the Bicep template to deploy. Defaults to '..\bicep\main.bicep' (relative to
@@ -39,8 +39,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     # Anchored to $PSScriptRoot, not the current directory - the bare relative default made this
     # the only script in the repository that had to be run from its own scripts/ folder (#75).
@@ -128,6 +128,7 @@ try {
         Location                = $Location
         TemplateFile            = $TemplateFile
         TemplateParameterObject = @{
+            parLocation     = $Location
             parDeployDevLb  = $deployLb['dev']
             parDeployProdLb = $deployLb['prod']
         }

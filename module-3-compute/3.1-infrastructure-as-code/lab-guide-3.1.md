@@ -373,6 +373,8 @@ az bicep version
 - Inline documentation
 - Resource snippets (type `resource` and press Tab)
 
+> **Another region**: the templates in this guide name `swedencentral` and `northeurope`. If your subscription does not allow them, put your own regions into every `@allowed` list and every `location` default you copy.
+
 ### Step 3.1.6: Create Your First Bicep File
 
 3. Create new file: `first-resource.bicep`

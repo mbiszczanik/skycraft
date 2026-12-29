@@ -123,6 +123,7 @@ $dcrName        = 'skycraft-vm-dcr'
 $actionGroupName = 'skycraft-ops-ag'
 $alertRuleName  = 'skycraft-cpu-alert'
 $storageRg      = 'platform-skycraft-swc-rg'
+$location       = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 # Explicit api-versions for the raw ARM reads (#452); Sweden Central serves both.
 $dcrApiVersion         = '2023-03-11'
 $metricAlertApiVersion = '2018-03-01'
@@ -248,8 +249,8 @@ Invoke-Test "Workspace retention is at least 30 days" {
     return ($wsCache.RetentionInDays -ge 30)
 }
 
-Invoke-Test "Workspace location is swedencentral" {
-    return ($wsCache.Location -eq 'swedencentral')
+Invoke-Test "Workspace location is $location" {
+    return ($wsCache.Location -eq $location)
 }
 
 Invoke-Test "Workspace has correct tags (Project, Environment, CostCenter)" {

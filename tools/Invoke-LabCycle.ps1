@@ -160,6 +160,10 @@
 .PARAMETER ConfirmRunner
     Asks for confirmation of the plan. Suppressed entirely by -Yes.
 
+.PARAMETER ResourceProbe
+    Returns every resource of the current subscription, for the -IdempotencePass comparison.
+    Injectable so the tests stay offline.
+
 .PARAMETER SleepRunner
     Waits between retries. Injectable so the retry tests do not wait 30 real seconds.
 
@@ -198,7 +202,10 @@
     go to the results file (Kind 'Idempotence') and to the report. A non-zero code records the lab
     as NotIdempotent: a finding next to the phase's first-run result, so the phase status and its
     dependents stay as they are, but each NotIdempotent lab adds 1 to the exit code (maintainer's
-    decision of 2026-12-06). PostDeploy is not repeated. Nothing runs under
+    decision of 2026-12-06). PostDeploy is not repeated. The Azure resources in the manifest's
+    ResidualSweep.ResourceGroups are listed before and after the rerun: one that is new or gone also
+    makes the lab NotIdempotent, and so does a list that could not be read. Changed settings, role
+    assignments and subnets are not in that list and are not compared. Nothing runs under
     -DryRun, and a phase whose first run failed gets no second run. The rerun costs about as much
     as the first run, so use it in a confirming run, not in an extra cycle.
 
@@ -241,6 +248,7 @@
 # Read inside scriptblocks, which PSScriptAnalyzer cannot correlate with the
 # parameter block. Targeted at one name each so a genuinely unused parameter added later still
 # surfaces.
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'ResourceProbe', Justification = 'False positive: read inside the $listResources scriptblock.')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'SleepRunner', Justification = 'False positive: read inside the $runStep scriptblock.')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'MaxAttempts', Justification = 'False positive: read inside the $runStep scriptblock.')]
 [CmdletBinding()]
@@ -296,6 +304,9 @@ param(
 
     [Parameter()]
     [scriptblock]$ConfirmRunner = { Read-Host 'Proceed with this plan? (y/N)' },
+
+    [Parameter()]
+    [scriptblock]$ResourceProbe = { Get-AzResource -ErrorAction Stop },
 
     [Parameter()]
     [scriptblock]$SleepRunner = { param($Seconds) Start-Sleep -Seconds $Seconds },
@@ -657,6 +668,17 @@ $runStep = {
     [pscustomobject]@{ ExitCode = $code; TimedOut = $killed; Output = $text; Attempts = $attempt }
 }
 
+# The ids of the labs' resources, shortened to '<group>/providers/<type>/<name>'. It throws rather
+# than return a list it could not read: two empty lists would compare as 'nothing changed'.
+$listResources = {
+    $groups = @($manifest.ResidualSweep.ResourceGroups | Where-Object { $_ })
+    if ($groups.Count -eq 0) { throw 'the manifest names no ResidualSweep.ResourceGroups' }
+    $context = Test-LabCycleSubscription -SubscriptionId $SubscriptionId -ContextProbe $ContextProbe
+    if (-not $context.Ok) { throw $context.Detail }
+    @(& $ResourceProbe) | Where-Object { $_.ResourceGroupName -in $groups } |
+        ForEach-Object { $_.ResourceId -replace '^/subscriptions/[^/]+/resourceGroups/' }
+}
+
 try {
 
 foreach ($id in $order) {
@@ -827,6 +849,10 @@ foreach ($id in $order) {
             $deployStep = $steps | Where-Object { $_.Kind -eq 'Deploy' } | Select-Object -First 1
             $testStep   = $steps | Where-Object { $_.Kind -eq 'Test' } | Select-Object -First 1
 
+            $resourceError = $null
+            $resourcesBefore = @()
+            try { $resourcesBefore = @(& $listResources) } catch { $resourceError = $_.Exception.Message }
+
             $stepInFlight[$id] = 'Deploy(rerun)'
             & $stateWriter
             $secondDeploy = & $runStep $phase $deployStep 2
@@ -838,19 +864,33 @@ foreach ($id in $order) {
                 $secondTest = & $runStep $phase $testStep 2
             }
 
+            # After the second Test, so Azure's resource list has had time to catch up.
+            $created = @()
+            $removed = @()
+            if (-not $resourceError) {
+                try {
+                    $resourcesAfter = @(& $listResources)
+                    $created = @($resourcesAfter | Where-Object { $_ -notin $resourcesBefore })
+                    $removed = @($resourcesBefore | Where-Object { $_ -notin $resourcesAfter })
+                }
+                catch { $resourceError = $_.Exception.Message }
+            }
+
             $testCode = if ($secondTest) { $secondTest.ExitCode } else { $null }
-            $isIdempotent = ($secondDeploy.ExitCode -eq 0) -and ($null -eq $testCode -or $testCode -eq 0)
+            $isIdempotent = ($secondDeploy.ExitCode -eq 0) -and ($null -eq $testCode -or $testCode -eq 0) -and
+                -not $resourceError -and ($created.Count + $removed.Count) -eq 0
             $finding = @{
                 Id = $id; Lab = $phase.Lab; Kind = 'Idempotence'
                 Status = if ($isIdempotent) { 'Idempotent' } else { 'NotIdempotent' }
                 DeployExitCode = $secondDeploy.ExitCode; TestExitCode = $testCode
+                Created = $created; Removed = $removed; ResourceError = $resourceError
             }
             $idempotence.Add($finding)
             & $recordResult $finding
-            if ($isIdempotent) { Write-Host "  [ OK ] $id idempotent: second Deploy and Test exited 0" -ForegroundColor Green }
+            if ($isIdempotent) { Write-Host "  [ OK ] $id idempotent: second Deploy and Test exited 0, no resource created or removed" -ForegroundColor Green }
             else {
                 $testText = if ($null -ne $testCode) { "$testCode" } else { 'not run' }
-                Write-Host "  [FIND] $id NotIdempotent - second Deploy exited $($secondDeploy.ExitCode), second Test $testText; the phase result is unchanged" -ForegroundColor Yellow
+                Write-Host "  [FIND] $id NotIdempotent - second Deploy exited $($secondDeploy.ExitCode), second Test $testText, resources: $(Get-LabCycleResourceChangeText -Finding $finding); the phase result is unchanged" -ForegroundColor Yellow
             }
         }
     }

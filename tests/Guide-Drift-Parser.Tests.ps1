@@ -1149,7 +1149,7 @@ Describe 'parse.py - labs 3.3-5.3, captions, lines outside the options and guide
 
     It 'assigns each role of step 5.2.5 on the storage account, one role per chain, through + Select members' {
         $items = @((Get-GapStep '5.2' '5.2.5').items)
-        $open = @($items | Where-Object { (@($_.labels) -join "`n") -ceq "prodskycraftswcsa`nAccess control (IAM)`n+ Add`nAdd role assignment" })
+        $open = @($items | Where-Object { (@($_.labels) -join "`n") -ceq "prodskycraftswcsa`nAccess Control (IAM)`n+ Add`nAdd role assignment" })
         $open.Count | Should -Be 1
         @($open[0].resources) | Should -Be @(0)
         $tail = @('Next', 'Managed identity', '+ Select members', 'platform-skycraft-swc-bv', 'Select', 'Review + assign', 'Review + assign')
@@ -1694,7 +1694,7 @@ Describe 'parse.py - lab 1.1, an image outside a step is attached to the step af
 
 Describe "parse.py - 'In the Azure Portal, search for' (#646)" {
     It 'reads <Guide> line <Line> as a global search for <Label>' -ForEach @(
-        @{ Guide = 'module-2-networking/2.2-secure-access/lab-guide-2.2.md'; Line = 566; Label = 'Bastions' }
+        @{ Guide = 'module-2-networking/2.2-secure-access/lab-guide-2.2.md'; Line = 568; Label = 'Bastions' }
         @{ Guide = 'module-2-networking/2.3-name-resolution/lab-guide-2.3.md'; Line = 294; Label = 'Private DNS zones' }
         @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 100; Label = 'Container registries' }
         @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 222; Label = 'Container instances' }

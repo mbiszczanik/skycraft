@@ -8,7 +8,8 @@ VERSION: 1.0.0
 
 using '../main.bicep'
 
-param parLocation = 'swedencentral'
+param parLocation = readEnvironmentVariable('SKYCRAFT_LOCATION', 'swedencentral')
+param parSecondaryLocation = readEnvironmentVariable('SKYCRAFT_SECONDARY_LOCATION', 'northeurope')
 param parEnvironment = 'Platform'
 param parWorkspaceId = readEnvironmentVariable(
   'SKYCRAFT_WORKSPACE_RESOURCE_ID',

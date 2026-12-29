@@ -133,7 +133,7 @@ $prodRg         = 'prod-skycraft-swc-rg'
 $rsvName        = 'platform-skycraft-swc-rsv'
 $bvName         = 'platform-skycraft-swc-bv'
 $storageAccount = $ProdSaName
-$location       = 'swedencentral'
+$location       = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
 $aprName        = 'skycraft-backup-critical-apr'
 # Azure Site Recovery target (main.bicep or Step 5.2.6): everything it needs lives in this group.
 $asrRgName      = 'platform-skycraft-neu-asr-rg'
@@ -568,7 +568,8 @@ foreach ($snapshotRg in $snapshotRgs) {
 # Microsoft.Compute/restorePointCollections container in it for instant-restore snapshots.
 # Disabling protection releases the snapshots, but the (now empty) container and its resource
 # group outlive the vault and had to be deleted by hand after the v0.8.0 cycle (#105).
-$backupRgCandidates = $rgLookup.Value | Where-Object { $_.ResourceGroupName -like "AzureBackupRG_${location}_*" }
+# Every region, because this session may not have the SKYCRAFT_LOCATION the lab was built with (#387).
+$backupRgCandidates = $rgLookup.Value | Where-Object { $_.ResourceGroupName -like "AzureBackupRG_*" }
 foreach ($backupRg in $backupRgCandidates) {
     $rgName           = $backupRg.ResourceGroupName
     $rgResourceLookup = Invoke-LabLookup -Target "the resources in $rgName" -Lookup {
@@ -579,11 +580,11 @@ foreach ($backupRg in $backupRgCandidates) {
     if ($rgResourceLookup.Failed -or $rgResourceLookup.NotFound) { continue }
     $rgResources = $rgResourceLookup.Value
 
-    # Only SkyCraft's own collections: the group is shared, and an unrelated protected VM's
+    # Only the collections of Lab 3.2's VMs, by their exact names: the group is shared, and an unrelated protected VM's
     # collection must survive this teardown.
     $rpcs = @($rgResources | Where-Object {
         $_.ResourceType -eq 'Microsoft.Compute/restorePointCollections' -and
-        $_.Name -like 'AzureBackup_*skycraft*'
+        $_.Name -match '^AzureBackup_(dev|prod)-skycraft-swc-(auth|world)-vm_'
     })
     foreach ($rpc in $rpcs) {
         $resourcesToDelete.Add(@{
@@ -595,8 +596,9 @@ foreach ($backupRg in $backupRgCandidates) {
         Write-Host "  - Restore point collection: $($rpc.Name) (in $rgName)" -ForegroundColor Gray
     }
 
-    # The group itself is only deleted if it is left empty once those collections are gone.
-    if ($rpcs.Count -gt 0 -or $rgResources.Count -eq 0) {
+    # The group itself is only deleted if it is left empty once those collections are gone. An empty
+    # one of another region says nothing about this lab, so it stays.
+    if ($rpcs.Count -gt 0 -or ($rgResources.Count -eq 0 -and $rgName -like "AzureBackupRG_${location}_*")) {
         $resourcesToDelete.Add(@{ Type = 'BackupResourceGroup'; Name = $rgName })
         Write-Host "  - Azure Backup resource group: $rgName (deleted only if left empty)" -ForegroundColor Gray
     }

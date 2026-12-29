@@ -15,7 +15,7 @@
     Deploy to all environments (platform, dev, prod) simultaneously.
 
 .PARAMETER Location
-    Azure region for deployment. Defaults to swedencentral.
+    Azure region for deployment. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER InfraEncryption
     Enable infrastructure (double) encryption. Only applies to new deployments.
@@ -75,8 +75,8 @@ param(
     [switch]$All,
 
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [switch]$InfraEncryption,

@@ -145,7 +145,11 @@ foreach ($role in $roles) {
     Invoke-Test "$($role.Label) VM provisioning state is Succeeded" { "$($role.Model.ProvisioningState)" -eq 'Succeeded' }
 }
 foreach ($role in $roles) {
-    Invoke-Test "$($role.Label) VM in Zone $($role.Zone)" { @($role.Model.Zones) -contains $role.Zone }
+    # The student profile puts the VMs in no zone; a VM built in the Portal may still be in one (#387).
+    $zoneOptional = $env:SKYCRAFT_PROFILE -eq 'Student'
+    Invoke-Test "$($role.Label) VM in Zone $($role.Zone)$(if ($zoneOptional) { ' or in none (student profile)' })" {
+        @($role.Model.Zones) -contains $role.Zone -or ($zoneOptional -and $role.Model -and -not $role.Model.Zones)
+    }
 }
 
 # ============================================================================

@@ -520,6 +520,30 @@ function Invoke-LabScriptProcess {
     }
 }
 
+function Get-LabCycleResourceChangeText {
+    <#
+    .SYNOPSIS
+        Says in one line which resources the -IdempotencePass rerun created or removed (#525).
+
+    .PARAMETER Finding
+        The finding, with Created, Removed and ResourceError.
+
+    .NOTES
+        Project: SkyCraft
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][hashtable]$Finding)
+
+    # One line and no pipe: this text becomes a cell of the report's table.
+    if ($Finding.ResourceError) { return "not compared: $($Finding.ResourceError -replace '\s+', ' ' -replace '\|', '/')" }
+    $parts = @(
+        if ($Finding.Created) { "created $($Finding.Created -join ', ')" }
+        if ($Finding.Removed) { "removed $($Finding.Removed -join ', ')" }
+    )
+    if ($parts) { $parts -join '; ' } else { 'unchanged' }
+}
+
 function Write-LabCycleReport {
     <#
     .SYNOPSIS
@@ -583,7 +607,8 @@ function Write-LabCycleReport {
 
     .PARAMETER Idempotence
         One finding per phase the -IdempotencePass reran: Id, Lab, Status (Idempotent or
-        NotIdempotent), DeployExitCode and TestExitCode of the second run (#525).
+        NotIdempotent), DeployExitCode and TestExitCode of the second run, the resources it
+        Created and Removed, and ResourceError when they could not be compared (#525).
 
     .PARAMETER IdempotencePass
         The run had -IdempotencePass on. Adds the Idempotence section, which says so even when no
@@ -766,11 +791,11 @@ function Write-LabCycleReport {
             $notIdempotent = @($Idempotence | Where-Object { $_.Status -eq 'NotIdempotent' })
             $lines.Add("Deploy and Test run a second time after a first run that fully succeeded. Idempotent: $(@($Idempotence).Count - $notIdempotent.Count). NotIdempotent: $($notIdempotent.Count). A NotIdempotent finding does not change the phase's status or its dependents, but each one adds 1 to the cycle's exit code.")
             $lines.Add('')
-            $lines.Add('| Phase | Lab | Result | Second Deploy exit | Second Test exit |')
-            $lines.Add('| --- | --- | --- | --- | --- |')
+            $lines.Add('| Phase | Lab | Result | Second Deploy exit | Second Test exit | Resources |')
+            $lines.Add('| --- | --- | --- | --- | --- | --- |')
             foreach ($finding in $Idempotence) {
                 $testExit = if ($null -ne $finding.TestExitCode) { $finding.TestExitCode } else { '-' }
-                $lines.Add("| $($finding.Id) | $($finding.Lab) | $($finding.Status) | $($finding.DeployExitCode) | $testExit |")
+                $lines.Add("| $($finding.Id) | $($finding.Lab) | $($finding.Status) | $($finding.DeployExitCode) | $testExit | $(Get-LabCycleResourceChangeText -Finding $finding) |")
             }
         }
         $lines.Add('')
@@ -1991,5 +2016,5 @@ Export-ModuleMember -Function Get-LabCycleSkippedCheck, Get-PhaseOrder, Get-Depe
     Get-LabCycleUnknownUniqueName, Get-LabCycleUniqueNameArgument, Get-LabCycleSoftDeleteGuard,
     Test-LabCycleStatusBlocksDependent, Invoke-LabScriptProcess,
     Test-LabCycleSubscription, Test-LabCyclePreflight, Test-LabCycleActionAllowed, Invoke-LabCycleCanary,
-    Get-LabCycleLockOwner, New-LabCycleLock, Get-LabCycleFailureClass, Write-LabCycleReport,
+    Get-LabCycleLockOwner, New-LabCycleLock, Get-LabCycleFailureClass, Get-LabCycleResourceChangeText, Write-LabCycleReport,
     Write-LabCycleResultLine, Compare-LabCycleVersion, Test-LabCycleToolingFloor, Get-LabScriptModule

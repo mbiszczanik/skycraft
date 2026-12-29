@@ -6,6 +6,8 @@
     Finding      = @(
         @{ File = 'module-1-identities-governance/1.3-governance/bicep/parameters/main.bicepparam'; Rule = 'Azure.Policy.AssignmentAssignedBy'; Reason = 'Recorded when the gate was introduced (2026-11-12, #522), not yet reviewed: the maintainer decides per rule whether to fix the template or keep the setting as a teaching default, and replaces this reason with the decision.' }
         @{ File = 'module-2-networking/2.1-virtual-networks/bicep/parameters/main.bicepparam'; Rule = 'Azure.VNET.UseNSGs'; Reason = 'Recorded when the gate was introduced (2026-11-12, #522), not yet reviewed: the maintainer decides per rule whether to fix the template or keep the setting as a teaching default, and replaces this reason with the decision.' }
+        @{ File = 'module-2-networking/2.2-secure-access/bicep/parameters/main.bicepparam'; Rule = 'Azure.NSG.AnyInboundSource'; Reason = 'The guide opens the game ports 3724 and 8085 to any source, because players connect from the internet. Recorded when the template first expanded (2026-12-27, #528), not yet reviewed by the maintainer.' }
+        @{ File = 'module-2-networking/2.2-secure-access/bicep/parameters/main.bicepparam'; Rule = 'Azure.NSG.LateralTraversal'; Reason = 'The guide creates no outbound rule that denies SSH and RDP between the tiers. Recorded when the template first expanded (2026-12-27, #528), not yet reviewed by the maintainer.' }
         @{ File = 'module-3-compute/3.1-infrastructure-as-code/bicep/parameters/dev.bicepparam'; Rule = 'Azure.NSG.AnyInboundSource'; Reason = 'Recorded when the gate was introduced (2026-11-12, #522), not yet reviewed: the maintainer decides per rule whether to fix the template or keep the setting as a teaching default, and replaces this reason with the decision.' }
         @{ File = 'module-3-compute/3.1-infrastructure-as-code/bicep/parameters/dev.bicepparam'; Rule = 'Azure.NSG.LateralTraversal'; Reason = 'Recorded when the gate was introduced (2026-11-12, #522), not yet reviewed: the maintainer decides per rule whether to fix the template or keep the setting as a teaching default, and replaces this reason with the decision.' }
         @{ File = 'module-3-compute/3.1-infrastructure-as-code/bicep/parameters/dev.bicepparam'; Rule = 'Azure.VNET.FirewallSubnet'; Reason = 'Recorded when the gate was introduced (2026-11-12, #522), not yet reviewed: the maintainer decides per rule whether to fix the template or keep the setting as a teaching default, and replaces this reason with the decision.' }
@@ -58,8 +60,7 @@
 
     # Files PSRule for Azure cannot expand, each with the cause.
     Unanalysable = @(
-        @{ File = 'module-2-networking/2.2-secure-access/bicep/parameters/main.bicepparam'; Reason = 'PSRule cannot evaluate the template''s reference() of the production spoke virtual network when that network does not exist (parProdSpokeExists), so the parameter file does not expand' }
-        @{ File = 'module-2-networking/2.2-secure-access/bicep/main.bicep'; Reason = 'reached only through the Lab 2.2 parameter file above, which does not expand; its required parameters have no defaults for a direct expansion' }
         @{ File = 'module-1-identities-governance/1.2-rbac/bicep/role-assignments.bicep'; Reason = 'four required principal id parameters have no default; Deploy-Bicep.ps1 resolves them at deployment and no parameter file exists' }
+        @{ File = 'capstone/azerothcore/bicep/main.bicep'; Reason = 'the address and the password have no default on purpose; Deploy-Bicep.ps1 passes them and no parameter file exists' }
     )
 }

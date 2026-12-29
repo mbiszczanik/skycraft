@@ -17,7 +17,7 @@
     (Project, Environment, CostCenter, Owner), and the hub resources are tagged Platform.
 
 .PARAMETER Location
-    The Azure region deployment target. Default: 'swedencentral'
+    The Azure region deployment target. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER ProdResourceGroup
     The production resource group name. Default: 'prod-skycraft-swc-rg'
@@ -35,7 +35,8 @@
     Value of the canonical Owner tag. Default: 'mbiszczanik'. Mirrors parOwner in the Bicep path.
 
 .PARAMETER DeployBastion
-    Deploy Azure Bastion without prompting. Without it the script asks, and a non-interactive
+    Deploy Azure Bastion without prompting, also while $env:SKYCRAFT_PROFILE is 'Student', when the
+    script otherwise leaves it out without asking (#387). Without it the script asks, and a non-interactive
     session declines - which is not an error.
 
 .EXAMPLE
@@ -62,8 +63,8 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'ProdVnetName', Justification = 'Used as -VnetName in Set-SubnetSecurity calls; PSSA nested-scope false positive.')]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
@@ -300,7 +301,10 @@ if ($bastion) {
 else {
     $deployBastionNow = $DeployBastion.IsPresent
 
-    if (-not $deployBastionNow) {
+    if (-not $deployBastionNow -and $env:SKYCRAFT_PROFILE -eq 'Student') {
+        Write-Host "  -> The student profile leaves out Azure Bastion Basic (about 122 EUR per month). Lab 3.2's guide shows the free Developer tier. To deploy Basic anyway, run this script with -DeployBastion." -ForegroundColor Yellow
+    }
+    elseif (-not $deployBastionNow) {
         Write-Host "Do you want to deploy Azure Bastion? (This will take ~15 minutes and incur costs)" -ForegroundColor Yellow
         try {
             $response = Read-Host "Deploy Bastion? (y/N)"

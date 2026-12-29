@@ -14,7 +14,6 @@ targetScope = 'subscription'
 *******************/
 
 @description('Location for all resources')
-@allowed(['swedencentral', 'northeurope'])
 param parLocation string = 'swedencentral'
 
 @description('Resource owner tag value')

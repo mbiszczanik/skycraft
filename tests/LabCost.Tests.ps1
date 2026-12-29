@@ -295,6 +295,20 @@ Describe 'Test-LabCost.ps1 - the repository' {
         @($doc.Items | Where-Object type -ne 'Consumption').Count | Should -Be 0
     }
 
+    It 'deploys only alert rules of the shape the allowlist fees are for (#528)' {
+        # The fees go by resource type: one metric series, and a log alert evaluated every 5 minutes with no dimensions.
+        $text = @(Get-ChildItem -LiteralPath $script:RepoRoot -Directory -Filter 'module-*' | Get-ChildItem -Recurse -File -Filter '*.bicep' |
+                ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw) -replace '(?m)^\s*//.*$' }) -join "`n"
+        $modules = @([regex]::Split($text, '(?m)^(?=(?:module|resource) )') | Where-Object { $_ -match "^\w+ \w+ '[^']*(insights/(metric-alert|scheduled-query-rule):|Insights/(metricAlerts|scheduledQueryRules)@)" })
+        $modules.Count | Should -Be 2
+        foreach ($module in $modules) {
+            $module | Should -Not -Match 'dimensions|\[for ' -Because 'each dimension value or copy is billed on its own'
+            [regex]::Matches($module, '(?m)^\s*scopes: \[\w+\]').Count | Should -Be 1 -Because 'the fee covers one monitored resource'
+            if ($module -match 'metric-alert|metricAlerts') { [regex]::Matches($module, 'metricName:').Count | Should -Be 1 }
+            else { $module | Should -Match "evaluationFrequency: 'PT5M'" -Because 'another frequency has another fee; correct tools/lab-cost-allowlist.psd1 with it' }
+        }
+    }
+
     It 'gives every manifest phase a Cost entry' {
         $phases = @((Import-PowerShellDataFile -LiteralPath (Join-Path $script:RepoRoot 'tools' 'lab-cycle-manifest.psd1')).Phases)
         foreach ($phase in $phases) {

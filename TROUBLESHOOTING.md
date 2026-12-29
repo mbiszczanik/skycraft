@@ -243,7 +243,18 @@ The token holds the identity's Microsoft Graph application permissions. When one
 
 1.  Check your usage in the "Usage + quotas" blade of your Subscription.
 2.  Request a quota increase or delete unused resources from other projects.
-3.  Note: Free Trial subscriptions have strict limits (often 4 vCPUs) which may limit simultaneous lab deployments.
+3.  On Azure for Students the message is often `Total Regional Core quota exceeded`, and the quota cannot be raised. Run `./scripts/Test-StudentSubscription.ps1` to see the free vCPUs and the VM sizes that fit, and delete the VMs of one environment before you build the next.
+4.  Note: Free Trial subscriptions have strict limits (often 4 vCPUs) which may limit simultaneous lab deployments.
+
+### "RequestDisallowedByAzure"
+
+**Cause**: Azure for Students allows only a few regions, a different set for each student.
+**Solution**: Run `./scripts/Test-StudentSubscription.ps1`. It lists your allowed regions and recommends one with room for the lab VMs. Then set that region for the lab scripts, in each new session: `$env:SKYCRAFT_LOCATION = 'polandcentral'`.
+
+### "SKU unavailable in selected zone"
+
+**Cause**: The VM size is not offered to your subscription in that availability zone. This is common on Azure for Students.
+**Solution**: Create the VM without a zone. In the Portal choose **No infrastructure redundancy required** under **Availability options**. For the scripts, set `$env:SKYCRAFT_PROFILE = 'Student'` before you run Lab 3.2's `Deploy-Bicep.ps1`; it then deploys the dev VMs only. A VM that already exists stays in its zone.
 
 ### "Public IP Address is not available"
 

@@ -16,7 +16,7 @@
     It enforces project tagging standards.
 
 .PARAMETER Location
-    The Azure region deployment target. Default: 'swedencentral'
+    The Azure region deployment target. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER ProdResourceGroup
     The production resource group name. Default: 'prod-skycraft-swc-rg'
@@ -52,8 +52,8 @@ param(
     [string]$Owner = 'mbiszczanik',
 
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
@@ -201,7 +201,9 @@ function New-SkyCraftPip {
     try {
         $pip = Get-AzPublicIpAddress -Name $Name -ResourceGroupName $RgName -ErrorAction SilentlyContinue
         if (-not $pip) {
-            New-AzPublicIpAddress -Name $Name -ResourceGroupName $RgName -Location $Location -Sku Standard -AllocationMethod Static -Zone 1, 2, 3 -Tag $Tags -ErrorAction Stop | Out-Null
+            # Student profile: no zones (#387).
+            $zone = ($env:SKYCRAFT_PROFILE -eq 'Student') ? @{} : @{ Zone = 1, 2, 3 }
+            New-AzPublicIpAddress -Name $Name -ResourceGroupName $RgName -Location $Location -Sku Standard -AllocationMethod Static @zone -Tag $Tags -ErrorAction Stop | Out-Null
             Write-Host "  -> Created PIP: $Name" -ForegroundColor Green
         } else { Write-Host "  -> exists" -ForegroundColor Gray }
     } catch { Write-Host "  -> [ERROR] Failed to create PIP $Name : $_" -ForegroundColor Red; $script:deployFailures++ }

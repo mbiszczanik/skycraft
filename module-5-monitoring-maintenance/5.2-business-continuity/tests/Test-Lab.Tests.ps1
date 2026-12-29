@@ -625,7 +625,7 @@ Describe 'Lab 5.2 Test-Lab.ps1 - Azure Site Recovery (#366)' {
 
     It 'passes every check for a tagged North Europe group with a Protected, Normal replication item' {
         foreach ($label in @(
-                "Target group 'platform-skycraft-neu-asr-rg' exists in North Europe"
+                "Target group 'platform-skycraft-neu-asr-rg' exists in northeurope"
                 'Target group carries the tags Project, Environment, CostCenter, Owner'
                 'Target group holds a Recovery Services vault'
                 "'dev-skycraft-swc-world-vm' has a replication item in the vault"

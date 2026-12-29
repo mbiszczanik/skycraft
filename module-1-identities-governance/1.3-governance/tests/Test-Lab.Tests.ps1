@@ -174,6 +174,9 @@ function New-StubAssignment {
         $assignment | Add-Member -NotePropertyName IdentityType -NotePropertyValue $(if ($noIdentity) { 'None' } else { 'SystemAssigned' })
         $assignment | Add-Member -NotePropertyName IdentityPrincipalId -NotePropertyValue $(if ($noIdentity) { $null } else { '11111111-1111-1111-1111-111111111111' })
     }
+    if ($Definition -eq 'e56962a6-4747-49cd-b67b-bf8b01975c4c') {
+        $assignment | Add-Member -NotePropertyName Parameter -NotePropertyValue ([pscustomobject]@{ listOfAllowedLocations = [pscustomobject]@{ value = @('northeurope', 'swedencentral') } })
+    }
     $assignment
 }
 

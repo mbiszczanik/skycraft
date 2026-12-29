@@ -7,7 +7,7 @@
     Updates existing accounts from Lab 4.1 with new features (containers, lifecycle, versioning).
 
 .PARAMETER Location
-    Azure region for deployment. Default: swedencentral
+    Azure region for deployment. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER ProdSaName
     Production storage account name. Default: prodskycraftswcsa. Storage account names are unique
@@ -38,8 +38,8 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [ValidatePattern('^[a-z0-9]{3,24}$')]
     [string]$ProdSaName = 'prodskycraftswcsa',

@@ -48,10 +48,6 @@ type subnetSpecType = {
 *******************/
 
 @description('Location for all resources')
-@allowed([
-  'swedencentral'
-  'northeurope'
-])
 param parLocation string = 'swedencentral'
 
 @description('Resource owner tag value')
@@ -126,6 +122,9 @@ param parDevLbPipExists bool = false
 
 @description('True when prod-skycraft-swc-lb-pip already exists (filled by scripts/Deploy-Bicep.ps1). It is then left untouched.')
 param parProdLbPipExists bool = false
+
+@description('Availability zones of the public IPs. Empty in the student profile (filled by scripts/Deploy-Bicep.ps1).')
+param parPublicIpZones (1 | 2 | 3)[] = [1, 2, 3]
 
 /*******************
 *    Variables     *
@@ -427,7 +426,7 @@ module modPeering 'br/public:avm/res/network/virtual-network/virtual-network-pee
 ]
 
 // 4. Public IPs reserved for the Lab 2.3 load balancers: Standard SKU, static, zone-redundant
-//    (AVM default availabilityZones [1, 2, 3] - also the portal default for Standard SKU).
+//    (zones 1, 2, 3 - also the portal default for Standard SKU), or without zones in the student profile.
 //    Created only when missing (see parDevLbPipExists).
 module modPipDevLb 'br/public:avm/res/network/public-ip-address:0.13.0' = if (!parDevLbPipExists) {
   name: 'dev-lb-pip-deployment'
@@ -435,6 +434,7 @@ module modPipDevLb 'br/public:avm/res/network/public-ip-address:0.13.0' = if (!p
   params: {
     name: varPipNameDevLb
     location: parLocation
+    availabilityZones: parPublicIpZones
     tags: varTagsDev
     skuName: 'Standard'
     publicIPAllocationMethod: 'Static'
@@ -447,6 +447,7 @@ module modPipProdLb 'br/public:avm/res/network/public-ip-address:0.13.0' = if (!
   params: {
     name: varPipNameProdLb
     location: parLocation
+    availabilityZones: parPublicIpZones
     tags: varTagsProd
     skuName: 'Standard'
     publicIPAllocationMethod: 'Static'

@@ -525,6 +525,20 @@ class DecisionRecordingTests(RunnerTestCase):
         super().setUp()
         (self.tmp / "guide.md").write_text("# Lab\n\n2. Click **+ New group**\n", encoding="utf-8")
 
+    def test_an_upload_step_hands_over_the_file_its_line_names(self) -> None:
+        for line, expected in (("5. Click **Browse for files** and choose your `test-asset.txt`.", ["test-asset.txt"]),
+                               ("5. Click **Browse for files**.", [])):
+            with self.subTest(line=line):
+                (self.tmp / "guide.md").write_text(f"# Lab\n\n{line}\n", encoding="utf-8")
+                screen = Screen(("button", "Browse for files", ScreenNode()))
+                r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+                item = {"kind": "action", "labels": ["Browse for files"], "line": 3}
+                with mock.patch.object(run, "all_frames", lambda page: [screen]), mock.patch("builtins.print"), \
+                        mock.patch.object(r, "choose_file") as choose:
+                    record = r.act_on_label({**self.STEP, "items": [item]}, item, "Browse for files")
+                self.assertEqual(record["outcome"], "match")
+                self.assertEqual([call.args[1]["name"] for call in choose.call_args_list], expected)
+
     def act(self, answers, element, label="+ New group", exact=None, extra=(), records=(), step=None):
         step = step or self.STEP
         r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers(*answers))
@@ -5416,6 +5430,27 @@ class DeploymentWaitTests(RunnerTestCase):
     def test_a_result_the_guide_does_not_put_in_the_bell_is_not_looked_for_there(self) -> None:
         record, pressed = self.bell_check("A notification says it.")
         self.assertEqual((record["outcome"], pressed), ("drift", []))
+
+    def tab_check(self, expected: str, tab: str) -> dict:
+        """check_result when the text DENIAL shows only after the tab named `tab` is clicked."""
+        screen = Screen(tree=self.TOP_BAR)
+        screen.add(("tab", tab, ScreenNode(on_click=lambda: setattr(screen, "tree", f"- text: {self.DENIAL}\n"))))
+        self.recording["steps"]["9.9.1"]["result"] = {"text": self.DENIAL}
+        step = {**self.STEP, "expected": expected}
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        with mock.patch.object(run, "all_frames", lambda page: [screen]), \
+                mock.patch.object(run.time, "monotonic", lambda: r.page.now), \
+                mock.patch.object(run, "text_on_screen", lambda page, text: text in screen.tree), \
+                mock.patch("builtins.print"):
+            r.check_result(step, r.step_entry(step))
+        return r.records[-1]
+
+    def test_a_result_the_guide_puts_on_a_tab_is_looked_for_there(self) -> None:
+        on_tab = "On the **Role assignments** tab of **Access Control (IAM)**, the role is listed."
+        record = self.tab_check(on_tab, "Role assignments")
+        self.assertEqual((record["outcome"], record["observed"]), ("match", "found on the Role assignments tab"))
+        self.assertEqual(self.tab_check(on_tab, "Deny assignments")["outcome"], "drift")
+        self.assertEqual(self.tab_check("The role is listed.", "Role assignments")["outcome"], "drift")
 
     def test_an_expected_result_without_a_deployment_keeps_its_timing(self) -> None:
         record, r, said = self.check(Screen(tree=self.TOP_BAR), FakePage())

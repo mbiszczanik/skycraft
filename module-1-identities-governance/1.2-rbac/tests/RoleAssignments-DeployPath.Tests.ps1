@@ -715,7 +715,7 @@ function Format-StubDeployment {
 
 function New-AzDeployment {
     [CmdletBinding()]
-    param([string]$Name, [string]$Location, [string]$TemplateFile,
+    param([string]$Name, [string]$Location, [string]$TemplateFile, [string]$parLocation,
         [string]$parAdminPrincipalId, [string]$parDeveloperGroupPrincipalId, [string]$parTesterGroupPrincipalId, [string]$parPartnerPrincipalId,
         [object[]]$parExistingAssignments)
     Write-StubCall -Name (Format-StubDeployment -Kind 'Deploy' -Bound $PSBoundParameters)
@@ -724,7 +724,7 @@ function New-AzDeployment {
 
 function Get-AzDeploymentWhatIfResult {
     [CmdletBinding()]
-    param([string]$Name, [string]$Location, [string]$TemplateFile,
+    param([string]$Name, [string]$Location, [string]$TemplateFile, [string]$parLocation,
         [string]$parAdminPrincipalId, [string]$parDeveloperGroupPrincipalId, [string]$parTesterGroupPrincipalId, [string]$parPartnerPrincipalId,
         [object[]]$parExistingAssignments)
     Write-StubCall -Name (Format-StubDeployment -Kind 'WhatIf' -Bound $PSBoundParameters)

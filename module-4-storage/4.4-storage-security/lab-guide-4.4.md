@@ -455,7 +455,7 @@ An **Owner** of the subscription has no data role. It reaches the blobs only by 
 If you ran the optional Azure CLI commands of Lab 4.2 (Step 4.2.11), you hold this role on the account already: the wizard below then reports that the role assignment already exists. That is the state this step wants; go on to Step 4.4.8.
 
 1. In Azure Portal, search for **Storage accounts**
-2. Select `prodskycraftswcsa` → **Access control (IAM)** (in the left menu)
+2. Select `prodskycraftswcsa` → **Access Control (IAM)** (in the left menu)
 3. Click **+ Add** → **Add role assignment**
 4. On the **Role** tab:
 
@@ -483,7 +483,7 @@ If you ran the optional Azure CLI commands of Lab 4.2 (Step 4.2.11), you hold th
 
 8. Click the **Review + assign** tab, then click **Review + assign**
 
-**Expected Result**: On the **Role assignments** tab of **Access control (IAM)**, **Storage Blob Data Contributor** lists your account with the scope *This resource*.
+**Expected Result**: On the **Role assignments** tab of **Access Control (IAM)**, **Storage Blob Data Contributor** lists your account with the scope *This resource*.
 
 **Wait about five minutes** before Step 4.4.8: a new role assignment takes a few minutes to take effect on the data plane.
 
@@ -507,7 +507,7 @@ if (-not $existing) {
 
 1. On your computer, create a text file named `hello-skycraft.txt` that contains the line `Hello from SkyCraft`.
 2. Go to `prodskycraftswcsa` → **Containers** (in the left menu, under **Data storage**; expand the group if it is collapsed) → `dev-assets`
-3. Next to *Authentication method* (it shows *Access key*), click **Switch to Microsoft Entra user account**
+3. Next to *Authentication method* (it shows *Access key*), click **(Switch to Microsoft Entra user account)**
 4. Click **Upload**, then **Browse for files**, choose your `hello-skycraft.txt` and click **Upload**
 
 **Expected Result**: **Authentication method** shows *Microsoft Entra user account*, and `hello-skycraft.txt` is listed in `dev-assets`. The upload used your role, not the account key. If the Portal says you do not have permissions to list the data using your user account, the role has not taken effect yet: wait a few minutes and reload.
@@ -597,7 +597,7 @@ While Lab 1.3's delete lock (`lock-no-delete-prod`) is on `prod-skycraft-swc-rg`
 
 **Symptom**: Step 4.4.8 fails, in the Portal with a message that you do not have permissions to list the data using your user account, or in PowerShell with `AuthorizationPermissionMismatch`.
 **Root Cause**: The role of Step 4.4.7 has not taken effect yet, or it was assigned to another account, or at another scope.
-**Solution**: Wait about five minutes after the assignment. Then check **Access control (IAM)** → **Role assignments** of `prodskycraftswcsa` for **Storage Blob Data Contributor** with your account.
+**Solution**: Wait about five minutes after the assignment. Then check **Access Control (IAM)** → **Role assignments** of `prodskycraftswcsa` for **Storage Blob Data Contributor** with your account.
 
 ### Issue 5: Creating `dev-assets` fails in Step 4.4.3
 

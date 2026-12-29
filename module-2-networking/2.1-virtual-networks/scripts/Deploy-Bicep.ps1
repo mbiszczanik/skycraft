@@ -25,7 +25,7 @@
     than "not found" stops the script before anything is deployed.
 
 .PARAMETER Location
-    The Azure region deployment target. Default: 'swedencentral'
+    The Azure region deployment target. Default: the SKYCRAFT_LOCATION environment variable, else swedencentral.
 
 .PARAMETER ProdResourceGroup
     The production resource group name. Default: 'prod-skycraft-swc-rg'
@@ -61,8 +61,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidateSet('swedencentral', 'northeurope')]
-    [string]$Location = 'swedencentral',
+    [ValidatePattern('^[a-z0-9]+$')]
+    [string]$Location = ($env:SKYCRAFT_LOCATION ?? 'swedencentral'),
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
@@ -212,6 +212,8 @@ try {
         parDevLbPipExists            = $pipExists['dev']
         parProdLbPipExists           = $pipExists['prod']
     }
+    # Student profile: no zones (#387).
+    if ($env:SKYCRAFT_PROFILE -eq 'Student') { $params.parPublicIpZones = @() }
 
     $deployParams = @{
         Name                    = $deploymentName

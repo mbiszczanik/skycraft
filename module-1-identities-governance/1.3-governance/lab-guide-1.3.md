@@ -58,7 +58,7 @@ You will implement the following governance controls:
 
 Before starting this lab:
 
-- [ ] Completed Lab 1.1 (users and groups)
+- [ ] Completed Lab 1.1 (users and groups), or read it if you have no administrator role in the tenant: no step here uses them. This lab needs no role in the tenant, and Microsoft Entra ID Free is enough
 - [ ] Completed Lab 1.2 (RBAC and resource groups)
 - [ ] Three resource groups exist: dev-skycraft-swc-rg, prod-skycraft-swc-rg, platform-skycraft-swc-rg
 - [ ] Owner role at subscription level, or Contributor together with User Access Administrator (Step 1.3.8 gives a managed identity a role on the subscription, which Contributor alone may not do)
@@ -503,6 +503,8 @@ Prevent resource creation in unintended regions:
 
 - Open the **Allowed locations** list and tick **Sweden Central** and **North Europe**
 
+**Note**: If you set `SKYCRAFT_LOCATION` or `SKYCRAFT_SECONDARY_LOCATION` because your subscription does not allow Sweden Central or North Europe, tick your own two regions here instead. Otherwise this policy blocks every later lab.
+
 The list is a multi-select with a filter box; with both regions ticked, the field shows "2 selected".
 
 5. Click the **Non-compliance messages** tab and set:
@@ -510,6 +512,8 @@ The list is a multi-select with a filter box; with both regions ticked, the fiel
 - **Non-compliance message**: `Resources must be deployed to Sweden Central or North Europe regions only`
 
 6. Click **Review + create**, then **Create**
+
+> **Optional exercise: find the policy that limits your own subscription.** Azure for Students subscriptions normally come with a policy assignment that Microsoft made. On the **Assignments** page look for **Allowed resource deployment regions**, open it and read its parameters: they are the regions you may use. Your own `Restrict-Azure-Regions` applies on top of it, so a resource needs a region that both allow. Other subscriptions usually have no such assignment.
 
 ### Step 1.3.10: View Policy Compliance
 
@@ -718,6 +722,8 @@ The locks taught what they were for in Step 1.3.12. Labs 2.1 to 5.3 create and d
 | Creation date   | [The current month; the day is fixed to the 1st]    |
 | Expiration date | [Leave the default, two years from now]             |
 | Amount          | 100 (in your billing currency; adjust to your needs) |
+
+**Note**: On Azure for Students, take a smaller amount, for example 20. Your credit is 100 USD for 12 months, so a monthly budget of 100 warns you only when almost all of it is gone.
 
 **Note**: **Reset period** comes in one of two forms, depending on the billing account, and both are expected: it starts at **Billing month** and shows **Monthly** under **Calendar months**, or it lists only **Monthly**, **Quarterly** and **Annually**, with **Monthly** preselected. Pick **Monthly** in either form. The **Amount** field may show your billing currency in its label (for example **Amount (€)**) or not; enter the number alone.
 

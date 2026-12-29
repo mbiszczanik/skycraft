@@ -35,7 +35,7 @@ Transform abstract cloud concepts into **tangible hands-on experience** by build
 | **4**        | Implement and Manage Storage              | 8     | 15-20%      |
 | **5**        | Monitor and Maintain Azure Resources      | 6     | 10-15%      |
 
-Exam preparation is integrated throughout the modules; there is no separate capstone lab.
+After Module 5, the [Capstone](./capstone/capstone-guide.md) (4 hours, on top of the 42) rebuilds the platform from an empty subscription with the code of the labs; an [optional part 2](./capstone/azerothcore/azerothcore-guide.md) runs a real game server on it. Exam preparation is integrated throughout the modules. All hours are estimates, not measured times.
 
 ---
 
@@ -43,11 +43,21 @@ Exam preparation is integrated throughout the modules; there is no separate caps
 
 ### Prerequisites
 
-- Azure subscription (with credits or free trial)
+- Azure subscription, see [Which subscription](#which-subscription)
 - Azure CLI & Azure PowerShell installed
 - Bicep CLI (for Infrastructure as Code)
 - Basic Linux and cloud computing knowledge
 - Git for cloning this repository
+
+### Which subscription
+
+| Type | Were the labs checked on it? |
+| --- | --- |
+| **Pay-As-You-Go** | Yes, over several versions of the course. |
+| **Free Trial** | Yes. Lab 3.4 needed `-PlanSku P0v3`, and at times Azure refused every App Service plan ([details](module-3-compute/3.4-app-service/lab-guide-3.4.md)). |
+| **Azure for Students** | No. Azure can limit its regions and VM sizes, so some labs may fail. Read [Azure for Students](docs/azure-for-students.md) first: who may use it, what to change and what it costs. |
+
+Any subscription can lack quota for a default size. The deployment scripts of Lab 3.2 (`-VmSize`) and Lab 3.4 (`-PlanSku`) then take another one.
 
 ### Getting Started
 
@@ -55,7 +65,17 @@ Exam preparation is integrated throughout the modules; there is no separate caps
    `git clone https://github.com/mbiszczanik/skycraft.git`<p>
    `cd skycraft`
 
-2. Follow Lab instructions
+2. Check that your subscription can run the labs (it only reads) <p>
+   `Connect-AzAccount`<p>
+   `./scripts/Test-StudentSubscription.ps1`<p>
+   It prints the allowed regions, the free vCPUs and the VM size to use. Azure for Students needs this most, but it works on any subscription.<p>
+   The labs use Sweden Central. For another region set it in each new PowerShell session, before you run a lab script: `$env:SKYCRAFT_LOCATION = 'polandcentral'`. Lab 5.2 also uses a second region, `$env:SKYCRAFT_SECONDARY_LOCATION` (North Europe if unset). Keep both the same for the whole course. The names keep `swc`, and in the Portal steps you choose your region where the guide says Sweden Central. The labs were checked only in Sweden Central.
+
+3. On Azure for Students, turn on the student profile in each new PowerShell session <p>
+   `$env:SKYCRAFT_PROFILE = 'Student'`<p>
+   The deployment scripts then create only what a student subscription can usually run: two dev VMs of `Standard_B2als_v2` without availability zones (Lab 3.2), App Service plan S1 (Lab 3.4), no Azure Bastion Basic (Lab 2.2) and no Site Recovery replication (Lab 5.2, which still needs a second region that your subscription allows). It changes only the scripts, not the Portal steps, and it was not checked on a student subscription yet.
+
+4. Follow Lab instructions
 
 ### Supplementary Resources
 

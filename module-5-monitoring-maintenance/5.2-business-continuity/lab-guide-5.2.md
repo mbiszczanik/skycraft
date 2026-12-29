@@ -387,7 +387,7 @@ The Backup Vault uses its **system-assigned managed identity** to read and prote
 
 Assign one role at a time. The wizard's **Review + assign** button first opens its review tab; select it there again to assign the role.
 
-1. Navigate to `prodskycraftswcsa` (resource group `prod-skycraft-swc-rg`) → **Access control (IAM)** → **+ Add** → **Add role assignment**.
+1. Navigate to `prodskycraftswcsa` (resource group `prod-skycraft-swc-rg`) → **Access Control (IAM)** → **+ Add** → **Add role assignment**.
 2. **Storage Account Backup Contributor** → **Next** → Assign access to: **Managed identity** → **+ Select members** → choose the Backup vault type in the pane's managed identity list → `platform-skycraft-swc-bv` → **Select** → **Review + assign** → **Review + assign**.
 3. **+ Add** → **Add role assignment** → **Storage Blob Data Owner** → **Next** → Assign access to: **Managed identity** → **+ Select members** → choose the Backup vault type in the pane's managed identity list → `platform-skycraft-swc-bv` → **Select** → **Review + assign** → **Review + assign**.
 

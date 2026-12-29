@@ -92,16 +92,17 @@ $vmRg         = 'dev-skycraft-swc-rg'
 $vmName       = 'dev-skycraft-swc-world-vm'
 $srcVnetName  = 'dev-skycraft-swc-vnet'
 $subnetName   = 'WorldSubnet'
-$srcLocation  = 'swedencentral'
-$dstLocation  = 'northeurope'
+$srcLocation  = ($env:SKYCRAFT_LOCATION ?? 'swedencentral')
+$dstLocation  = ($env:SKYCRAFT_SECONDARY_LOCATION ?? 'northeurope')
+if ($srcLocation -eq $dstLocation) { throw "The first and the second region are both $srcLocation. Site Recovery needs two: set `$env:SKYCRAFT_SECONDARY_LOCATION to another region that your subscription allows." }
 $targetRg     = 'platform-skycraft-neu-asr-rg'
 $vaultName    = 'platform-skycraft-neu-asr-rsv'
 $dstVnetName  = 'platform-skycraft-neu-asr-vnet'
 $dstVnetCidr  = '10.3.0.0/16'
 $dstSubnetCidr = '10.3.2.0/24'
 $requiredTags = @('Project', 'Environment', 'CostCenter', 'Owner')
-$srcFabricName = 'asr-a2a-swedencentral'
-$dstFabricName = 'asr-a2a-northeurope'
+$srcFabricName = "asr-a2a-$srcLocation"
+$dstFabricName = "asr-a2a-$dstLocation"
 $srcContainerName = 'asr-a2a-swc-container'
 $dstContainerName = 'asr-a2a-neu-container'
 $policyName   = 'SkyCraft-24h-ASR-Policy'
@@ -236,7 +237,7 @@ $item = Get-LabReplicationItem
 if (-not $item) {
     if (-not $Force) {
         $choices = [System.Management.Automation.Host.ChoiceDescription[]]@(
-            [System.Management.Automation.Host.ChoiceDescription]::new('&Yes', "Replicate $vmName to North Europe. The initial replication takes about 45 to 75 minutes and the replica disks, cache account and instance fee are billed until Remove-LabResource.ps1 runs.")
+            [System.Management.Automation.Host.ChoiceDescription]::new('&Yes', "Replicate $vmName to $dstLocation. The initial replication takes about 45 to 75 minutes and the replica disks, cache account and instance fee are billed until Remove-LabResource.ps1 runs.")
             [System.Management.Automation.Host.ChoiceDescription]::new('&No', 'Cancel. Nothing is changed.')
         )
         try {
@@ -271,8 +272,12 @@ if (-not $item) {
         Write-Host "  ✓ $dstVnetName, cache account $cacheName" -ForegroundColor Green
 
         Write-Host "`n[3/6] Fabrics, containers, policy and mappings..." -ForegroundColor Yellow
+        # Site Recovery is given the region's display name, as Microsoft's own example does.
+        $regionName = @{ swedencentral = 'Sweden Central'; northeurope = 'North Europe' }
+        $srcRegionName = $regionName[$srcLocation] ?? (Get-AzLocation | Where-Object Location -EQ $srcLocation).DisplayName
+        $dstRegionName = $regionName[$dstLocation] ?? (Get-AzLocation | Where-Object Location -EQ $dstLocation).DisplayName
         $fabrics = @{}
-        foreach ($f in @(@{ Name = $srcFabricName; Location = 'Sweden Central' }, @{ Name = $dstFabricName; Location = 'North Europe' })) {
+        foreach ($f in @(@{ Name = $srcFabricName; Location = $srcRegionName }, @{ Name = $dstFabricName; Location = $dstRegionName })) {
             $fabric = Get-AzRecoveryServicesAsrFabric | Where-Object { $_.Name -eq $f.Name }
             if (-not $fabric) {
                 Wait-LabAsrJob -Job (New-AzRecoveryServicesAsrFabric -Azure -Location $f.Location -Name $f.Name) -Label "Fabric $($f.Name)" | Out-Null
