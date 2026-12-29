@@ -165,8 +165,9 @@ lab; this section is the architect's view in one place.
 - **Lab:** Lab 3.2 can encrypt one VM, the Auth VM, with Azure Disk Encryption
   (optional, about 2 hours of encryption time; `-SkipEncryption` skips it, #537);
   the World VM stays unencrypted so Lab 5.2 can restore files
-  from it and replicate it (#368). `EncryptionAtHost` and `None` remain
-  template options. Storage infrastructure encryption is a creation-only flag,
+  from it and replicate it (#368). `EncryptionAtHost` is the supported
+  alternative for both VMs (Step 3.2.21, #538); `None` remains a template
+  option. Storage infrastructure encryption is a creation-only flag,
   default off. Customer-managed keys never used.
 - **Production gap:** No CMK in Key Vault, no key rotation policies, no Double
   Encryption mandated for regulated workloads.

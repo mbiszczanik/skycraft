@@ -5,7 +5,7 @@
 By completing this lab, you will:
 
 - Create Azure Virtual Machines (Ubuntu Linux) for SkyCraft game servers
-- Configure Azure Disk Encryption on the Authserver VM (optional: about 2 hours of encryption time), and compare it with encryption at host
+- Configure Azure Disk Encryption on the Authserver VM (optional: about 2 hours of encryption time), or use encryption at host instead
 - Manage virtual machine sizes and resize VMs based on workload requirements
 - Add and configure managed data disks for database storage
 - Deploy VMs to availability zones for high availability
@@ -414,7 +414,7 @@ With option B from Step 3.2.1, set **SSH public key source** to **Use existing k
 | Delete with VM | ✅ Checked                                   |
 | Key management | Platform-managed key                         |
 
-Leave **Encryption at host** unchecked: it is greyed out unless the subscription registered the feature (Step 3.2.21), and this lab encrypts the Authserver with Azure Disk Encryption instead (Section 5). A VM that has encryption at host cannot get Azure Disk Encryption.
+Leave **Encryption at host** unchecked: it is greyed out unless the subscription registered the feature (Step 3.2.21), and this lab encrypts the Authserver with Azure Disk Encryption instead (Section 5). A VM that has encryption at host cannot get Azure Disk Encryption. Select it only if you chose the alternative of Step 3.2.21 and registered the feature.
 
 **Why Standard SSD for Development?**
 
@@ -861,10 +861,10 @@ exit
 - Transparent to applications
 
 > [!WARNING]
-> **Retirement**: Azure Disk Encryption retires on **September 15, 2028**, and Microsoft recommends **encryption at host** for new deployments. AZ-104 (skills measured as of April 17, 2026) lists *Configure encryption at host for Azure virtual machines*, not ADE. This lab still uses ADE on one VM because Lab 5.2 teaches the key vault permission Azure Backup needs for an encrypted VM; Step 3.2.21 shows encryption at host.
+> **Retirement**: Azure Disk Encryption retires on **September 15, 2028**, and Microsoft recommends **encryption at host** for new deployments. AZ-104 (skills measured as of April 17, 2026) lists *Configure encryption at host for Azure virtual machines*, not ADE. This lab still uses ADE on one VM because Lab 5.2 teaches the key vault permission Azure Backup needs for an encrypted VM; Step 3.2.21 is the alternative with encryption at host.
 
 > [!NOTE]
-> **Optional because of the time it takes.** The encryption runs for about 2 hours, which is long for what the exercise adds. You can skip this section: the scripted path has the switch `Deploy-Bicep.ps1 -SkipEncryption` (it still deploys the key vault; `-EncryptionStrategy None` or `EncryptionAtHost` deploys without it), and `Test-Lab.ps1` then prints an `[INFO]` line that Azure Disk Encryption is not applied and does not count it as a failure. A VM whose encryption is only partly applied still fails the check. Lab 5.2 Step 5.2.3a needs the key vault grant only for an encrypted VM.
+> **Optional because of the time it takes.** The encryption runs for about 2 hours, which is long for what the exercise adds. You can skip this section: the scripted path has the switch `Deploy-Bicep.ps1 -SkipEncryption` (it still deploys the key vault; `-EncryptionStrategy None` or `EncryptionAtHost` deploys without it; `EncryptionAtHost` is the alternative of Step 3.2.21), and `Test-Lab.ps1` then prints an `[INFO]` line that Azure Disk Encryption is not applied and does not count it as a failure. A VM whose encryption is only partly applied still fails the check. Lab 5.2 Step 5.2.3a needs the key vault grant only for an encrypted VM.
 
 > **SkyCraft Choice**: Encrypt the **Authserver VM only**. The Worldserver stays unencrypted on purpose: Lab 5.2 restores single files from its backup and replicates it with Site Recovery, and file-level recovery is not available for a VM encrypted with ADE. Lab 5.2 backs up the encrypted Authserver, after giving Azure Backup a role on the key vault.
 
@@ -1034,50 +1034,67 @@ Update-AzVM -ResourceGroupName dev-skycraft-swc-rg -VM $vm
 
 ---
 
-### Step 3.2.21: (Optional) Enable Encryption at Host (Best Practice)
+### Step 3.2.21: (Alternative) Use Encryption at Host Instead of ADE
 
-**Encryption at Host** is the modern, Microsoft-recommended approach for disk encryption. Unlike ADE, it:
+**Encryption at host** is the approach Microsoft recommends for new VMs, and the one AZ-104 names. Unlike ADE, it:
 
-- Encrypts data at the VM host level (before it reaches storage)
-- Works with any VM size (no 8 GB RAM requirement)
-- Covers temp disks and disk caches
-- Requires no Key Vault configuration
+- Encrypts the data on the server that runs the VM, before it reaches storage
+- Works with every VM size this lab offers (no 8 GB RAM requirement) and takes no extra time
+- Covers temporary disks and disk caches
+- Needs no key vault
 
-> [!NOTE]
-> **Feature Registration Required**: Encryption at Host must be registered on your subscription before use.
+> [!IMPORTANT]
+> **One VM takes only one of the two.** Encryption at host cannot be enabled on a VM that has, or ever had, Azure Disk Encryption, and a VM with encryption at host cannot get Azure Disk Encryption. Choose one:
+>
+> - **You skipped Steps 3.2.17-3.2.20**: enable encryption at host on **both** VMs. Lab 5.2 then backs up the Authserver without the key vault role of its Step 5.2.3a.
+> - **You encrypted the Authserver with ADE**: enable encryption at host on the **Worldserver only**, to compare the two.
+>
+> Site Recovery still protects a VM with encryption at host (Lab 5.2), but the failover VM does not keep the setting.
 
-> [!WARNING]
-> **Not on the Authserver.** Encryption at host cannot be enabled on a VM that has, or ever had, Azure Disk Encryption, so the commands below target the Worldserver. Site Recovery still protects a VM with encryption at host (Lab 5.2), but the failover VM does not keep the setting.
-
-1. Register the EncryptionAtHost feature (one-time per subscription):
+1. Register the feature, once per subscription. It takes a few minutes; continue when `RegistrationState` is `Registered`:
 
 ```powershell
 # Register the feature
 Register-AzProviderFeature -FeatureName EncryptionAtHost -ProviderNamespace Microsoft.Compute
 
-# Check registration status (wait until RegistrationState is Registered)
+# Check the registration state (repeat until it is Registered)
 Get-AzProviderFeature -FeatureName EncryptionAtHost -ProviderNamespace Microsoft.Compute
 
 # Propagate the registration
 Register-AzResourceProvider -ProviderNamespace Microsoft.Compute
 ```
 
-2. Enable Encryption at Host on the Worldserver VM (it must be deallocated):
+2. Enable it on the VMs. Azure changes the setting only while a VM is deallocated, so each VM is stopped and started again:
 
 ```powershell
-Stop-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-vm -Force
-$vm = Get-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-vm
-Update-AzVM -ResourceGroupName dev-skycraft-swc-rg -VM $vm -EncryptionAtHost $true
-Start-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-vm
+# Only 'dev-skycraft-swc-world-vm' if the Authserver has Azure Disk Encryption
+foreach ($name in 'dev-skycraft-swc-auth-vm', 'dev-skycraft-swc-world-vm') {
+    Stop-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name $name -Force
+    $vm = Get-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name $name
+    Update-AzVM -ResourceGroupName dev-skycraft-swc-rg -VM $vm -EncryptionAtHost $true
+    Start-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name $name
+}
 ```
 
-3. Verify Encryption at Host is enabled:
+   In the Portal: stop the VM, open its **Disks**, select **Additional settings**, set **Encryption at host** to **Yes**, select **Save**, and start the VM. For a VM you have not created yet, select **Encryption at host** on the **Disks** tab instead (Steps 3.2.3 and 3.2.9).
+
+3. Verify that encryption at host is enabled:
 
 ```powershell
-(Get-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-vm).SecurityProfile.EncryptionAtHost
+Get-AzVM -ResourceGroupName dev-skycraft-swc-rg | Select-Object Name, @{ n = 'EncryptionAtHost'; e = { $_.SecurityProfile.EncryptionAtHost } }
 ```
 
-**Expected Output**: `True`
+**Expected Output**: `True` for each VM you changed
+
+**The scripted path** sets it on both VMs when they are created, and creates no key vault. `Deploy-Bicep.ps1` stops before it deploys anything when the feature is not registered:
+
+```powershell
+.\scripts\Deploy-Bicep.ps1 -Environment dev -EncryptionStrategy EncryptionAtHost
+.\scripts\Test-Lab.ps1 -Environment dev -EncryptionStrategy EncryptionAtHost
+```
+
+> [!NOTE]
+> **Running `Deploy-Bicep.ps1` again later.** The script stops when an existing VM has the other setting than the strategy you pass. If you enabled encryption at host only on the Worldserver, switch it off before you run the default deployment again: repeat step 2 for `dev-skycraft-swc-world-vm` with `-EncryptionAtHost $false`.
 
 **Comparison: ADE vs Encryption at Host**:
 
@@ -1097,7 +1114,7 @@ You can also verify in Azure Portal:
 5. Click **dev-skycraft-swc-world-vm**
 6. Under **Settings** (expand it if it is collapsed), click **Disks**; encryption at host is shown there.
 
-**Expected Result**: The Worldserver reports `EncryptionAtHost` = `True` if you ran this optional step; nothing changed otherwise.
+**Expected Result**: Each VM you changed reports `EncryptionAtHost` = `True`; nothing changed if you skipped this step.
 
 ---
 
@@ -1373,7 +1390,7 @@ The scale set goes into **`dev-skycraft-swc-rg`**. A scale set in `prod-skycraft
 | OS disk type       | **Standard SSD** |
 | Encryption at host | ❌ Unchecked     |
 
-**Encryption at host** is greyed out with "Encryption at host is not registered for the selected subscription" unless you registered the feature in the optional Step 3.2.21; leave it unchecked either way.
+**Encryption at host** is greyed out with "Encryption at host is not registered for the selected subscription" unless you registered the feature in Step 3.2.21; leave it unchecked either way.
 
 4. Click **Next: Networking**
 

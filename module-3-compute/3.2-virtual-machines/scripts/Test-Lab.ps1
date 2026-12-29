@@ -14,6 +14,8 @@
       is not: Lab 5.2 runs file-level recovery and Site Recovery on it (#368). The encryption is
       optional (-SkipEncryption): an Auth VM that is plainly not encrypted is reported with [INFO]
       and not counted; a partly applied encryption or an unreadable status still fails (#534)
+    - with -EncryptionStrategy EncryptionAtHost: both VMs have encryption at host, instead of the
+      key vault and the encrypted Auth VM (#538)
     - a scale set left over from Step 3.2.33 is reported as a warning, not counted
 
     NICs and disks are found through their VMs (NetworkProfile, StorageProfile), never by name:
@@ -27,8 +29,15 @@
     The key vault of Step 3.2.17, when the default name was taken (key vault names are globally
     unique). Default: <env>-skycraft-swc-kv
 
+.PARAMETER EncryptionStrategy
+    The strategy the lab was built with: AzureDiskEncryption (default) or EncryptionAtHost, the
+    alternative of Step 3.2.21.
+
 .EXAMPLE
     .\Test-Lab.ps1 -Environment dev
+
+.EXAMPLE
+    .\Test-Lab.ps1 -Environment dev -EncryptionStrategy EncryptionAtHost
 
 .NOTES
     Project: SkyCraft
@@ -48,7 +57,11 @@ param(
 
     [Parameter()]
     [ValidatePattern('^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$')]
-    [string]$KeyVaultName
+    [string]$KeyVaultName,
+
+    [Parameter()]
+    [ValidateSet('AzureDiskEncryption', 'EncryptionAtHost')]
+    [string]$EncryptionStrategy = 'AzureDiskEncryption'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -209,27 +222,34 @@ foreach ($role in $roles) {
 Write-Host ""
 Write-Host "[Disk Encryption]" -ForegroundColor Yellow
 
-# Azure Disk Encryption is optional: the encryption takes about 2 hours, so Deploy-Bicep.ps1 has
-# -SkipEncryption (and -EncryptionStrategy). An Auth VM that is plainly 'NotEncrypted' is reported,
-# not failed; a partly applied encryption (in progress, restart pending) or a status that cannot
-# be read still runs the checks below and fails them (#534).
-$authAdeStatus = $null
-try { $authAdeStatus = Get-AzVMDiskEncryptionStatus -ResourceGroupName $rgName -VMName $auth.Vm -ErrorAction Stop } catch { $authAdeStatus = $null }
-if ($authAdeStatus -and "$($authAdeStatus.OsVolumeEncrypted)" -eq 'NotEncrypted') {
-    $kvPresent = $null
-    try { $kvPresent = Get-AzKeyVault -VaultName $kvName -ResourceGroupName $rgName -ErrorAction Stop } catch { $kvPresent = $null }
-    $kvText = if ($kvPresent) { 'present' } else { 'not present' }
-    Write-Host "  [INFO] Azure Disk Encryption: not applied to the Auth VM (deployed without it); key vault $kvName $kvText. Reported, not counted (optional, #534)." -ForegroundColor Cyan
+if ($EncryptionStrategy -eq 'EncryptionAtHost') {
+    foreach ($role in $roles) {
+        Invoke-Test "$($role.Label) VM has encryption at host" { $role.Model.SecurityProfile.EncryptionAtHost -eq $true }
+    }
 }
 else {
-    Invoke-Test "Key vault $kvName enabled for disk encryption" {
-        $kv = Get-AzKeyVault -VaultName $kvName -ResourceGroupName $rgName -ErrorAction Stop
-        $kv -and $kv.EnabledForDiskEncryption
+    # Azure Disk Encryption is optional: the encryption takes about 2 hours, so Deploy-Bicep.ps1 has
+    # -SkipEncryption (and -EncryptionStrategy). An Auth VM that is plainly 'NotEncrypted' is reported,
+    # not failed; a partly applied encryption (in progress, restart pending) or a status that cannot
+    # be read still runs the checks below and fails them (#534).
+    $authAdeStatus = $null
+    try { $authAdeStatus = Get-AzVMDiskEncryptionStatus -ResourceGroupName $rgName -VMName $auth.Vm -ErrorAction Stop } catch { $authAdeStatus = $null }
+    if ($authAdeStatus -and "$($authAdeStatus.OsVolumeEncrypted)" -eq 'NotEncrypted') {
+        $kvPresent = $null
+        try { $kvPresent = Get-AzKeyVault -VaultName $kvName -ResourceGroupName $rgName -ErrorAction Stop } catch { $kvPresent = $null }
+        $kvText = if ($kvPresent) { 'present' } else { 'not present' }
+        Write-Host "  [INFO] Azure Disk Encryption: not applied to the Auth VM (deployed without it); key vault $kvName $kvText. Reported, not counted (optional, #534)." -ForegroundColor Cyan
     }
+    else {
+        Invoke-Test "Key vault $kvName enabled for disk encryption" {
+            $kv = Get-AzKeyVault -VaultName $kvName -ResourceGroupName $rgName -ErrorAction Stop
+            $kv -and $kv.EnabledForDiskEncryption
+        }
 
-    Invoke-Test "Auth VM OS disk encrypted with Azure Disk Encryption" {
-        $status = Get-AzVMDiskEncryptionStatus -ResourceGroupName $rgName -VMName $auth.Vm -ErrorAction Stop
-        "$($status.OsVolumeEncrypted)" -eq 'Encrypted'
+        Invoke-Test "Auth VM OS disk encrypted with Azure Disk Encryption" {
+            $status = Get-AzVMDiskEncryptionStatus -ResourceGroupName $rgName -VMName $auth.Vm -ErrorAction Stop
+            "$($status.OsVolumeEncrypted)" -eq 'Encrypted'
+        }
     }
 }
 

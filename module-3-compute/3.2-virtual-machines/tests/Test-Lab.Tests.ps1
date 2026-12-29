@@ -18,7 +18,9 @@
          application security group or the egress pool, a missing data disk, the auth VM not
          encrypted with Azure Disk Encryption, the world VM encrypted (Lab 5.2 needs it plain,
          #368), no key vault.
-      4. A missing VM is a failure, not a crash: the summary is still printed and the run exits 1.
+      4. With -EncryptionStrategy EncryptionAtHost each VM must have encryption at host, and neither
+         Azure Disk Encryption nor a key vault is needed (#538).
+      5. A missing VM is a failure, not a crash: the summary is still printed and the run exits 1.
 
     No subscription is needed, and none is used: tests/Support/LabScriptStub.psm1 aborts the child
     with exit 99 unless every stubbed command resolves to the stub.
@@ -84,6 +86,7 @@ function Get-AzVM {
         Name           = $Name
         ProvisioningState = if ($vm.state) { $vm.state } else { 'Succeeded' }
         Zones          = @($vm.zones)
+        SecurityProfile = $(if ($vm.atHost) { [pscustomobject]@{ EncryptionAtHost = $true } })
         NetworkProfile = [pscustomobject]@{ NetworkInterfaces = @($vm.nicIds | ForEach-Object { [pscustomobject]@{ Id = $_ } }) }
         StorageProfile = [pscustomobject]@{
             DataDisks = @($vm.dataDisks | ForEach-Object {
@@ -161,6 +164,7 @@ function Get-AzVmss {
             [switch]$NoWorldVm,
             [switch]$WorldVmFailed,
             [switch]$LeftoverVmss,
+            [string[]]$AtHost = @(),
             [string[]]$AuthZone = @('1'),
             [string[]]$WorldZone = @('2'),
             [string]$KeyVaultName = 'dev-skycraft-swc-kv'
@@ -187,6 +191,7 @@ function Get-AzVmss {
                 ade = $(if ($WorldEncrypted) { @{ os = 'Encrypted'; data = 'Encrypted' } } else { @{ os = 'NotEncrypted'; data = 'NotEncrypted' } })
             }
         }
+        foreach ($name in @($vms.Keys)) { $vms[$name].atHost = $name -in $AtHost }
         $egress = @("$authNic/ipConfigurations/ipconfig1")
         if (-not $WorldNotInEgress) { $egress += "$worldNic/ipConfigurations/ipconfig1" }
 
@@ -238,7 +243,15 @@ function Get-AzVmss {
     $script:NoZoneStudent   = Invoke-Validator (Get-StubEstate -AuthZone @() -WorldZone @()) -ProfileName 'Student'
     $script:BadZoneStudent  = Invoke-Validator (Get-StubEstate -WorldZone '3') -ProfileName 'Student'
 
+    # Encryption at host, the alternative to Azure Disk Encryption (#538): no key vault, no ADE.
+    $atHostRun = '-EncryptionStrategy', 'EncryptionAtHost'
+    $vmNames = 'dev-skycraft-swc-auth-vm', 'dev-skycraft-swc-world-vm'
+    $script:AtHost         = Invoke-Validator (Get-StubEstate -Bicep -AuthUnencrypted -NoKeyVault -AtHost $vmNames) -ArgumentList $atHostRun
+    $script:AtHostWorldOff = Invoke-Validator (Get-StubEstate -Bicep -AuthUnencrypted -NoKeyVault -AtHost $vmNames[0]) -ArgumentList $atHostRun
+    $script:AtHostNoWorld  = Invoke-Validator (Get-StubEstate -AuthUnencrypted -NoKeyVault -NoWorldVm -AtHost $vmNames) -ArgumentList $atHostRun
+
     $script:AllRuns = @(
+        $script:AtHost, $script:AtHostWorldOff, $script:AtHostNoWorld,
         $script:NoZoneFull, $script:NoZoneStudent, $script:BadZoneStudent,
         $script:Portal, $script:BicepBuilt, $script:NoAuthAsg, $script:NoEgress, $script:NoDataDisk,
         $script:AuthUnencrypted, $script:AuthNoVault, $script:AuthAdeProgress, $script:WorldEncrypted, $script:NoKeyVault, $script:NoWorldVm, $script:LeftoverVmss,
@@ -312,6 +325,32 @@ Describe 'Lab 3.2 Test-Lab.ps1 - Azure Disk Encryption is optional (#534)' {
     It 'still checks the world VM when the auth VM is not encrypted' {
         $script:AuthUnencrypted.Output | Should -Match 'World VM not encrypted with Azure Disk Encryption[^
 ]*PASS'
+    }
+}
+
+Describe 'Lab 3.2 Test-Lab.ps1 - encryption at host, the alternative (#538)' {
+    It 'passes VMs with encryption at host and asks for neither a key vault nor Azure Disk Encryption' {
+        $run = $script:AtHost
+        $run.ExitCode | Should -Be 0 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match 'Auth VM has encryption at host[^\r\n]*PASS'
+        $run.Output | Should -Match 'World VM has encryption at host[^\r\n]*PASS'
+        $run.Output | Should -Not -Match 'enabled for disk encryption|Auth VM OS disk encrypted|\[INFO\]'
+    }
+
+    It 'fails when one VM does not have it' {
+        $run = $script:AtHostWorldOff
+        $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match 'World VM has encryption at host[^\r\n]*FAIL'
+        $run.Output | Should -Match 'Failed: 1'
+    }
+
+    It 'fails when a VM is missing' {
+        $script:AtHostNoWorld.ExitCode | Should -Be 1 -Because "output was:`n$($script:AtHostNoWorld.Output)"
+        $script:AtHostNoWorld.Output | Should -Match 'World VM has encryption at host[^\r\n]*FAIL'
+    }
+
+    It 'does not check it without the parameter' {
+        $script:Portal.Output | Should -Not -Match 'has encryption at host'
     }
 }
 

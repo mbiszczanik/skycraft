@@ -22,6 +22,8 @@
          8 GB size, because a resize would restart it mid-encryption.
       5. No key vault, or no console to confirm on without -Force, is exit 1 with nothing changed.
       6. An auth VM on a v6 size, which ADE does not support (#615), is exit 1 with nothing changed.
+      7. An auth VM with encryption at host, which cannot get ADE (#538), is exit 1 with nothing
+         changed, also when a usable key vault exists.
 
     No subscription is needed, and none is used: tests/Support/LabScriptStub.psm1 aborts the child
     with exit 99 unless every stubbed command resolves to the stub.
@@ -91,7 +93,8 @@ function Get-AzVM {
     }
     $resized = (Test-Path -LiteralPath $script:LogPath) -and @(Get-Content -LiteralPath $script:LogPath | Where-Object { $_ -like "Update-AzVM:${Name}:*" })[-1]
     $size = if ($resized) { ($resized -split ':')[-1] } elseif ($env:SKYCRAFT_STUB_SIZE) { $env:SKYCRAFT_STUB_SIZE } else { 'Standard_B2ls_v2' }
-    [pscustomobject]@{ Name = $Name; HardwareProfile = [pscustomobject]@{ VmSize = $size } }
+    [pscustomobject]@{ Name = $Name; HardwareProfile = [pscustomobject]@{ VmSize = $size }
+        SecurityProfile = $(if ($env:SKYCRAFT_STUB_ATHOST -eq '1') { [pscustomobject]@{ EncryptionAtHost = $true } }) }
 }
 
 function Update-AzVM {
@@ -130,13 +133,14 @@ function Get-AzVMDiskEncryptionStatus {
 '@
 
     function Invoke-EncryptionScript {
-        param([string]$Ade = 'completes', [switch]$NoKeyVault, [string]$Size = 'Standard_B2ls_v2', [string[]]$ArgumentList = @('-Force', '-PollSeconds', '0'))
+        param([string]$Ade = 'completes', [switch]$NoKeyVault, [switch]$AtHost, [string]$Size = 'Standard_B2ls_v2', [string[]]$ArgumentList = @('-Force', '-PollSeconds', '0'))
         $log = Join-Path $script:Stub.Directory ('calls-' + [guid]::NewGuid().ToString('N') + '.log')
         $run = Invoke-LabScriptWithStub -Stub $script:Stub -ScriptPath $script:ScriptPath -ArgumentList $ArgumentList -Environment @{
             SKYCRAFT_STUB_LOG  = $log
             SKYCRAFT_STUB_ADE  = $Ade
             SKYCRAFT_STUB_NOKV = if ($NoKeyVault) { '1' } else { '0' }
             SKYCRAFT_STUB_SIZE = $Size
+            SKYCRAFT_STUB_ATHOST = if ($AtHost) { '1' } else { '0' }
         }
         $calls = if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() }
         [pscustomobject]@{ ExitCode = $run.ExitCode; Refused = $run.Refused; Output = $run.Output; Calls = $calls }
@@ -153,8 +157,9 @@ function Get-AzVMDiskEncryptionStatus {
     $script:NoConsole  = Invoke-EncryptionScript -ArgumentList '-PollSeconds', '0'
     $script:OwnVault   = Invoke-EncryptionScript -ArgumentList '-Force', '-PollSeconds', '0', '-KeyVaultName', 'dev-skycraft-swc-kv-mb'
     $script:V6Size     = Invoke-EncryptionScript -Size 'Standard_D2s_v6'
+    $script:HostEncrypted = Invoke-EncryptionScript -AtHost
 
-    $script:AllRuns = @($script:Completes, $script:Already, $script:PolicyDeny, $script:TimesOut, $script:NoKv, $script:NoConsole, $script:OwnVault, $script:V6Size)
+    $script:AllRuns = @($script:Completes, $script:Already, $script:PolicyDeny, $script:TimesOut, $script:NoKv, $script:NoConsole, $script:OwnVault, $script:V6Size, $script:HostEncrypted)
 }
 
 AfterAll {
@@ -230,5 +235,12 @@ Describe 'Lab 3.2 Enable-Encryption.ps1 - every way short of an encrypted auth V
         $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
         $run.Output | Should -Match 'does not support Azure Disk Encryption'
         @($run.Calls | Where-Object { $_ -notlike 'Get-*' }) | Should -BeNullOrEmpty
+    }
+
+    It 'exits 1 on a VM with encryption at host before it resizes or restarts it (#538)' {
+        $run = $script:HostEncrypted
+        $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match 'has encryption at host'
+        $run.Calls | Should -BeNullOrEmpty
     }
 }
