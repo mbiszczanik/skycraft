@@ -1067,8 +1067,10 @@ Register-AzResourceProvider -ProviderNamespace Microsoft.Compute
 2. Enable it on the VMs. Azure changes the setting only while a VM is deallocated, so each VM is stopped and started again:
 
 ```powershell
-# Only 'dev-skycraft-swc-world-vm' if the Authserver has Azure Disk Encryption
 foreach ($name in 'dev-skycraft-swc-auth-vm', 'dev-skycraft-swc-world-vm') {
+    # A VM with Azure Disk Encryption cannot take encryption at host: leave it running as it is
+    $ade = Get-AzVMDiskEncryptionStatus -ResourceGroupName dev-skycraft-swc-rg -VMName $name
+    if ("$($ade.OsVolumeEncrypted)" -ne 'NotEncrypted') { Write-Host "Skipped $name (ADE: $($ade.OsVolumeEncrypted))"; continue }
     Stop-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name $name -Force
     $vm = Get-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name $name
     Update-AzVM -ResourceGroupName dev-skycraft-swc-rg -VM $vm -EncryptionAtHost $true
@@ -1094,7 +1096,7 @@ Get-AzVM -ResourceGroupName dev-skycraft-swc-rg | Select-Object Name, @{ n = 'En
 ```
 
 > [!NOTE]
-> **Running `Deploy-Bicep.ps1` again later.** The script stops when an existing VM has the other setting than the strategy you pass. If you enabled encryption at host only on the Worldserver, switch it off before you run the default deployment again: repeat step 2 for `dev-skycraft-swc-world-vm` with `-EncryptionAtHost $false`.
+> **Running `Deploy-Bicep.ps1` again later.** The script stops when an existing VM has the other setting than the strategy you pass. If you enabled encryption at host only on the Worldserver, switch it off before you run the default deployment again: stop `dev-skycraft-swc-world-vm`, run the `Update-AzVM` line of step 2 for it with `-EncryptionAtHost $false`, and start it.
 
 **Comparison: ADE vs Encryption at Host**:
 
