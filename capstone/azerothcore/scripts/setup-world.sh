@@ -23,6 +23,7 @@ is_empty() {
 
 mount_data() {
     local disk="${DATA_DEVICE:-}" path part entry source
+    udevadm settle || true
     # Sizes such as Standard_D2als_v6 have NVMe disks, and Ubuntu 22.04 names those by LUN only with this package.
     if [ -z "$disk" ] && [ -e /dev/nvme0 ] && [ ! -b /dev/disk/azure/scsi1/lun0 ] && [ ! -b /dev/disk/azure/data/by-lun/0 ]; then
         apt-get -qq update

@@ -808,6 +808,7 @@ ls -l /dev/disk/azure/scsi1/lun0
 # Create one partition over the whole disk (GPT)
 sudo parted /dev/disk/azure/scsi1/lun0 --script mklabel gpt mkpart data ext4 0% 100%
 sudo partprobe /dev/disk/azure/scsi1/lun0
+sudo udevadm settle   # wait until the partition has its name
 
 # The partition's stable name is lun0-part1
 ls -l /dev/disk/azure/scsi1/lun0-part1
