@@ -2108,6 +2108,13 @@ Pass `$publicKey` to `az vm create --ssh-key-values`, to `Add-AzVMSshPublicKey -
      Get-AzVMImage -Location $env:SKYCRAFT_LOCATION -PublisherName Canonical -Offer ubuntu-24_04-lts -Skus server -Version 24.04.202612110
      ```
 
+     Choose the size of the new VMs: the size from step 1, or, if that is `Standard_D2s_v3` or `Standard_D4s_v3`, which the script no longer accepts, `Standard_D2s_v6` or `Standard_D4s_v6` with `-SkipEncryption`. Check with the `Get-AzComputeResourceSku` query of Step 3.2.28 that your region offers it in zones 1 and 2 without a restriction (the student profile uses no zones). Then preview the deployment with this size and your other options from step 1; it changes nothing:
+
+     ```powershell
+     .\scripts\Deploy-Bicep.ps1 -Environment dev -VmSize <chosen size> -WhatIf
+     ```
+
+     Go on only if the output reaches `[3/5] Deployment Configuration`: the script has then accepted the size and the encryption, and found enough quota or printed a `[WARN]` that it could not read it. If it prints that warning, check the quota as in Issue 1 first. After that line the preview itself may still fail on `imageReference`, because the old VMs exist; stop on any other error.
   3. List what would be deleted. Skip the first command if you did not do Lab 5.2:
 
      ```powershell
@@ -2117,7 +2124,7 @@ Pass `$publicKey` to `az vm create --ssh-key-values`, to `Add-AzVMSshPublicKey -
 
   4. Copy everything you want to keep to a place that neither list names, for example your own computer, and open the copy to check it. If you need something from a Lab 5.2 recovery point, restore it and copy it now.
   5. Run the commands of step 3 again, in the same order, without `-WhatIf`.
-  6. Deploy with the size from step 1 and your other options from there: `.\scripts\Deploy-Bicep.ps1 -Environment dev -VmSize <size from step 1>`
+  6. Deploy with the size and options you previewed in step 2: `.\scripts\Deploy-Bicep.ps1 -Environment dev -VmSize <chosen size>`
 
 ---
 
