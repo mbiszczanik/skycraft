@@ -217,7 +217,7 @@ The Bicep path does the same: `bicep/main.bicep` creates the tagged group throug
 Two VMs from Lab 3.2 get backed up here. `dev-skycraft-swc-auth-vm` is encrypted with Azure Disk Encryption (ADE), and its keys sit in `dev-skycraft-swc-kv`. `dev-skycraft-swc-world-vm` is not encrypted.
 
 > [!NOTE]
-> **Only for an encrypted VM.** Lab 3.2's Azure Disk Encryption is optional (it takes about 2 hours). If you skipped it, `dev-skycraft-swc-auth-vm` is not encrypted, Azure Backup needs no key vault grant for it, and you go straight to **b. Enable backup**: the VM is backed up like the Worldserver. `Test-Lab.ps1` then prints an `[INFO]` line instead of checking the role.
+> **Only for an encrypted VM.** Lab 3.2's Azure Disk Encryption is optional (it takes about 2 hours). If you skipped it, or used encryption at host instead (Lab 3.2 Step 3.2.21), `dev-skycraft-swc-auth-vm` has no keys in a key vault, Azure Backup needs no key vault grant for it, and you go straight to **b. Enable backup**: the VM is backed up like the Worldserver. `Test-Lab.ps1` then prints an `[INFO]` line instead of checking the role.
 
 **a. Let Azure Backup read the key vault**
 
@@ -722,7 +722,7 @@ This lab does not exercise it. On today's Ubuntu 22.04 image the script needs ma
 
 - [ ] Vault `platform-skycraft-swc-rsv` deployed in Sweden Central, locally-redundant, tagged
 - [ ] Backup policy `SkyCraft-Daily-Prod` created with 30-day retention, instant-restore snapshots in the tagged `platform-skycraft-swc-rpc1-rg`
-- [ ] *Backup Management Service* holds **Key Vault Administrator** on `dev-skycraft-swc-kv`
+- [ ] Only if the auth VM is encrypted with Azure Disk Encryption: *Backup Management Service* holds **Key Vault Administrator** on `dev-skycraft-swc-kv`
 - [ ] `dev-skycraft-swc-auth-vm` and `dev-skycraft-swc-world-vm` registered for backup
 - [ ] Each first backup job shows **Take Snapshot** **Completed**, and no job is **Failed**
 - [ ] Backup Vault `platform-skycraft-swc-bv` with soft delete **Off**, created with the ARM request of Step 5.2.4 or the Bicep

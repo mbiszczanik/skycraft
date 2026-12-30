@@ -255,10 +255,11 @@ Get-AzVMDiskEncryptionStatus -ResourceGroupName dev-skycraft-swc-rg -VMName dev-
 ### (Optional) Verify Encryption at Host
 
 ```powershell
-# Check Encryption at Host status (Step 3.2.21 enables it on the Worldserver; the ADE-encrypted Authserver cannot have it)
-(Get-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-vm).SecurityProfile.EncryptionAtHost
+# Step 3.2.21, the alternative to Azure Disk Encryption: both VMs, or only the Worldserver when the Authserver has ADE
+Get-AzVM -ResourceGroupName dev-skycraft-swc-rg | Select-Object Name, @{ n = 'EncryptionAtHost'; e = { $_.SecurityProfile.EncryptionAtHost } }
 
-# Expected output: True (if enabled)
+# Expected output: True for each VM you changed
+# With both VMs on encryption at host: .\scripts\Test-Lab.ps1 -Environment dev -EncryptionStrategy EncryptionAtHost
 ```
 
 ### Verify Data Disk Attachment

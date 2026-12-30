@@ -166,18 +166,18 @@ function Get-AzVM {
     [CmdletBinding()]
     param([string]$Name, [Parameter(ValueFromRemainingArguments)]$Rest)
     if ($Name -eq 'dev-skycraft-swc-world-vm' -and $env:SKYCRAFT_STUB_ASR -eq 'novm') { return }
-    [pscustomobject]@{ Name = $Name }
+    [pscustomobject]@{ Name = $Name; SecurityProfile = $(if ($env:SKYCRAFT_STUB_ADE -eq 'athost') { [pscustomobject]@{ EncryptionAtHost = $true } }) }
 }
 
 # The auth VM's disk encryption: SKYCRAFT_STUB_ADE 'encrypted' (default), 'none' (plainly not encrypted),
-# 'progress' (EncryptionInProgress) or 'unreadable' (the lookup throws).
+# 'progress' (EncryptionInProgress), 'unreadable' (the lookup throws) or 'athost' (encryption at host; the lookup throws).
 function Get-AzVMDiskEncryptionStatus {
     [CmdletBinding()]
     param([string]$ResourceGroupName, [string]$VMName)
     switch ($env:SKYCRAFT_STUB_ADE) {
         'none'       { [pscustomobject]@{ OsVolumeEncrypted = 'NotEncrypted'; DataVolumesEncrypted = 'NotMounted' } }
         'progress'   { [pscustomobject]@{ OsVolumeEncrypted = 'EncryptionInProgress'; DataVolumesEncrypted = 'NotMounted' } }
-        'unreadable' { throw 'stub lookup failure: disk encryption status' }
+        { $_ -in 'unreadable', 'athost' } { throw 'stub lookup failure: disk encryption status' }
         default      { [pscustomobject]@{ OsVolumeEncrypted = 'Encrypted'; DataVolumesEncrypted = 'NotMounted' } }
     }
 }
@@ -336,7 +336,7 @@ function Get-AzDiagnosticSetting { [CmdletBinding()] param([Parameter(ValueFromR
             [string]$KeyVaultName,
             [ValidateSet('protected', 'initial', 'unhealthy', 'untagged', 'nogroup', 'lookupfail', 'novm')]
             [string]$Asr = 'protected',
-            [ValidateSet('encrypted', 'none', 'progress', 'unreadable')]
+            [ValidateSet('encrypted', 'none', 'progress', 'unreadable', 'athost')]
             [string]$Ade = 'encrypted'
         )
         $arguments = @($ArgumentList) + $(if ($KeyVaultName) { '-KeyVaultName', $KeyVaultName })
@@ -379,6 +379,7 @@ function Get-AzDiagnosticSetting { [CmdletBinding()] param([Parameter(ValueFromR
     $script:NoAde         = Invoke-ValidatorScript -Stub $script:Stub -SoftDelete 'Off' -KeyVaultRole 'missing' -Ade 'none'
     $script:AdeProgress   = Invoke-ValidatorScript -Stub $script:Stub -SoftDelete 'Off' -KeyVaultRole 'missing' -Ade 'progress'
     $script:AdeUnreadable = Invoke-ValidatorScript -Stub $script:Stub -SoftDelete 'Off' -KeyVaultRole 'missing' -Ade 'unreadable'
+    $script:AtHost        = Invoke-ValidatorScript -Stub $script:Stub -SoftDelete 'Off' -KeyVaultRole 'missing' -Ade 'athost'
     $script:Denied        = Invoke-ValidatorScript -Stub $script:Stub -SoftDelete 'Off' -Arm 'denied'
     $script:BlobOk        = Invoke-ValidatorScript -Stub $script:Stub -SoftDelete 'Off' -BlobInstance 'ok'
     $script:BlobProtErr   = Invoke-ValidatorScript -Stub $script:Stub -SoftDelete 'Off' -BlobInstance 'protectionerror'
@@ -401,7 +402,7 @@ function Get-AzDiagnosticSetting { [CmdletBinding()] param([Parameter(ValueFromR
     # Replication still running, and the run was told not to wait for it (#543).
     $script:AsrSkipped    = Invoke-ValidatorScript -Stub $script:Stub -SoftDelete 'Off' -Asr 'initial' -ArgumentList @('-SkipSiteRecovery')
     $script:AsrSkippedNoGroup = Invoke-ValidatorScript -Stub $script:Stub -SoftDelete 'Off' -Asr 'nogroup' -ArgumentList @('-SkipSiteRecovery')
-    $script:AllRuns       = @($script:ScriptedVault, $script:PortalVault, $script:OnVault, $script:UniqueVault, $script:Denied, $script:BlobOk,
+    $script:AllRuns       = @($script:AtHost, $script:ScriptedVault, $script:PortalVault, $script:OnVault, $script:UniqueVault, $script:Denied, $script:BlobOk,
         $script:BlobProtErr, $script:BlobProvFail, $script:BlobNoState, $script:BlobNone,
         $script:BlobConfiguring, $script:BlobCreating, $script:BlobStuck, $script:BlobFailedWhileConfiguring, $script:BlobFailedAtOnce,
         $script:AsrInitial, $script:AsrUnhealthy, $script:AsrLookupFail, $script:AsrNoVm, $script:AsrSkipped, $script:AsrSkippedNoGroup)
@@ -561,6 +562,12 @@ Describe 'Lab 5.2 Test-Lab.ps1 - Key Vault role of Backup Management Service (#3
         Get-CheckLine -Run $run -Label 'Backup Management Service holds Key Vault Administrator' | Should -BeNullOrEmpty -Because "output was:`n$($run.Output)"
         $run.Output | Should -Match '\[INFO\] ''dev-skycraft-swc-auth-vm'' is not encrypted with Azure Disk Encryption'
         $run.Output | Should -Match 'Reported, not counted'
+    }
+
+    It 'reports, not fails, the missing grant when the auth VM has encryption at host (#538)' {
+        $run = $script:AtHost
+        Get-CheckLine -Run $run -Label 'Backup Management Service holds Key Vault Administrator' | Should -BeNullOrEmpty -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match '\[INFO\] ''dev-skycraft-swc-auth-vm'' has encryption at host'
     }
 
     It 'still fails the grant check when the encryption is only partly applied or its status cannot be read (#534)' {

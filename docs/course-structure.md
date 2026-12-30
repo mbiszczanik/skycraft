@@ -107,7 +107,7 @@
 **Hours 21-24**: VM Infrastructure for SkyCraft Servers
 
 - Create a virtual machine (Ubuntu Linux for Authserver and Worldserver)
-- Configure Azure Disk Encryption (optional, about 2 hours; encrypt the Authserver VM; the Worldserver stays unencrypted for Lab 5.2) and compare it with encryption at host
+- Configure Azure Disk Encryption (optional, about 2 hours; encrypt the Authserver VM; the Worldserver stays unencrypted for Lab 5.2) or use encryption at host as the alternative
 - Move a virtual machine to another resource group, subscription, or region
 - Manage virtual machine sizes (resize VMs based on player load)
 - Manage virtual machine disks (add data disks for database storage)
