@@ -1099,7 +1099,7 @@ foreach ($name in 'dev-skycraft-swc-auth-vm', 'dev-skycraft-swc-world-vm') {
 Get-AzVM -ResourceGroupName dev-skycraft-swc-rg | Select-Object Name, @{ n = 'EncryptionAtHost'; e = { $_.SecurityProfile.EncryptionAtHost } }
 ```
 
-**Expected Output**: `True` for each VM you changed
+**Expected Output**: `True` for both VMs if you skipped Steps 3.2.17-3.2.20; `True` for the Worldserver only if the Authserver has ADE. If step 2 printed `Skipped` for a VM without ADE, its encryption status could not be read: run step 2 again.
 
 **The scripted path** sets it on both VMs when they are created, and creates no key vault. `Deploy-Bicep.ps1` stops before it deploys anything when the feature is not registered:
 
@@ -1109,7 +1109,14 @@ Get-AzVM -ResourceGroupName dev-skycraft-swc-rg | Select-Object Name, @{ n = 'En
 ```
 
 > [!NOTE]
-> **Running `Deploy-Bicep.ps1` again later.** The script stops when an existing VM has the other setting than the strategy you pass. If you enabled encryption at host only on the Worldserver, switch it off before you run the default deployment again: stop `dev-skycraft-swc-world-vm`, run the `Update-AzVM` line of step 2 for it with `-EncryptionAtHost $false`, and start it.
+> **Running `Deploy-Bicep.ps1` again later.** The script stops when an existing VM has the other setting than the strategy you pass. If you enabled encryption at host only on the Worldserver, switch it off before you run the default deployment again:
+>
+> ```powershell
+> Stop-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-vm -Force
+> $world = Get-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-vm
+> Update-AzVM -ResourceGroupName dev-skycraft-swc-rg -VM $world -EncryptionAtHost $false
+> Start-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-vm
+> ```
 
 **Comparison: ADE vs Encryption at Host**:
 
