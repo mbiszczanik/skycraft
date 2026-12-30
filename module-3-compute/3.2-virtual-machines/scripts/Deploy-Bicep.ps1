@@ -32,8 +32,11 @@
 
 .PARAMETER EncryptionStrategy
     Encryption approach: None, EncryptionAtHost, or AzureDiskEncryption. Default: AzureDiskEncryption,
-    the guide's end state. The other two leave Lab 3.2's Test-Lab with encryption failures and
-    give Lab 5.2 no key vault to teach the Azure Backup role on.
+    the guide's end state. EncryptionAtHost is the alternative (Step 3.2.21): it covers both VMs, needs
+    no key vault and no extra time, and needs the subscription feature EncryptionAtHost registered;
+    validate it with Test-Lab.ps1 -EncryptionStrategy EncryptionAtHost. EncryptionAtHost and None give
+    Lab 5.2 no key vault to teach the Azure Backup role on. The script stops when a VM exists with the
+    other encryption at host setting, because Azure changes it only on a deallocated VM.
 
 .PARAMETER SkipEncryption
     With AzureDiskEncryption, deploy the Key Vault but do not run Enable-Encryption.ps1. Run it
@@ -215,6 +218,19 @@ if ($EncryptionStrategy -eq 'AzureDiskEncryption') {
     }
 }
 
+# An unregistered feature otherwise fails inside the deployment (#538).
+if ($EncryptionStrategy -eq 'EncryptionAtHost') {
+    $featureState = try { "$((Get-AzProviderFeature -FeatureName EncryptionAtHost -ProviderNamespace Microsoft.Compute -ErrorAction Stop).RegistrationState)" } catch { "unknown: $($_.Exception.Message)" }
+    if ($featureState -ne 'Registered') {
+        Write-Host "[ERROR] The subscription feature Microsoft.Compute/EncryptionAtHost is not ready (state: $featureState). Register it once per subscription, wait until the state is Registered, then run this script again:" -ForegroundColor Red
+        Write-Host "  Register-AzProviderFeature -FeatureName EncryptionAtHost -ProviderNamespace Microsoft.Compute"
+        Write-Host "  Get-AzProviderFeature -FeatureName EncryptionAtHost -ProviderNamespace Microsoft.Compute"
+        Write-Host "  Register-AzResourceProvider -ProviderNamespace Microsoft.Compute"
+        Exit-Lab -FailureCount 1
+    }
+    Write-Host "  ✓ Subscription feature registered: EncryptionAtHost" -ForegroundColor Green
+}
+
 # A family with no cores otherwise fails the template preflight as QuotaExceeded and the deployment shows only
 # "See inner errors for details" (#726). Each environment deploys two VMs of the chosen size.
 $sizeQuota = [ordered]@{
@@ -233,6 +249,15 @@ $freeCores = { param($size) $u = $usage | Where-Object { $_.Name.Value -eq $size
 $free = & $freeCores $VmSize
 # A VM that exists already holds its cores, so a rerun needs quota only for what is missing (#387).
 $existingVms = @(Get-AzVM -ResourceGroupName $rgName -ErrorAction Stop | Where-Object { $_.Name -in "$Environment-skycraft-swc-auth-vm", "$Environment-skycraft-swc-world-vm" })
+# Azure changes encryption at host only on a deallocated VM, and refuses it on a VM that ever had ADE (#538).
+$wantAtHost = $EncryptionStrategy -eq 'EncryptionAtHost'
+$otherSetting = @($existingVms | Where-Object { [bool]$_.SecurityProfile.EncryptionAtHost -ne $wantAtHost })
+if ($otherSetting) {
+    Write-Host "[ERROR] $($otherSetting.Name -join ', ') exists with encryption at host $($wantAtHost ? 'off' : 'on'), and -EncryptionStrategy $EncryptionStrategy needs it $($wantAtHost ? 'on' : 'off')." -ForegroundColor Red
+    Write-Host "  Switch it on the deallocated VM (Step 3.2.21 of the guide), or remove the lab with Remove-LabResource.ps1 and deploy again."
+    if ($wantAtHost) { Write-Host "  A VM that has, or ever had, Azure Disk Encryption cannot be switched: remove it and deploy again." }
+    Exit-Lab -FailureCount 1
+}
 $needed = 2 * $sizeQuota[$VmSize].Cores
 foreach ($vm in $existingVms) {
     $held = $sizeQuota[[string]$vm.HardwareProfile.VmSize]

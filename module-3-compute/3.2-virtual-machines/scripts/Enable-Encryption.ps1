@@ -121,6 +121,13 @@ if (-not $account) {
     Exit-Lab -FailureCount 1
 }
 
+# Azure refuses ADE on a VM with encryption at host; stop before the resize restarts it (#538).
+$vm = Get-AzVM -ResourceGroupName $rgName -Name $vmName -ErrorAction SilentlyContinue
+if ($vm.SecurityProfile.EncryptionAtHost) {
+    Write-Host "[ERROR] $vmName has encryption at host, so it cannot get Azure Disk Encryption. Its disks are encrypted already; nothing was changed." -ForegroundColor Red
+    Exit-Lab -FailureCount 1
+}
+
 Write-Host "[1/5] Checking Key Vault..." -ForegroundColor Yellow
 $kv = Get-AzKeyVault -VaultName $kvName -ResourceGroupName $rgName -ErrorAction SilentlyContinue
 if (-not $kv) {
@@ -134,7 +141,6 @@ if (-not $kv.EnabledForDiskEncryption) {
 Write-Host "  ✓ Key Vault found: $kvName" -ForegroundColor Green
 
 Write-Host "`n[2/5] Checking $vmName..." -ForegroundColor Yellow
-$vm = Get-AzVM -ResourceGroupName $rgName -Name $vmName -ErrorAction SilentlyContinue
 if (-not $vm) {
     Write-Host "[ERROR] VM '$vmName' not found in resource group '$rgName'." -ForegroundColor Red
     Exit-Lab -FailureCount 1

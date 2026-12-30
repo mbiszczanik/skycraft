@@ -452,6 +452,12 @@ foreach ($vmName in $backupVmNames) {
 
     if ($vmName -ne $encryptedVmName) { continue }
 
+    # A VM with encryption at host cannot have Azure Disk Encryption, so there are no keys to read (#538).
+    if ($devVm.SecurityProfile.EncryptionAtHost) {
+        Write-Host "  [INFO] '$vmName' has encryption at host (Lab 3.2, Step 3.2.21): the Key Vault Administrator grant of Backup Management Service on '$keyVaultName' is not needed. Reported, not counted (#538)." -ForegroundColor Cyan
+        continue
+    }
+
     # Azure Disk Encryption is optional in Lab 3.2 (-SkipEncryption): a VM that is plainly 'NotEncrypted'
     # needs no key vault grant, so the check is reported, not failed. A partly applied encryption or a
     # status that cannot be read still runs the check below (#534).
