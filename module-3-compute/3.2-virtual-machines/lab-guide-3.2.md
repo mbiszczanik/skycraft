@@ -781,6 +781,16 @@ You (Browser) → Azure Portal → Bastion (10.0.0.x) → Peering → WorldServe
 
 `Standard_B2ls_v2` has no temporary disk, so the new data disk is the second disk the kernel sees, `/dev/sdb`, not `/dev/sdc` as on sizes with a temporary disk. A device letter can change between boots; the Azure Linux agent therefore adds a stable name for each data disk by its LUN, `/dev/disk/azure/scsi1/lun0` for LUN 0, and the commands below use only that name.
 
+> **On a v6 size** (for example `Standard_D2als_v6`) the disks are NVMe disks, a newer way to attach them: the data disk is `/dev/nvme0n2`, and `/dev/disk/azure/scsi1/lun0` does not exist. Run the block below first. Then use `/dev/disk/azure/data/by-lun/0` instead of `/dev/disk/azure/scsi1/lun0`, and `/dev/disk/azure/data/by-lun/0-part1` instead of `/dev/disk/azure/scsi1/lun0-part1`, in every command.
+>
+> ```bash
+> # Microsoft's package that adds the stable names for NVMe disks
+> sudo apt-get update
+> sudo apt-get install -y azure-vm-utils
+> sudo udevadm trigger --subsystem-match=block --settle
+> ls -l /dev/disk/azure/data/by-lun/0
+> ```
+
 ```bash
 # List the disks: the 64 GB disk without partitions is the new data disk
 lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
@@ -800,6 +810,7 @@ ls -l /dev/disk/azure/scsi1/lun0
 # Create one partition over the whole disk (GPT)
 sudo parted /dev/disk/azure/scsi1/lun0 --script mklabel gpt mkpart data ext4 0% 100%
 sudo partprobe /dev/disk/azure/scsi1/lun0
+sudo udevadm settle   # wait until the partition has its name
 
 # The partition's stable name is lun0-part1
 ls -l /dev/disk/azure/scsi1/lun0-part1
