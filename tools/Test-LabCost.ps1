@@ -169,12 +169,13 @@ function Get-GuideCostProblem {
     $any = [regex]::IsMatch($section.Groups[1].Value, '\d\s*(EUR|USD)\b|\b(EUR|USD)\s*\d')
     if ($any) { $Compared.Value++ }
     if ($none) { return }
-    $amount = [decimal]$cost.Amount
+    # The manifest's numbers are doubles; from .NET 11 on, the cast keeps their float noise (3.2099999...).
+    $amount = [math]::Round([decimal]$cost.Amount, 10)
     if ($amount -eq 0) { return }
     if (-not $any) { return "Lab ${id}: the guide states no cost, but the manifest Cost is $amount $currency per $($cost.Per)." }
-    $parts = @(if ($cost.Parts) { $cost.Parts } else { $cost.Amount }) | ForEach-Object { [decimal]$_ }
+    $parts = @(if ($cost.Parts) { $cost.Parts } else { $cost.Amount }) | ForEach-Object { [math]::Round([decimal]$_, 10) }
     $sum = ($parts | Measure-Object -Sum).Sum
-    if ([math]::Round($sum, 2) -ne [math]::Round($amount, 2)) { "Lab ${id}: the manifest Cost Parts add up to $sum $currency, not its Amount $amount $currency." }
+    if ([math]::Round([decimal]$sum, 2) -ne [math]::Round($amount, 2)) { "Lab ${id}: the manifest Cost Parts add up to $sum $currency, not its Amount $amount $currency." }
     $shown = (@($stated | Sort-Object -Unique) -join ', ')
     foreach ($part in $parts) {
         if ($part -notin $stated) { "Lab ${id}: the manifest Cost figure $part $currency is not a cost the guide states (the guide's $currency figures: $(if ($shown) { $shown } else { 'none' }))." }

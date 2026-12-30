@@ -90,6 +90,15 @@ Describe "Bicep CLI - no PowerShell file invokes 'az bicep'" {
     }
 }
 
+Describe 'Bicep CLI - no test calls a bare bicep' {
+    It "'<file>' compiles through Get-BicepCliPath" -ForEach ($PsCases | Where-Object file -like '*.Tests.ps1') {
+        # A bare 'bicep' fails on a machine that has only the copy the Azure CLI manages.
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null)
+        $calls = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'bicep' }, $true)
+        @($calls | ForEach-Object { $_.Extent.StartLineNumber }) | Should -BeNullOrEmpty
+    }
+}
+
 Describe "Bicep CLI - no workflow invokes 'az bicep'" {
     It "'<file>' has no 'az bicep' step" -ForEach $WorkflowCases {
         $hits = @(Select-String -LiteralPath $path -Pattern '^\s*[^#\s].*\baz bicep\b' | ForEach-Object LineNumber)

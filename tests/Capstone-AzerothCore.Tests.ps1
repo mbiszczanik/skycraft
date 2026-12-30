@@ -187,7 +187,8 @@ Describe 'Test-Lab.ps1 of the AzerothCore part' {
 
 Describe 'The files of the AzerothCore part' {
     BeforeAll {
-        $script:Template = bicep build (Join-Path $script:Capstone 'bicep' 'main.bicep') --stdout | ConvertFrom-Json -Depth 50
+        Import-Module (Join-Path $PSScriptRoot '..' 'tools' 'BicepCli.psm1') -Force
+        $script:Template = & (Get-BicepCliPath) build (Join-Path $script:Capstone 'bicep' 'main.bicep') --stdout | ConvertFrom-Json -Depth 50
         $script:RunCommands = $script:Template.resources | Where-Object type -eq 'Microsoft.Compute/virtualMachines/runCommands'
     }
 

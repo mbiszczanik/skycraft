@@ -21,6 +21,7 @@
 BeforeAll {
     $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
     Import-Module (Join-Path $PSScriptRoot 'Support' 'LabScriptStub.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot '..' 'tools' 'BicepCli.psm1') -Force
     $script:SavedProfile = $env:SKYCRAFT_PROFILE
 
     $script:Commands = 'Get-AzContext', 'Get-AzVirtualNetwork', 'Get-AzPublicIpAddress', 'Get-AzResourceGroup', 'Get-AzLoadBalancer',
@@ -187,7 +188,7 @@ Describe 'The student profile' {
         @{ file = 'prod'; name = $null; count = 3 }
     ) {
         $env:SKYCRAFT_PROFILE = $name
-        $json = bicep build-params (Join-Path $script:RepoRoot "module-3-compute/3.1-infrastructure-as-code/bicep/parameters/$file.bicepparam") --stdout | ConvertFrom-Json
+        $json = & (Get-BicepCliPath) build-params (Join-Path $script:RepoRoot "module-3-compute/3.1-infrastructure-as-code/bicep/parameters/$file.bicepparam") --stdout | ConvertFrom-Json
         $LASTEXITCODE | Should -Be 0
         $zones = ($json.parametersJson | ConvertFrom-Json -AsHashtable).parameters.parPublicIpZones.value
         $null -eq $zones | Should -BeFalse
