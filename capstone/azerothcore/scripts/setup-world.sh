@@ -23,6 +23,12 @@ is_empty() {
 
 mount_data() {
     local disk="${DATA_DEVICE:-}" path part entry source
+    # Sizes such as Standard_D2als_v6 have NVMe disks, and Ubuntu 22.04 names those by LUN only with this package.
+    if [ -z "$disk" ] && [ -e /dev/nvme0 ] && [ ! -b /dev/disk/azure/scsi1/lun0 ] && [ ! -b /dev/disk/azure/data/by-lun/0 ]; then
+        apt-get -qq update
+        DEBIAN_FRONTEND=noninteractive apt-get -qq -o DPkg::Lock::Timeout=600 install azure-vm-utils >/dev/null
+        udevadm trigger --subsystem-match=block --settle
+    fi
     for path in /dev/disk/azure/scsi1/lun0 /dev/disk/azure/data/by-lun/0; do
         if [ -z "$disk" ] && [ -b "$path" ]; then disk=$(readlink -f "$path"); fi
     done
