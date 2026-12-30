@@ -332,7 +332,7 @@ resource sshKey 'Microsoft.Compute/sshPublicKeys@2024-07-01' existing = {
 2. Click **+ Create** → **Virtual machine**
 
 > [!NOTE]
-> The portal may open a preview of a new Create-VM experience (a banner at the top of the Basics tab says so). Some field names there differ from the tables below; the banner's **Click here to access the previous experience** link switches back.
+> The portal may open a preview of a new Create-VM experience (a banner at the top of the Basics tab says so). Some names there differ from the steps below (on 2026-12-29 the key field was called **Public key** and the button **Next**); the banner's **Click here to access the previous experience** link switches back.
 
 > [!WARNING]
 > The wizard pre-fills values this lab does not use. Each row of the tables in Steps 3.2.2-3.2.5 sets one of them; a row you skip keeps the Portal's default:
@@ -340,7 +340,8 @@ resource sshKey 'Microsoft.Compute/sshPublicKeys@2024-07-01' existing = {
 > | Field | Portal default | Lab value |
 > | --- | --- | --- |
 > | Security type | Trusted launch | Standard |
-> | Size | Standard_D2s_v3 | Standard_B2ls_v2 |
+> | Image | Ubuntu Server 22.04 LTS - x64 Gen2 | Ubuntu Server 24.04 LTS - x64 Gen2 |
+> | Size | differs between visits, for example Standard_D2s_v5 | Standard_B2ls_v2 |
 > | SSH public key source | Generate new key pair | Use existing public key (or the stored key) |
 > | Public inbound ports | Allow selected ports (SSH 22) | None |
 > | OS disk type | Premium SSD | Standard SSD |
@@ -868,7 +869,7 @@ exit
 
 > **SkyCraft Choice**: Encrypt the **Authserver VM only**. The Worldserver stays unencrypted on purpose: Lab 5.2 restores single files from its backup and replicates it with Site Recovery, and file-level recovery is not available for a VM encrypted with ADE. Lab 5.2 backs up the encrypted Authserver, after giving Azure Backup a role on the key vault.
 
-**Duration**: the steps take about 35 minutes. The encryption of the OS volume then runs inside the VM for about 2 hours (measured on `Standard_B2s_v2` on 2026-10-15); continue with Sections 6-8 meanwhile, which do not touch the Authserver.
+**Duration**: the steps take about 35 minutes. The encryption of the OS volume then runs inside the VM for about 2 hours (measured on `Standard_B2s_v2` on 2026-10-15; on `Standard_E2bs_v5` it was done in about 15 minutes on 2026-12-29); continue with Sections 6-8 meanwhile, which do not touch the Authserver.
 
 `scripts/Enable-Encryption.ps1` does Steps 3.2.18-3.2.20 in one run (resize, encrypt, wait, resize back), and `scripts/Deploy-Bicep.ps1` runs it after deploying the key vault.
 

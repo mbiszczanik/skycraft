@@ -700,7 +700,7 @@ module modAlertProcessingRule 'br/public:avm/res/alerts-management/action-rule:0
 
 Azure Backup can restore single files from a recovery point without restoring the whole VM. In the vault, under **Protected items** (expand it if it is collapsed), open **Backup items** → **Azure Virtual Machine** → the VM → **File Recovery**, select a recovery point and click **Download Script**. The script mounts the recovery point's disks on the machine where it runs, and **Unmount Disks** on the same pane closes the connection. It does not work on an ADE-encrypted VM such as the auth VM.
 
-This lab does not exercise it. In the live test on Ubuntu 22.04 the script needed manual workarounds (the multipath service held the disk copy, and an unformatted data disk made the script ask a question it could not get answered from Run command), and the result does not repay the time. The supported procedure is in the Microsoft Learn article under Additional Resources.
+This lab does not exercise it. In the live tests on Ubuntu 22.04 and 24.04 the script needed manual workarounds (the multipath service held the disk copy, so the volume had to be mounted by hand from `/dev/mapper`, and an unformatted data disk made the script ask a question it could not get answered from Run command), and the result does not repay the time. The supported procedure is in the Microsoft Learn article under Additional Resources.
 
 ---
 
@@ -831,7 +831,7 @@ If the Activity Log names the restore point collection, check that `platform-sky
 
    The setting goes into its own file, because Azure's Ubuntu images carry files in `/etc/default/grub.d` that are read after `/etc/default/grub`.
 
-3. After the restart, `uname -r` must print `7.0.0-1020-azure`. Run **Enable replication** again (Step 5.2.6 c). In the live run on Ubuntu 22.04 a listed 22.04 kernel, set as default in `/etc/default/grub`, made the replication succeed.
+3. After the restart, `uname -r` must print `7.0.0-1020-azure`. Run **Enable replication** again (Step 5.2.6 c). In the live run of 2026-12-29 these commands took an Ubuntu 24.04 VM from `7.0.0-1027-azure` back to `7.0.0-1020-azure`, and its replication became **Protected**. On Ubuntu 22.04 a listed 22.04 kernel did the same.
 4. The VM now stays on this kernel and misses newer security fixes. If you keep the VM after the lab, undo it: `rm /etc/default/grub.d/99-skycraft-kernel.cfg && update-grub && shutdown -r +1`.
 
 To avoid the problem for new VMs, build Lab 3.2 with `Deploy-Bicep.ps1`, which pins the image.
