@@ -344,6 +344,7 @@ resource sshKey 'Microsoft.Compute/sshPublicKeys@2024-07-01' existing = {
 > | SSH public key source | Generate new key pair | Use existing public key (or the stored key) |
 > | Public inbound ports | Allow selected ports (SSH 22) | None |
 > | OS disk type | Premium SSD | Standard SSD |
+> | Encryption at host | off; on in the new experience once the feature is registered | off (on only with the alternative of Step 3.2.21) |
 > | Virtual network | a new VNet `vnet-swedencentral-1` | `dev-skycraft-swc-vnet` |
 > | Subnet | a new subnet | `AuthSubnet` (`WorldSubnet` for the Worldserver) |
 > | Public IP | a new public IP | None |
@@ -414,7 +415,7 @@ With option B from Step 3.2.1, set **SSH public key source** to **Use existing k
 | Delete with VM | ✅ Checked                                   |
 | Key management | Platform-managed key                         |
 
-Leave **Encryption at host** unchecked: it is greyed out unless the subscription registered the feature (Step 3.2.21), and this lab encrypts the Authserver with Azure Disk Encryption instead (Section 5). A VM that has encryption at host cannot get Azure Disk Encryption. Select it only if you chose the alternative of Step 3.2.21 and registered the feature.
+Make sure **Encryption at host** is unchecked. It is greyed out until the subscription registers the feature (Step 3.2.21); after that the new Create-VM experience preselects it, so clear it. The reason: this lab encrypts the Authserver with Azure Disk Encryption instead (Section 5), and a VM that has encryption at host cannot get Azure Disk Encryption. Keep it selected only if you chose the alternative of Step 3.2.21.
 
 **Why Standard SSD for Development?**
 
@@ -561,6 +562,7 @@ Repeat the VM creation process for the Worldserver. The wizard pre-fills the sam
 | -------------- | ---------------- |
 | OS disk type   | **Standard SSD** (the default is Premium SSD) |
 | Delete with VM | ✅ Checked       |
+| Encryption at host | ❌ Unchecked, also when the Portal preselects it (✅ only with the alternative of Step 3.2.21) |
 
 2. Click **Next: Networking**
 
@@ -1392,7 +1394,7 @@ The scale set goes into **`dev-skycraft-swc-rg`**. A scale set in `prod-skycraft
 | OS disk type       | **Standard SSD** |
 | Encryption at host | ❌ Unchecked     |
 
-**Encryption at host** is greyed out with "Encryption at host is not registered for the selected subscription" unless you registered the feature in Step 3.2.21; leave it unchecked either way.
+**Encryption at host** is greyed out with "Encryption at host is not registered for the selected subscription" unless you registered the feature in Step 3.2.21; make sure it is unchecked either way.
 
 4. Click **Next: Networking**
 
