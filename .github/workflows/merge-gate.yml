@@ -9,11 +9,12 @@ name: Merge Gate
 # request cannot change the gate that judges it. Nothing from the pull request is checked out
 # or run here, and the token is read-only. Keep it that way.
 #
-# 'edited' re-runs the check when the body changes, so a stale review line is fixed there.
+# The types are the ones of pr-gate.yml: each of them starts a new 'Live Verification Declared'
+# run, which the wait below looks for.
 
 on:
   pull_request_target:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -29,31 +30,48 @@ jobs:
   merge-gate:
     name: merge-gate
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      SINCE: ${{ github.event.pull_request.updated_at }}
     steps:
+      # The review line is the author's own claim, so only the owner's pull requests can pass.
+      - name: Refuse another author
+        run: |
+          if [ "$AUTHOR" != "$GITHUB_REPOSITORY_OWNER" ]; then
+            echo "::error::merge-gate: the author is not the repository owner; a person decides this merge"
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
 
-      # The other checks run in their own workflows, so `needs` cannot wait for them. When the
-      # time is up the gate still runs, and blocks on whatever is missing or unfinished.
+      # The other checks run in their own workflows, so `needs` cannot wait for them. SINCE: the
+      # declaration check must have run for this event, not for the body before the edit. When
+      # the time is up the gate still runs, and blocks on whatever is missing or unfinished.
       - name: Wait for the other checks
         run: |
+          left=unknown
           for _ in $(seq 70); do
             sleep 30
-            left=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json statusCheckRollup --jq '
+            left=$(timeout 20 gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json statusCheckRollup --jq '
               [.statusCheckRollup[] | select((.name // .context) != "merge-gate")]
               | if any(.name == "Repository Standards (Pester)")
+                   and any(.name == "Live Verification Declared" and .startedAt >= env.SINCE)
                 then map(select((.status // .state) | IN("COMPLETED", "SUCCESS", "FAILURE", "ERROR") | not)) | length
                 else "unknown" end') || left=unknown
             echo "Unfinished checks: $left"
-            [ "$left" = 0 ] && break
+            if [ "$left" = 0 ]; then exit 0; fi
           done
+          echo "::error::merge-gate: the checks for this event did not finish in time"
+          exit 1
 
       - name: Judge the pull request
+        if: ${{ !cancelled() && env.AUTHOR == github.repository_owner }}
         run: |
+          echo "Head commit judged: $HEAD_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --head "$HEAD_SHA" \
             --require 'PSScriptAnalyzer' \
             --require 'Repository Standards (Pester)' \

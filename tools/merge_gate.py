@@ -25,7 +25,10 @@ GATE_NAME = "merge-gate"  # this check's own name; it is excluded from "all chec
 # The maintainer edits this list per repository; the script is itself under .github/ or tools/ and so is protected.
 PROTECTED = (".github/*", "CODEOWNERS", "AGENTS.md", "CLAUDE*.md", ".claude/*", ".codex/*", ".copilot/*",
              ".env*", "*.pem", "*.key", "docs/adr/*", "deploy/*", "infra/*", "tools/merge_gate.py",
-             "tools/Test-PrLiveVerification.ps1", "tools/Test-PrAcceptanceEvidence.ps1", "tests/.pester-min-count")
+             # Files that decide this repository's checks.
+             "tools/Test-*.ps1", "tools/*-allowlist.psd1", "tools/bicep-security-baseline.psd1", "tools/Install-GalleryModule.ps1",
+             "tools/Invoke-BicepSecurityCheck.ps1", "tests/.pester-min-count", "PSScriptAnalyzerSettings.psd1",
+             ".markdownlint*", ".gitleaks*", "ps-rule.yaml", "bicepconfig.json")
 # One line, one clause of each kind: the reason may hold paired parentheses, but no second rounds, findings or commit clause.
 REVIEW_LINE = re.compile(
     r"^(?!(?i:[^\n]*accepted findings applied[^\n]*accepted findings applied|[^\n]*reviewed at[^\n]*reviewed at|[^\n]*\(\d+ rounds?[^\n]*\(\d+ rounds?))"
@@ -44,7 +47,8 @@ def is_protected(path: str, protected=PROTECTED) -> bool:
     """A pattern with a slash matches the path from the root or under any folder, one without matches the file name; case ignored."""
     low = path.lower()
     base = low.rsplit("/", 1)[-1]
-    return any(fnmatch.fnmatchcase(low, pat.lower()) or fnmatch.fnmatchcase(low, "*/" + pat.lower()) if "/" in pat
+    names = (low, low + "/")  # the second one: a link put in place of a protected folder
+    return any(any(fnmatch.fnmatchcase(n, pat.lower()) or fnmatch.fnmatchcase(n, "*/" + pat.lower()) for n in names) if "/" in pat
                else fnmatch.fnmatchcase(base, pat.lower()) for pat in protected)
 
 
@@ -130,9 +134,9 @@ def main() -> int:
         if listing.returncode != 0:
             raise RuntimeError(f"file list exit {listing.returncode}: {listing.stderr.strip()}")
         files = changed_paths(listing.stdout)
-        again = gh_json("pr", "view", a.pr, "--repo", a.repo, "--json", "headRefOid,baseRefName")
-        if (again["headRefOid"], again["baseRefName"]) != (pr["headRefOid"], pr["baseRefName"]):
-            raise RuntimeError("the head or the base moved while the gate was reading; rerun it")
+        again = gh_json("pr", "view", a.pr, "--repo", a.repo, "--json", "body,headRefOid,baseRefName")
+        if any(again[k] != pr[k] for k in ("body", "headRefOid", "baseRefName")):
+            raise RuntimeError("the head, the base or the body changed while the gate was reading; rerun it")
     except (KeyError, TypeError) as exc:
         print(f"{GATE_NAME}: unreadable pull request answer: {exc!r}", file=sys.stderr)
         return 1
