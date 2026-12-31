@@ -70,6 +70,8 @@ jobs:
 
       - name: Judge the pull request
         if: ${{ !cancelled() && env.AUTHOR == github.repository_owner }}
+        env:
+          BODY: ${{ github.event.pull_request.body }}
         run: |
           echo "Head commit judged: $HEAD_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --head "$HEAD_SHA" \
@@ -81,3 +83,9 @@ jobs:
             --require 'Identifying Data' \
             --require 'Live Verification Declared' \
             --require 'PR Title (Conventional Commits)'
+          # An edit after the wait has its own run; this one must not speak for the new body.
+          same=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json body --jq '(.body // "") == env.BODY')
+          if [ "$same" != true ]; then
+            echo "::error::merge-gate: the body changed after this run started"
+            exit 1
+          fi
