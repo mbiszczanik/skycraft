@@ -1,0 +1,65 @@
+name: Merge Gate
+
+# Says whether a pull request may be merged without another look: every check is green at the
+# head commit, the review line in the body names that commit, only the author or the repository
+# owner edited the body, and no protected path is in the diff. The decision lives in
+# tools/merge_gate.py. The check is not required (docs/adr/0002-branch-protection-rules.md).
+#
+# pull_request_target: the workflow and the script come from the default branch, so a pull
+# request cannot change the gate that judges it. Nothing from the pull request is checked out
+# or run here, and the token is read-only. Keep it that way.
+#
+# 'edited' re-runs the check when the body changes, so a stale review line is fixed there.
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: merge-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-gate:
+    name: merge-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The other checks run in their own workflows, so `needs` cannot wait for them. When the
+      # time is up the gate still runs, and blocks on whatever is missing or unfinished.
+      - name: Wait for the other checks
+        run: |
+          for _ in $(seq 70); do
+            sleep 30
+            left=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json statusCheckRollup --jq '
+              [.statusCheckRollup[] | select((.name // .context) != "merge-gate")]
+              | if any(.name == "Repository Standards (Pester)")
+                then map(select((.status // .state) | IN("COMPLETED", "SUCCESS", "FAILURE", "ERROR") | not)) | length
+                else "unknown" end') || left=unknown
+            echo "Unfinished checks: $left"
+            [ "$left" = 0 ] && break
+          done
+
+      - name: Judge the pull request
+        run: |
+          python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --head "$HEAD_SHA" \
+            --require 'PSScriptAnalyzer' \
+            --require 'Repository Standards (Pester)' \
+            --require 'Bicep Build (Linter)' \
+            --require 'Markdownlint' \
+            --require 'Secret Scan (gitleaks)' \
+            --require 'Identifying Data' \
+            --require 'Live Verification Declared' \
+            --require 'PR Title (Conventional Commits)'
