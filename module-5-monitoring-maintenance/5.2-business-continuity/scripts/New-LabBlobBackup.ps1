@@ -289,8 +289,8 @@ if ($existingInstance) {
                     -BackupInstance $backupInstance `
                     -ErrorAction Stop | Out-Null
             } catch {
-                # Invoke-LabRoleRetry does not know this code: name it as the role-not-yet-effective case.
-                if ("$($_.Exception.Message) $($_.FullyQualifiedErrorId)" -match 'UserErrorMissingRequiredPermissions') {
+                # Invoke-LabRoleRetry does not know this case, and Az can report only its text, without the code.
+                if ("$($_.Exception.Message) $($_.FullyQualifiedErrorId)" -match 'UserErrorMissingRequiredPermissions|Appropriate permissions to perform the operation') {
                     throw "AuthorizationFailed: $($_.Exception.Message)"
                 }
                 throw
@@ -307,7 +307,7 @@ if ($existingInstance) {
         Write-Host "  ✓ Blob backup instance created for $storageAccount" -ForegroundColor Green
     } catch {
         Write-Host "  [ERROR] Failed to create blob backup instance: $_" -ForegroundColor Red
-        Write-Host "  If the error is 'UserErrorMissingRequiredPermissions', the role is not in effect yet: run the script again in a few minutes." -ForegroundColor Yellow
+        Write-Host "  If the error is about missing permissions, the role is not in effect yet: run the script again in a few minutes." -ForegroundColor Yellow
         Exit-Lab -FailureCount 1
     }
 }
