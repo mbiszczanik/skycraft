@@ -682,7 +682,7 @@ You've successfully completed **Lab 2.3** and **Module 2: Virtual Networking**!
 - Implement VM availability sets and zones
 - Test end-to-end connectivity and load balancing
 
-**Estimated Module 3 Duration**: 8 hours (3 labs)
+**Estimated Module 3 Duration**: 11 hours (4 labs)
 
 ---
 
