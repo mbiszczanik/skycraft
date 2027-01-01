@@ -9,6 +9,30 @@ ADR-0007). Sections up to 0.9.0 were written by hand in
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form. Versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.0](https://github.com/mbiszczanik/skycraft/compare/v0.29.0...v0.30.0) (2027-01-01)
+
+
+### Features
+
+* **capstone:** add an optional part 2 that runs a real game server ([#777](https://github.com/mbiszczanik/skycraft/issues/777)) ([fe76f38](https://github.com/mbiszczanik/skycraft/commit/fe76f388d8df80bb45ada2f36824b255b724bed6))
+* **lab-3.2:** make encryption at host a tested alternative to disk encryption ([#780](https://github.com/mbiszczanik/skycraft/issues/780)) ([519acd5](https://github.com/mbiszczanik/skycraft/commit/519acd5bc7f9af41fabf6d9147e9107a93b1371e))
+* **lab-cycle:** report a second deploy that creates or removes a resource ([#778](https://github.com/mbiszczanik/skycraft/issues/778)) ([14d1733](https://github.com/mbiszczanik/skycraft/commit/14d173324363690d80939d09138d4cace2653e00))
+* **labs:** add a student profile that keeps the labs small and cheap ([#774](https://github.com/mbiszczanik/skycraft/issues/774)) ([4c98a18](https://github.com/mbiszczanik/skycraft/commit/4c98a187910dd21a52bd8f4d4eb9e4a6da73c4e4))
+
+
+### Bug Fixes
+
+* **capstone:** find the data disk on VM sizes with NVMe disks ([#782](https://github.com/mbiszczanik/skycraft/issues/782)) ([62deb0f](https://github.com/mbiszczanik/skycraft/commit/62deb0f1f9c4b1c7a589af5d67e6d901513e260b))
+* **lab-5.2:** retry the blob backup when Azure names the missing role only in text ([#785](https://github.com/mbiszczanik/skycraft/issues/785)) ([e1a4c49](https://github.com/mbiszczanik/skycraft/commit/e1a4c490f05557e09e48a62f24bae612c9e0f9b3))
+* **tests:** run the offline suite with the Azure CLI's Bicep and on PowerShell 7.7 ([#783](https://github.com/mbiszczanik/skycraft/issues/783)) ([bfcd8b5](https://github.com/mbiszczanik/skycraft/commit/bfcd8b55ee274a6964398dcdeda30f63fdc16017))
+
+
+### Documentation
+
+* **capstone:** state the measured cost of one full run ([#779](https://github.com/mbiszczanik/skycraft/issues/779)) ([0e31e09](https://github.com/mbiszczanik/skycraft/commit/0e31e099856b1cc2029cf17bd85bf7f8e8caa486))
+* explain how to do the labs on Azure for Students ([#776](https://github.com/mbiszczanik/skycraft/issues/776)) ([8c1dd8d](https://github.com/mbiszczanik/skycraft/commit/8c1dd8d684a97a5c936df7852e7659176f0673b2))
+* **lab-2.3:** state the real length of Module 3 in the checklist ([#784](https://github.com/mbiszczanik/skycraft/issues/784)) ([9debdb3](https://github.com/mbiszczanik/skycraft/commit/9debdb3f0683220a41c7cfb22ebdf142793e8548))
+
 ## [0.29.0](https://github.com/mbiszczanik/skycraft/compare/v0.28.0...v0.29.0) (2026-12-27)
 
 
