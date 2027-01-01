@@ -88,6 +88,7 @@ BeforeAll {
     #   SKYCRAFT_STUB_INSTANCE         'existing' (default, the account is already protected),
     #                                  'ok' (none yet, the create succeeds), 'permission-then-ok'
     #                                  (UserErrorMissingRequiredPermissions twice, then success),
+    #                                  'permission-text-then-ok' (the same without the code),
     #                                  'authorization-then-ok' (AuthorizationFailed twice, then
     #                                  success), 'permission-always' or 'other' (a different error)
     $script:StubBody = @'
@@ -200,6 +201,7 @@ function New-AzDataProtectionBackupInstance {
     $permission = 'UserErrorMissingRequiredPermissions: The vault identity does not have the required permissions on the datasource.'
     switch ($env:SKYCRAFT_STUB_INSTANCE) {
         'permission-then-ok' { if ($script:InstanceTries -le 2) { throw $permission } }
+        'permission-text-then-ok' { if ($script:InstanceTries -le 2) { throw 'Appropriate permissions to perform the operation is missing.' } }
         'authorization-then-ok' { if ($script:InstanceTries -le 2) { throw 'AuthorizationFailed: the client does not have authorization to perform the action.' } }
         'permission-always' { throw $permission }
         'other' { throw 'UserErrorInvalidRequestParameter: Parameter NO_PARAM in request is invalid.' }
@@ -288,13 +290,14 @@ function New-StubRoleAssignment {
     $script:Vaulted    = Invoke-BlobBackupScript -Policy 'vaulted'
     $script:PolicyOnly = Invoke-BlobBackupScript -Policy 'none' -ArgumentList '-PolicyOnly'
     $script:Retried     = Invoke-BlobBackupScript -Instance 'permission-then-ok'
+    $script:RetriedText = Invoke-BlobBackupScript -Instance 'permission-text-then-ok'
     $script:RetriedAuth = Invoke-BlobBackupScript -Instance 'authorization-then-ok'
     $script:TimedOut    = Invoke-BlobBackupScript -Instance 'permission-always'
     $script:OtherError  = Invoke-BlobBackupScript -Instance 'other'
     $script:RolesHeld   = Invoke-BlobBackupScript -Roles 'above' -Instance 'ok'
     $script:DryRun      = Invoke-BlobBackupScript -Instance 'ok' -ArgumentList '-WhatIf'
     $script:AllRuns     = @($script:Fresh, $script:HeldAbove, $script:HeldBelow, $script:ReadFails, $script:CreateFail, $script:NewPolicy, $script:Vaulted, $script:PolicyOnly,
-        $script:Retried, $script:RetriedAuth, $script:TimedOut, $script:OtherError, $script:RolesHeld, $script:DryRun)
+        $script:Retried, $script:RetriedText, $script:RetriedAuth, $script:TimedOut, $script:OtherError, $script:RolesHeld, $script:DryRun)
 }
 
 AfterAll {
@@ -416,6 +419,13 @@ Describe 'Lab 5.2 New-LabBlobBackup.ps1 - the backup instance waits for the role
         @($run.Calls | Where-Object { $_ -like 'Start-Sleep:*' }) | Should -Be @('Start-Sleep:15', 'Start-Sleep:15')
         @([regex]::Matches($run.Output, '\[WAIT\]')).Count | Should -Be 2
         $run.Output | Should -Match 'Blob backup instance created for prodskycraftswcsa'
+    }
+
+    It 'retries the permission error when Az reports only its text, without the code' {
+        $run = $script:RetriedText
+        $run.ExitCode | Should -Be 0 -Because "output was:`n$($run.Output)"
+        @($run.Calls | Where-Object { $_ -eq 'New-AzDataProtectionBackupInstance' }).Count | Should -Be 3
+        @([regex]::Matches($run.Output, '\[WAIT\]')).Count | Should -Be 2
     }
 
     It 'retries an error that Invoke-LabRoleRetry already treats as a role not yet in effect' {
