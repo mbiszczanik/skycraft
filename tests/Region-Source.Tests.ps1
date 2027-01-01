@@ -72,9 +72,10 @@ Describe 'The region of the labs comes from SKYCRAFT_LOCATION' {
 
     It 'compiles the policy of Lab 1.3 with the configured regions' {
         $file = Join-Path $PSScriptRoot '../module-1-identities-governance/1.3-governance/bicep/parameters/main.bicepparam'
+        Import-Module (Join-Path $PSScriptRoot '..' 'tools' 'BicepCli.psm1') -Force
         $env:SKYCRAFT_LOCATION = 'polandcentral'
         $env:SKYCRAFT_SECONDARY_LOCATION = 'francecentral'
-        try { $json = bicep build-params $file --stdout | ConvertFrom-Json; $code = $LASTEXITCODE }
+        try { $json = & (Get-BicepCliPath) build-params $file --stdout | ConvertFrom-Json; $code = $LASTEXITCODE }
         finally { Remove-Item Env:SKYCRAFT_LOCATION, Env:SKYCRAFT_SECONDARY_LOCATION }
         $code | Should -Be 0
         $parameters = ($json.parametersJson | ConvertFrom-Json).parameters

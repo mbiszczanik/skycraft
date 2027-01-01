@@ -71,8 +71,8 @@ Describe 'Get-LabCostEstimate' {
         )
         $rows = @(Get-LabCostEstimate -Resource $aci -PriceList $items)
         $rows.Status | Should -Be @('priced', 'priced')
-        $rows[0].MonthlyCost | Should -Be 29.20
-        $rows[1].MonthlyCost | Should -Be 4.38
+        $rows[0].MonthlyCost | Should -Be 29.20d
+        $rows[1].MonthlyCost | Should -Be 4.38d
         $rows.UnpricedMeters | Should -Be @(0, 0)
     }
 
