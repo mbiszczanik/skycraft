@@ -23,7 +23,7 @@ Decision of 2026-10-16 (#362): the scripted path lives in the guide as an Az Pow
 
 ## 2. Step counts
 
-Computed on 2026-11-16 from the guides on `main` at commit `d540a35`.
+Computed on 2027-01-02 from the guides on `main` at commit `e1a4c49`, with the Step 3.2.27 change that this refresh came with.
 
 A step is a `### Step X.Y.N` heading. "With PowerShell" counts the steps whose section holds a `powershell` block (read-back commands count too). "CLI only" counts the steps whose section holds an `azurecli` or `bash` block and no PowerShell block. The table is a rough measure of how far the guide carries the scripted path, not a proof of parity.
 
@@ -44,7 +44,7 @@ pwsh -NoProfile -File ./tools/Get-LabParityCounts.ps1 -AsMarkdown
 | 2.2 | 21 | 12 | 0 |
 | 2.3 | 21 | 16 | 1 |
 | 3.1 | 24 | 9 | 1 |
-| 3.2 | 33 | 14 | 2 |
+| 3.2 | 33 | 15 | 2 |
 | 3.3 | 9 | 4 | 1 |
 | 3.4 | 13 | 3 | 0 |
 | 4.1 | 15 | 3 | 1 |
