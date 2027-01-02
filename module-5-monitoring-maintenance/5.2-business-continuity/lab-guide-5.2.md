@@ -67,7 +67,9 @@ The Lab 5.1, Lab 3.2, Lab 4.1 and resource group items are what the scripts chec
 
 Both scripts also need PowerShell 7 with Az.Accounts, Az.Resources, Az.RecoveryServices, Az.DataProtection, Az.Compute, Az.OperationalInsights and Az.Storage, a signed-in `Connect-AzAccount` context, permission to register the `Microsoft.RecoveryServices` and `Microsoft.DataProtection` resource providers (`Deploy-Bicep.ps1` registers them if needed), and **Owner** or **User Access Administrator** on `prodskycraftswcsa` (`New-LabBlobBackup.ps1` assigns the Backup Vault identity two roles there). `Deploy-Bicep.ps1` and `Test-Lab.ps1` find the *Backup Management Service* app with `Get-AzADServicePrincipal`, which needs a Microsoft Graph token in your Az sign-in: if they report `MicrosoftGraphEndpointResourceId`, see [TROUBLESHOOTING.md](../../TROUBLESHOOTING.md). The guide's own blocks for Steps 5.2.3 and 5.2.9 also use Az.KeyVault, which is part of the Az module, and Az.AlertsManagement, which is not: it is not in the Az 16.4.0 dependency list, so install it once with `Install-Module Az.AlertsManagement -Scope CurrentUser` before the Azure PowerShell block of Step 5.2.9 (the scripts and the Portal and Bicep paths do not need it). `Deploy-Bicep.ps1` finishes by running `scripts/Enable-SiteRecovery.ps1` (Az.Network and Az.Storage as well) and waits for the replication, about 45 to 75 minutes; `-SkipSiteRecovery` leaves it for Step 5.2.6. If Lab 4.1 had to use another name than `prodskycraftswcsa` (storage account names are unique across Azure), pass it to `New-LabBlobBackup.ps1`, `Test-Lab.ps1` and `Remove-LabResource.ps1` as `-ProdSaName`.
 
-Check the prerequisites with Az PowerShell (signed in with `Connect-AzAccount` to the subscription you use for the course). Each line stops with an error when its resource is missing (`Get-AzKeyVault` and `Get-AzActionGroup` can return nothing instead of an error, so those two lines stop it themselves):
+Check the prerequisites with Az PowerShell (signed in with `Connect-AzAccount` to the subscription you use for the course). Each line stops with an error when its resource is missing (`Get-AzKeyVault` and `Get-AzActionGroup` can return nothing instead of an error, so those two lines stop it themselves).
+
+Key vault names are unique across Azure and the default, `dev-skycraft-swc-kv`, is already taken: use the name you chose in Lab 3.2 wherever this guide says `dev-skycraft-swc-kv`, and pass it to `scripts/Test-Lab.ps1` as `-KeyVaultName`.
 
 ```powershell
 # Resource group (Lab 1.2)
@@ -137,7 +139,16 @@ Just like storage accounts, vaults support redundancy:
    > [!WARNING]
    > Soft delete on a new Recovery Services vault is **AlwaysON**: Azure Backup "secure by default" turns it on and nothing can turn it off. Only the retention period is yours to choose, and only here.
 
-6. On the **Tags** tab: `Project` = `SkyCraft`, `Environment` = `Platform`, `CostCenter` = `MSDN`, `Owner` = your name. Lab 1.3's `Enforce-Project-Tag` denies the vault without `Project`.
+6. Click the **Tags** tab and add:
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Project     | `SkyCraft`    |
+   | Environment | `Platform`    |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
+   Lab 1.3's `Enforce-Project-Tag` denies the vault without `Project`.
 7. Click **Review + Create** → **Create**. The form also has a **Networking** tab, which this lab does not change: it keeps its default, public access.
 
 #### Azure PowerShell
@@ -182,17 +193,25 @@ Inside that group Azure Backup then creates a restore point collection per VM, `
 
 1. Search for **Resource groups** → **+ Create**, and create the snapshot group:
 
-   | Field          | Value                                                                                          |
-   | :------------- | :--------------------------------------------------------------------------------------------- |
-   | Resource group | `platform-skycraft-swc-rpc1-rg`                                                                |
-   | Region         | **Sweden Central**                                                                             |
-   | Tags           | `Project` = `SkyCraft`, `Environment` = `Platform`, `CostCenter` = `MSDN`, `Owner` = your name |
+   | Field          | Value                           |
+   | :------------- | :------------------------------ |
+   | Resource group | `platform-skycraft-swc-rpc1-rg` |
+   | Region         | **Sweden Central**              |
 
-   The **Tags** tab knows Lab 1.3's policies: *Click here to set required tags* fills in the names they require.
+   - Click the **Tags** tab and add the four tags below. The tab knows Lab 1.3's policies: *Click here to set required tags* fills in the names they require.
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Project     | `SkyCraft`    |
+   | Environment | `Platform`    |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
+   - Click **Review + create** → **Create**
 
    Do **not** lock this group. Azure Backup deletes expired snapshots from it, and a lock makes backups fail with `UserErrorRpCollectionLimitReached`. This is also why the snapshots do not go into `platform-skycraft-swc-rg`, which would carry Lab 1.3's lock if you kept it.
 
-2. Open the vault and, under **Manage** (expand it if it is collapsed), click **Backup policies**.
+2. Open `platform-skycraft-swc-rsv` → **Manage** (expand it if it is collapsed) → **Backup policies**.
 3. Click **+ Add** → **Azure Virtual Machine**.
 4. Policy Name: `SkyCraft-Daily-Prod`.
 5. Policy sub-type: **Enhanced**. Azure defaults VM deployments to Trusted Launch, and a
@@ -256,7 +275,7 @@ The Bicep path grants the same role: `bicep/main.bicep` calls `avm/ptn/authoriza
 4. Where is your workload running? **Azure**.
 5. What do you want to back up? **Virtual machine**.
 6. Click **Backup**.
-7. Backup policy: select `SkyCraft-Daily-Prod` (the form preselects a default Enhanced policy).
+7. Backup policy: `SkyCraft-Daily-Prod`. Change it yourself: the form preselects a default Enhanced policy.
 8. Under **Virtual machines**, click **Add**, check `dev-skycraft-swc-auth-vm` and `dev-skycraft-swc-world-vm`, and click **OK**.
 9. Click **Enable backup**.
 
@@ -350,7 +369,7 @@ First look at the Portal's form, without creating anything:
 
 1. Open `platform-skycraft-swc-bv` → **Manage** → **Backup policies** (expand the group if it is collapsed).
 2. Click **+ Add**.
-3. Enter any name (for example `throwaway`: **Next** does not continue without one), Datasource type: **Azure Blobs (Azure Storage)** → **Next**.
+3. Enter any name, for example `throwaway` (the form does not continue without one), Datasource type: **Azure Blobs (Azure Storage)** → **Next**.
 4. On the schedule and retention tab, *Operational backup* (30 days) is ticked, and so is *Vaulted backup* (daily, 90 days in Vault-standard), greyed out: a new policy made in the Portal cannot drop the vaulted tier.
 5. Close the wizard with the **X** at its top right. Do not create the policy here.
 
@@ -425,13 +444,21 @@ The initial replication of the two disks (30 GB and 64 GB) took 45 to 70 minutes
 
 1. Search for **Resource groups** → **+ Create**:
 
-   | Field          | Value                                                                                          |
-   | :------------- | :--------------------------------------------------------------------------------------------- |
-   | Resource group | `platform-skycraft-neu-asr-rg`                                                                 |
-   | Region         | **North Europe**                                                                               |
-   | Tags           | `Project` = `SkyCraft`, `Environment` = `Platform`, `CostCenter` = `MSDN`, `Owner` = your name |
+   | Field          | Value                          |
+   | :------------- | :----------------------------- |
+   | Resource group | `platform-skycraft-neu-asr-rg` |
+   | Region         | **North Europe**               |
 
-2. **Review + create** → **Create**.
+2. Click the **Tags** tab and add:
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Project     | `SkyCraft`    |
+   | Environment | `Platform`    |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
+3. **Review + create** → **Create**.
 
 #### Target group: Azure PowerShell and Bicep
 
@@ -463,19 +490,21 @@ The output must be a kernel on the [supported kernels list](https://github.com/A
 
 #### Replication: Azure Portal (GUI)
 
-1. Open `dev-skycraft-swc-world-vm` and, under **Backup + disaster recovery** (expand it if it is collapsed), click **Disaster recovery**.
+1. Open `dev-skycraft-swc-world-vm` → **Backup + disaster recovery** (expand it if it is collapsed) → **Disaster recovery**.
 2. On the **Basics** tab set **Target region** to **North Europe** (the default is East US), then click **Next: Advanced settings**.
 3. On the **Advanced settings** tab, review what Site Recovery creates. Set:
 
-   | Field                   | Value                                                                                                         |
-   | :---------------------- | :------------------------------------------------------------------------------------------------------------ |
-   | VM resource group       | `platform-skycraft-neu-asr-rg` (the default is a new group `<source group>-asr` without tags)                  |
-   | Vault resource group    | `platform-skycraft-neu-asr-rg` (the default is a new group `Site-recovery-vault-RG` without tags)              |
-   | Update settings         | **Allow ASR to manage**, and click **Create** under **Automation account** before you go on                   |
+   | Field                | Value                          |
+   | :------------------- | :----------------------------- |
+   | VM resource group    | `platform-skycraft-neu-asr-rg` |
+   | Vault resource group | `platform-skycraft-neu-asr-rg` |
+   | Update settings      | **Allow ASR to manage**        |
 
-   Leave the other fields as proposed: the wizard creates the target virtual network, the cache storage account in Sweden Central and the replica disks in the group. Without a click on **Create**, the wizard stops with "You have selected to create new automation account. Click on create to proceed".
+   - Under **Automation account**, click **Create** before you go on
+
+   The two groups start as new ones without tags, `<source group>-asr` and `Site-recovery-vault-RG`. Leave the other fields as proposed: the wizard creates the target virtual network, the cache storage account in Sweden Central and the replica disks in the group. Without a click on *Create*, the wizard stops with "You have selected to create new automation account. Click on create to proceed".
 4. Click **Review + Start replication**, then **Start replication**.
-5. Open the VM's **Disaster recovery** page again and wait until the replication status reads **Protected**. Allow about 45 to 75 minutes.
+5. Open the VM's **Disaster recovery** page again and wait until the replication status reads *Protected*. Allow about 45 to 75 minutes.
 
 #### Replication: Azure PowerShell
 
@@ -504,7 +533,7 @@ Site Recovery picks the recovery size of the copy itself, and its pick can be a 
 #### Test failover: Azure Portal (GUI)
 
 1. Open the Recovery Services vault in `platform-skycraft-neu-asr-rg` (the one the wizard created; the Bicep and Az PowerShell paths name it `platform-skycraft-neu-asr-rsv`) and, under **Protected items** (expand it if it is collapsed), click **Replicated items** → `dev-skycraft-swc-world-vm`.
-2. Click **General** → **Compute** → **Edit** (enabled only once the item reads **Protected**), set **Size** to the size of the source VM (`Standard_B2ls_v2` unless you resized it in Lab 3.2) → **Save**. If your subscription is not offered that size in North Europe, choose the closest size with 2 vCPUs and enough memory that it is offered, and not a confidential `DC` or `EC` size: Site Recovery refused every one of those in the live run.
+2. Click **General** → **Compute** → **Edit** (enabled only once the item reads *Protected*), set **Size** to the size of the source VM (`Standard_B2ls_v2` unless you resized it in Lab 3.2) → **Save**. If your subscription is not offered that size in North Europe, choose the closest size with 2 vCPUs and enough memory that it is offered, and not a confidential `DC` or `EC` size: Site Recovery refused every one of those in the live run.
 3. Click **Test Failover**:
 
    | Field                | Value                                                              |
@@ -558,7 +587,7 @@ Backup reports are built from **diagnostic settings** on the vaults: each vault 
 
 **a. Recovery Services Vault → `rsv-backup-reports-diag`**
 
-1. Open `platform-skycraft-swc-rsv` and, under **Monitoring** (expand it if it is collapsed), click **Diagnostic settings** → **+ Add diagnostic setting**.
+1. Open `platform-skycraft-swc-rsv` → **Monitoring** (expand it if it is collapsed) → **Diagnostic settings** → **+ Add diagnostic setting**.
 2. Diagnostic setting name: `rsv-backup-reports-diag`
 3. Under **Logs**:
    - Check **Core Azure Backup Data** (`CoreAzureBackup`)
@@ -577,7 +606,7 @@ Backup reports are built from **diagnostic settings** on the vaults: each vault 
 
 **b. Backup Vault → `bv-backup-reports-diag`**
 
-1. Open `platform-skycraft-swc-bv` and, under **Monitoring + reporting** (expand it if it is collapsed), click **Diagnostic settings** → **+ Add diagnostic setting**.
+1. Open `platform-skycraft-swc-bv` → **Monitoring + reporting** (expand it if it is collapsed) → **Diagnostic settings** → **+ Add diagnostic setting**.
 2. Diagnostic setting name: `bv-backup-reports-diag`
 3. Under **Logs**, check **Core Azure Backup Data**, **Addon Azure Backup Job Data**, **Addon Azure Backup Policy Data** and **Addon Azure Backup Protected Instance Data** - a Backup Vault has no legacy `AzureBackupReport` event, and no `AddonAzureBackupStorage` because its storage data is already in Core and Protected Instance. Leave the **Health** metric (under **Metrics**) unchecked - Backup reports does not use it, and the Bicep path does not enable it.
 4. Check **Send to Log Analytics workspace**.
@@ -643,8 +672,25 @@ Azure Backup raises built-in Azure Monitor alerts on the vault. No alert rule of
 2. **Scope** tab: **+ Select scope** → `platform-skycraft-swc-rsv` → **Apply**. Under **Filter**, add **Severity** **Equals** **Sev0** (Critical).
 3. **Rule settings** tab: set **Rule type** to **Apply action group**. The form defaults to *Suppress notifications*, which would silence these alerts instead. Then **+ Select action group** → `skycraft-ops-ag` (Lab 5.1) → **Select**.
 4. **Scheduling** tab: **Always**.
-5. **Details** tab: resource group `platform-skycraft-swc-rg`, rule name `skycraft-backup-critical-apr`, description `Send Critical alerts of platform-skycraft-swc-rsv to skycraft-ops-ag`, **Enable rule upon creation**: checked. The rule has no region; like the action group it is global.
-6. **Tags** tab: `Project` = `SkyCraft`, `Environment` = `Platform`, `CostCenter` = `MSDN`, `Owner` = your name.
+5. Click the **Details** tab and fill in:
+
+   | Field                     | Value                                                                  |
+   | :------------------------ | :--------------------------------------------------------------------- |
+   | Resource group            | `platform-skycraft-swc-rg`                                             |
+   | Rule name                 | `skycraft-backup-critical-apr`                                         |
+   | Description               | `Send Critical alerts of platform-skycraft-swc-rsv to skycraft-ops-ag` |
+   | Enable rule upon creation | checked                                                                |
+
+   The rule has no region; like the action group it is global.
+6. Click the **Tags** tab and add:
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Project     | `SkyCraft`    |
+   | Environment | `Platform`    |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
 7. **Review + create** → **Create**.
 
 `skycraft-ops-ag` e-mails the address you gave it in Lab 5.1 (Step 5.1.5); for a test address use one at `example.com`, a domain reserved for documentation.

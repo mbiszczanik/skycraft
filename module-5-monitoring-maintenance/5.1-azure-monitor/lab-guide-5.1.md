@@ -175,17 +175,26 @@ The wizard starts **Resource Group** on `dev-skycraft-swc-rg`, the group of the 
 3. **Resources** → **+ Add resources** → the pane opens with `dev-skycraft-swc-rg` already expanded: check `dev-skycraft-swc-auth-vm` (or `prod-skycraft-swc-auth-vm` if only the prod environment exists) → **Apply**.
 4. **Collect and deliver** → **Add new data source**:
    - Data source type: **Performance Counters**. The counters are a tree with no **Basic** option: tick **CPU**, **Memory**, **Disk** and **Network**
-   - **Next: Destinations >** → **+ Add destination**: Destination type **Log Analytics Workspaces** (it starts on **Azure Monitor Metrics**), account `platform-skycraft-swc-law` → **Apply** (the destination form's button; **Save** on the data source pane stays disabled until a destination is applied), then **Save**
+   - **Next: Destinations >** → **+ Add destination**: Destination type **Log Analytics Workspaces** (it starts on *Azure Monitor Metrics*), account `platform-skycraft-swc-law` → **Apply** (the destination form's button; *Save* on the data source pane stays disabled until a destination is applied), then **Save**
 5. **Add new data source** again:
-   - Data source type: **Linux Syslog**. Tick only the facilities you want and set a minimum log level for each: one or two facilities at **Warning** are enough for this lab
-   - Destination: **Log Analytics Workspaces**, `platform-skycraft-swc-law` (the destination can be preselected and its form can open prefilled: check it) → **Save**
+   - Data source type: **Linux Syslog**. Tick only the facilities you want and set a minimum log level for each. One or two facilities at *Warning* are enough for this lab: the Bicep path collects `audit` and `auth`
+   - **Next: Destinations >** → the destination is **Log Analytics Workspaces**, `platform-skycraft-swc-law`, as for the counters (it can be preselected and its form can open prefilled: check it) → **Save**
 
    > [!WARNING]
    > **Cost**: a Syslog data source saved with no facility ticked is stored as all 25 facilities at all 8 levels (Debug and up), and the workspace bills every GB it ingests. Tick only the facilities you want, or accept that cost: a lab VM writes little, a busy one does not. Switching to the **Destination** tab and back can clear the ticked facilities (the levels stay): re-check them on the **Data source** tab before **Review + create**.
 
-6. **Tags**: `Project = SkyCraft`, `Environment = Platform`, `CostCenter = MSDN`, `Owner = <your name>`. In each row, click the **Value** field before you type: after **Tab** from **Name** the focus does not reach it, the text you type is not entered and the Policy banner (*All resources must be tagged with Project=SkyCraft*) stays.
+6. Click the **Tags** tab and add:
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Project     | `SkyCraft`    |
+   | Environment | `Platform`    |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
+   In each row, click the *Value* field before you type: after the Tab key from *Name* the focus does not reach it, the text you type is not entered and the Policy banner (*All resources must be tagged with Project=SkyCraft*) stays.
 7. Click **Review + create** → **Create**.
-8. Open the VM and, under **Settings** (expand it if it is collapsed), click **Extensions + applications**. The wizard has installed `AzureMonitorLinuxAgent` itself: it is listed with **Provisioning succeeded** and the `Project` tag only. Run the block below only if the agent is missing, or to give it all four tags (the Portal offers no tags field for it). Running the block over an installed agent only sets its tags:
+8. Open `dev-skycraft-swc-auth-vm` (or the prod VM you added in item 3) → **Settings** (expand it if it is collapsed) → **Extensions + applications**. The wizard has installed `AzureMonitorLinuxAgent` itself: it is listed with *Provisioning succeeded* and the `Project` tag only. Run the block below only if the agent is missing, or to give it all four tags (the Portal offers no tags field for it). Running the block over an installed agent only sets its tags:
 
    ```powershell
    $vm = Get-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-auth-vm
@@ -205,7 +214,7 @@ The wizard starts **Resource Group** on `dev-skycraft-swc-rg`, the group of the 
    }'
    ```
 
-**Expected Result**: `skycraft-vm-dcr` lists `dev-skycraft-swc-auth-vm` under **Resources**, the VM shows `AzureMonitorLinuxAgent` with **Provisioning succeeded**, and the queries in Steps 5.1.3 and 5.1.4 return rows once the agent's first data arrives (up to about 40 minutes after the install, see the note in Step 5.1.3).
+**Expected Result**: `skycraft-vm-dcr` lists `dev-skycraft-swc-auth-vm` under **Resources**, the VM shows `AzureMonitorLinuxAgent` with **Provisioning succeeded**, and the queries in Steps 5.1.3 and 5.1.4 return rows once the agent's first data arrives (up to about 90 minutes after the install, see the note in Step 5.1.3).
 
 ---
 
@@ -213,11 +222,11 @@ The wizard starts **Resource Group** on `dev-skycraft-swc-rg`, the group of the 
 
 ### Step 5.1.3: Run Your First Query
 
-1. Navigate to your **Log Analytics workspace** (`platform-skycraft-swc-law`).
+1. Navigate to **Log Analytics workspaces** → `platform-skycraft-swc-law`.
 2. Click **Logs** in the left menu.
 3. Close the *Welcome to Log Analytics* and *Queries hub* windows, and the *New: Agent-powered log analysis* popover, if they open.
 4. Logs may open in Agent mode: a chat box that writes queries for you, with no query editor. Toggle **Agent** to **Off**, and confirm *Discard changes* if the Portal asks. It can also open with the chat box already closed.
-5. The editor then opens in *Simple mode*, or already in **KQL mode**. If it is in *Simple mode*, set the mode dropdown to **KQL mode**.
+5. The editor then opens in *Simple mode*, or already in *KQL mode*. If it is in *Simple mode*, set the mode dropdown to **KQL mode**.
 6. The editor can be prefilled with an older query: replace it with the one below.
 7. Paste the following query to check heartbeat (connectivity) of your VMs:
 
@@ -257,14 +266,14 @@ The alert rule and its action group are **platform** resources - they live in `p
 2. **Scope**:
    - Scope level: **Subscription** (the default)
    - **+ Select scope** → expand `dev-skycraft-swc-rg` and check `dev-skycraft-swc-auth-vm` (or `prod-skycraft-swc-auth-vm` under `prod-skycraft-swc-rg` if only the prod environment exists) → **Apply**
-3. **Condition** → **Signal name**: **Percentage CPU**. Configure the logic (the defaults already match all but the first two labels, which are **Value is** and **Threshold**; check each):
-   - Threshold: **Static**
+3. **Condition** → **Signal name**: **Percentage CPU**. Configure the logic. The Portal prefills it, so check each value:
+   - Threshold type: **Static**
    - Aggregation type: **Average**
-   - Value is (the operator): **Greater than**
-   - Threshold (the value): **80**
+   - Value is: **Greater than**
+   - Threshold: **80**
    - Check every: **1 minute**
    - Lookback period: **5 minutes**
-4. **Actions**. The tab opens on **Use quick actions (preview)**: cancel the quick actions pane (it would create an e-mail action to the account you are signed in with) and choose **Use action groups**, then **+ Create action group**. On its **Basics** tab:
+4. **Actions**. The tab opens on *Use quick actions (preview)*: cancel the quick actions pane (it would create an e-mail action to the account you are signed in with) and choose **Use action groups**, then **+ Create action group**. On its **Basics** tab:
 
 | Field             | Value                      |
 | :---------------- | :------------------------- |
@@ -277,20 +286,45 @@ The action group's *Resource group* field starts empty, so pick it. *Region* sta
 
 5. Click the **Notifications** tab of the action group:
    - Notification type: **Email/SMS message/Push/Voice**
-   - The pane for the receiver opens first, and the **Name** field is filled afterwards: enter `ops-email` there. Unless you rename it, the saved receiver is named like `ops-email_-EmailAction-`
-   - In the pane, check **Email** and enter your address
-   - Enable the common alert schema: **Yes** (the Bicep sets it too). The toggle appears after you check **Email**, and starts at **No**
+   - The pane for the receiver opens. In it, check **Email**
+   - **Email**: [your email address]
+   - Enable the common alert schema: **Yes**
    - Click **OK**
+   - **Name**: `ops-email`
+
+   *Name* is back on the tab, next to the notification type: you fill it in after the pane. The schema toggle appears after you check *Email* and starts at *No*; the Bicep sets it to *Yes* too. Unless you change the name, the saved receiver is named like `ops-email_-EmailAction-`.
 
    The pane notes that e-mails must be verified before the action group can send notifications: confirm the message Azure sends to that address.
 
-6. Click the **Tags** tab of the action group and add the four tags from step 8 below (click each field instead of pressing Tab: Tab can drop the first characters you typed), then **Review + create** → **Create**. The new group is selected on the rule's *Actions* tab.
+6. Click the **Tags** tab of the action group and add (click each field instead of pressing the Tab key, which can drop the first characters you typed):
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Project     | `SkyCraft`    |
+   | Environment | `Platform`    |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
+   - Click **Review + create** → **Create**
+
+   The new group is selected on the rule's *Actions* tab.
 7. **Details**:
    - Resource group: `platform-skycraft-swc-rg`
-   - Severity: **2 - Warning** (it starts at *3 - Informational*)
+   - Severity: **2 - Warning**
    - Alert rule name: `skycraft-cpu-alert`
-   - **Advanced options** → Enable upon creation: **checked**
-8. **Tags**: `Project = SkyCraft`, `Environment = Platform`, `CostCenter = MSDN`, `Owner = <your name>`.
+   - Expand **Advanced options**
+   - **Enable upon creation**: checked
+
+   *Severity* starts at *3 - Informational*.
+8. Click the **Tags** tab and add:
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Project     | `SkyCraft`    |
+   | Environment | `Platform`    |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
 9. Click **Review + create** → **Create**.
 
 #### Azure CLI
@@ -340,7 +374,7 @@ Update-AzTag -ResourceId (Get-AzMetricAlertRuleV2 -ResourceGroupName platform-sk
 
 1. Run the CPU query from Step 5.1.4 again. (If the query is still open from Step 5.1.4, you can pin right after it and skip the rerun.)
 2. Click **Save** → **Pin to Azure dashboard**. The same menu offers *Pin to Grafana dashboard* and *Send to workbook*; this lab uses the Azure dashboard.
-3. In the pane that opens (tabs **Existing** and **Create new**), click **Create new**:
+3. In the pane that opens (tabs *Existing* and *Create new*), click **Create new**:
    - Type: **Private**
    - Dashboard name: `SkyCraft-Ops`
 4. Click **Create and pin**. The toast reads *Successfully pinned to new dashboard 'SkyCraft-Ops'*.
@@ -427,15 +461,23 @@ The rule watches the VM itself, as the CPU alert does: a log search alert scoped
    - Frequency of evaluation: **5 minutes**
 
    If a separate Logs pane opens for the query, it starts in *Simple mode*: switch it to **KQL mode** before you type the query, then click *Run*, then *Continue Editing Alert*.
-4. **Actions**. The tab opens on **Use quick actions (preview)**: cancel the quick actions pane (it would create an e-mail action to the account you are signed in with) and choose **Use action groups**, then **Select action groups** → check `skycraft-ops-ag` → **Select**.
+4. **Actions**. The tab opens on *Use quick actions (preview)*: cancel the quick actions pane (it would create an e-mail action to the account you are signed in with) and choose **Use action groups**, then **Select action groups** → check `skycraft-ops-ag` → **Select**.
 5. **Details**:
    - Resource group: `platform-skycraft-swc-rg`
    - Severity: **1 - Error**
    - Alert rule name: `skycraft-heartbeat-alert`
    - Region: **Sweden Central**
-   - Identity: leave the preselected **Default** (the Portal has no **None**; do not pick a managed identity, it would need a role assignment first)
+   - Identity: leave the preselected *Default* (the Portal has no *None*; do not pick a managed identity, it would need a role assignment first)
    - Under **Advanced options**, check **Enable upon creation** and **Automatically resolve alerts**
-6. **Tags**: `Project = SkyCraft`, `Environment = Platform`, `CostCenter = MSDN`, `Owner = <your name>`.
+6. Click the **Tags** tab and add:
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Project     | `SkyCraft`    |
+   | Environment | `Platform`    |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
 7. Click **Review + create** → **Create**.
 
 #### Azure CLI

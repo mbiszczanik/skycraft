@@ -109,13 +109,15 @@ In the Azure Portal, search **Network Watcher** and open it: the page is titled 
 2. In the left menu, under **Network diagnostic tools** (expand it if it is collapsed), click **IP flow verify**.
 3. Select the VM and its network interface:
    - **Select virtual machine** → `dev-skycraft-swc-auth-vm`
-   - Pick the VM's only network interface in the network interface field: the Portal does not fill it in. The read-only local IP address field then shows the interface's private IP.
+   - Pick the VM's only network interface in the *Network interface* field: the Portal does not fill it in. The read-only local IP address field then shows the interface's private IP.
 4. Configure the check:
    - **Protocol**: **TCP**
    - **Direction**: **Inbound**
    - **Local port**: `8080`
-   - **Remote IP address**: `8.8.8.8` (an example external IP)
+   - **Remote IP address**: `8.8.8.8`
    - **Remote port**: `443`
+
+   `8.8.8.8` is an example of an external IP.
 5. Click **Verify IP flow**.
 
 **Expected Result**: The tool returns **Access denied** and names the NSG rule that decided it, `DenyAllInBound`: no rule of Lab 2.2's NSG allows port 8080 from the internet.
@@ -129,8 +131,10 @@ In the Azure Portal, search **Network Watcher** and open it: the page is titled 
 1. In Network Watcher, in the left menu, under **Network diagnostic tools**, click **Next hop**.
 2. **Virtual machine**: `prod-skycraft-swc-auth-vm`.
    - **Fallback** - if only the dev environment exists (the default of Lab 3.2): pick `dev-skycraft-swc-world-vm` instead.
-3. The form prefills **Network interface** and **Source IP address** from the last VM you picked in Network Watcher: check that both belong to the VM you chose (the source IP is the VM's private IP) and change them if they do not.
-4. **Destination IP address**: `1.1.1.1` (a public DNS resolver).
+3. The form prefills *Network interface* and *Source IP address* from the last VM you picked in Network Watcher: check that both belong to the VM you chose (the source IP is the VM's private IP) and change them if they do not.
+4. **Destination IP address**: `1.1.1.1`
+
+   `1.1.1.1` is a public DNS resolver.
 5. Click **Next hop**.
 
 **Expected Result**: The tool returns **Internet** as the next hop type, from either VM. Traffic to a private IP in the hub returns **VirtualNetworkPeering**, and to a private IP in the same VNet **VirtualNetwork**.
@@ -138,9 +142,9 @@ In the Azure Portal, search **Network Watcher** and open it: the page is titled 
 ### Step 5.3.3: Visualize Topology
 
 1. In Network Watcher, in the left menu, under **Monitoring** (expand it if it is collapsed), click **Topology**. The page opens on a world map; there is no resource group field and no View topology button.
-2. Click the **Scope** chip. The **Select Scope** pane lists Subscriptions, **Resource Groups** and Locations: open **Resource Groups**. If **Select All** is checked, clear it, then select only `dev-skycraft-swc-rg`. Click **Save** without closing the list first: closing it by clicking the pane title dropped the selection. After **Save** the chip reads **1 locations shown**.
-3. The map can stay blank after **Save**: click the square fit button to bring the **Sweden Central** pin into view (or zoom and drag the map). Hovering the pin opens no card, and a single click opens a side pane with **Insights**, **Traffic** and **Connectivity** tabs. Double-click the pin to get the card and click **Expand** in it.
-4. Click **+** on `dev-skycraft-swc-vnet` to show its subnets, NSGs and the hub link, then double-click `AuthSubnet`: its card offers **View Details** and **Expand**. Click **Expand** to show the NIC, the VM and the NSG.
+2. Click the **Scope** chip. The *Select Scope* pane lists Subscriptions, Resource Groups and Locations: open **Resource Groups**. If **Select All** is checked, clear it, then select only `dev-skycraft-swc-rg`. Click **Save** without closing the list first: closing it by clicking the pane title dropped the selection. After that the chip reads *1 locations shown*.
+3. The map can stay blank after you save: click the square fit button to bring the *Sweden Central* pin into view (or zoom and drag the map). Hovering the pin opens no card, and a single click opens a side pane with *Insights*, *Traffic* and *Connectivity* tabs. Double-click the pin to get the card and click **Expand** in it.
+4. Click **+** on `dev-skycraft-swc-vnet` to show its subnets, NSGs and the hub link, then double-click `AuthSubnet`: its card offers *View Details* and *Expand*. Click **Expand** to show the NIC, the VM and the NSG.
 
 **Expected Result**: The map shows `dev-skycraft-swc-vnet` with its subnets, the VMs inside them, and the peering to the hub VNet.
 
@@ -153,13 +157,15 @@ In the Azure Portal, search **Network Watcher** and open it: the page is titled 
 1. In Network Watcher, in the left menu, under **Network diagnostic tools**, click **Connection troubleshoot**.
 2. **Source**:
    - **Source type**: **Virtual machine**
-   - **Virtual machine**: `prod-skycraft-swc-auth-vm` *(if Lab 3.2 prod environment was deployed)*
+   - **Virtual machine**: `prod-skycraft-swc-auth-vm`
    - **Fallback** - if only the dev environment exists: use `dev-skycraft-swc-world-vm` as source
 3. **Destination**:
    - **Destination type**: **Select a virtual machine**
    - **Virtual machine**: `dev-skycraft-swc-auth-vm`
 4. **Protocol**: **TCP**
-5. **Destination port**: `22` (SSH)
+5. **Destination port**: `22`
+
+   Port 22 is SSH.
 6. Leave the default diagnostic tests checked: Connectivity, NSG diagnostic, Next hop and Port scanner.
 7. Click **Run diagnostic tests**.
 
@@ -196,8 +202,18 @@ In the wizard, the VNet you add appears as a row of a table whose name cell you 
 4. **Analytics** (VNet flow logs are always format version 2; there is no version field):
    - **Enable traffic analytics**: checked
    - **Log Analytics workspace**: `platform-skycraft-swc-law`
-   - **Traffic analytics processing interval**: **Every 10 mins** (the wizard defaults to **Every 1 hour**)
-5. **Tags**: `Project = SkyCraft`, `Environment = Production`, `CostCenter = MSDN`, `Owner = <your name>`.
+   - **Traffic analytics processing interval**: **Every 10 mins**
+
+   The wizard defaults the interval to *Every 1 hour*.
+5. Click the **Tags** tab and add:
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Project     | `SkyCraft`    |
+   | Environment | `Production`  |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
 6. Click **Review + create** → **Create resource**.
 
 #### Azure CLI
@@ -268,8 +284,10 @@ The monitor itself lives in `NetworkWatcherRG`. The Portal wizard has no Tags ta
 1. In **Network Watcher**, in the left menu, under **Monitoring** (expand it if it is collapsed), click **Connection monitor**. Click **+ Create**, which opens a menu, and choose **Manual Create** (not *Auto Create (Preview)*).
 2. **Basics**:
    - **Connection Monitor Name**: `skycraft-hub-spoke-cm`
-   - **Subscription**: yours
-   - **Region**: **Sweden Central** (the wizard defaults to East US, and its list offers both Sweden Central and Sweden: pick Sweden Central; the region picks the Network Watcher, `Test-Lab.ps1` looks under `NetworkWatcher_swedencentral`, and Lab 1.3's `Restrict-Azure-Regions` refuses East US)
+   - **Subscription**: [Your Subscription]
+   - **Region**: **Sweden Central**
+
+   The wizard defaults to East US, which Lab 1.3's `Restrict-Azure-Regions` refuses, and its list offers both Sweden Central and Sweden: pick Sweden Central. The region picks the Network Watcher, and `Test-Lab.ps1` looks under `NetworkWatcher_swedencentral`.
 3. **Test groups** → **+ Add test group** (the wizard can open the Add test group details form straight away: if it has, skip this click)
    - **Test group name**: `hub-spoke-ssh`
    - **+ Add sources** → **Azure endpoints** → select `prod-skycraft-swc-auth-vm` → **Add endpoints**. The picker lists virtual networks, then subnets, then VMs: filter it by the VM name.
@@ -293,7 +311,15 @@ The monitor itself lives in `NetworkWatcherRG`. The Portal wizard has no Tags ta
 5. **Create alert**:
    - **Create alert**: leave unchecked
 6. Click **Review + create** → **Create**. When you add the VM endpoints, the wizard enables the Network Watcher agent on the endpoint VMs, so the deployment can take a few minutes (in the pass it installed the agent on the source VM only; see the table above). If it fails, read the reason under the notification bell (the page itself shows none) and see Troubleshooting, Issue 5. Do not use **Redeploy** on the failed monitor.
-7. Add the other three tags, which `Test-Lab.ps1` checks (`CostCenter`) and the cost reports use. In the search box at the top, type **Resource groups**, open `NetworkWatcherRG`, click **Manage view** → **Show hidden types** (a menu item, not a check box), then click `skycraft-hub-spoke-cm`. The monitor's page has no Tags menu item: click the edit link next to Tags in **Essentials**. `Project` = `SkyCraft` is already there. In the Edit tags pane add `Environment` = `Production`, `CostCenter` = `MSDN` and `Owner` = `<your name>`, then click **Save**.
+7. Add the other three tags, which `Test-Lab.ps1` checks (`CostCenter`) and the cost reports use. In the search box at the top, type **Resource groups**, open `NetworkWatcherRG`, click **Manage view** → **Show hidden types** (a menu item, not a check box), then click `skycraft-hub-spoke-cm`. The monitor's page has no Tags menu item: click the edit link next to Tags in **Essentials**. `Project` = `SkyCraft` is already there. In the Edit tags pane add:
+
+   | Name        | Value         |
+   | :---------- | :------------ |
+   | Environment | `Production`  |
+   | CostCenter  | `MSDN`        |
+   | Owner       | `<your name>` |
+
+   - Click **Save**
 
    If the monitor is not listed there, set the same tags from Cloud Shell (PowerShell):
 
