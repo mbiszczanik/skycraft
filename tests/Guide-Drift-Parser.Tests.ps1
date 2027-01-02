@@ -154,7 +154,7 @@ Describe 'parse.py - step sections' {
         $script:Core.steps[0].items[3].scope | Should -Be 'blade' -Because 'it names no Portal search'
     }
 
-    It 'reads "Search for" only at the start of the item, after "In Azure Portal,", and only before the first bold' {
+    It 'reads "Search for" only at the start of the item, after "In Azure Portal,", and only before the first bold; what follows is an item of its own' {
         $guide = ConvertFrom-GuideFixture -Markdown (@(
                 '### Step 9.9.1: Searches',
                 '',
@@ -166,12 +166,13 @@ Describe 'parse.py - step sections' {
                 '6. Search for the **Owner** role',
                 '7. Search for **Network Watcher** in Azure Portal'
             ) -join "`n")
-        @($guide.steps[0].items.kind) | Should -Be @('search', 'search', 'action', 'action', 'action', 'action', 'search')
+        @($guide.steps[0].items.kind) | Should -Be @('search', 'search', 'action', 'search', 'action', 'action', 'action', 'search')
         @($guide.steps[0].items[0].labels) | Should -Be @('Backup vaults')
         @($guide.steps[0].items[1].labels) | Should -Be @('Policy')
-        @($guide.steps[0].items | Where-Object kind -eq 'search' | ForEach-Object { $_.scope }) | Should -Be @('blade', 'global', 'global')
-        @($guide.steps[0].items[3].labels) | Should -Be @('Container Apps', '+ Create')
-        @($guide.steps[0].items[6].labels) | Should -Be @('Network Watcher')
+        @($guide.steps[0].items | Where-Object kind -eq 'search' | ForEach-Object { $_.scope }) | Should -Be @('blade', 'global', 'global', 'global')
+        @($guide.steps[0].items[3].labels) | Should -Be @('Container Apps')
+        @($guide.steps[0].items[4].labels) | Should -Be @('+ Create')
+        @($guide.steps[0].items[7].labels) | Should -Be @('Network Watcher')
     }
 
     It 'treats the ASCII arrow and " > " as chain separators too' {
@@ -890,11 +891,12 @@ Describe 'parse.py - labs 2.2, 3.2, 4.1 and 5.2, Verify and Confirm introduce ch
         # #353: then both NICs into their ASGs, and the effective rules on the VM and the DB NSG.
         @{ lab = '3.2'; id = '3.2.13'
            labels = @('Virtual machines', 'Load balancers', 'dev-skycraft-swc-lb', 'Backend pools',
-                      'Backend pools', 'dev-skycraft-swc-lb-be-outbound', '+ Add', 'Add', 'Save',
+                      'Backend pools', 'dev-skycraft-swc-lb-be-outbound', '+ Add',
+                      'dev-skycraft-swc-auth-vm', 'dev-skycraft-swc-world-vm', 'Add', 'Save',
                       'Virtual machines', 'dev-skycraft-swc-auth-vm', 'Networking', 'Application security groups',
-                      'Add application security groups', 'Add',
+                      'Add application security groups', 'dev-skycraft-swc-asg-auth', 'Add',
                       'Virtual machines', 'dev-skycraft-swc-world-vm', 'Networking', 'Application security groups',
-                      'Add application security groups', 'Add',
+                      'Add application security groups', 'dev-skycraft-swc-asg-world', 'Add',
                       'Virtual machines', 'dev-skycraft-swc-auth-vm', 'Networking', 'Network settings', 'Effective security rules',
                       'Network security groups', 'dev-skycraft-swc-db-nsg', 'Inbound security rules',
                       'Effective security rules')
@@ -936,7 +938,7 @@ Describe 'parse.py - labs 3.2, 4.2 and 5.2, resource names in navigation chains 
         # 'waiting for 02:00: under **Protected items** ..., click **Backup items** -> ...': the group is a
         # place, and the chain keeps its resource (picker_field, #250). The key vault's IAM chain (#368) is first.
         # The item's name is not a link, so the chain goes on with View details (#366).
-        @{ lab = '5.2'; id = '5.2.3'; labels = @('Key vaults', 'dev-skycraft-swc-kv', 'Access control (IAM)', '+ Add', 'Add role assignment'); resources = @(1); count = 2; index = 0 }
+        @{ lab = '5.2'; id = '5.2.3'; labels = @('dev-skycraft-swc-kv', 'Access control (IAM)', '+ Add', 'Add role assignment'); resources = @(0); count = 2; index = 0 }
         @{ lab = '5.2'; id = '5.2.3'; labels = @('Backup items', 'Azure Virtual Machine', 'dev-skycraft-swc-auth-vm', 'View details', 'Backup now', 'OK'); resources = @(2); count = 2; index = 1 }
     ) {
         $chains = @(($script:ChainLabs[$lab].steps | Where-Object id -eq $id).items |
@@ -1134,7 +1136,7 @@ Describe 'parse.py - labs 3.3-5.3, captions, lines outside the options and guide
         $index = [array]::IndexOf($items, $tab[0])
         $items[$index + 1].label | Should -BeExactly 'Scope level'
         $items[$index + 1].value | Should -BeExactly 'Subscription'
-        @($items[$index + 2].labels) | Should -Be @('+ Select scope', 'Apply')
+        @($items[$index + 2].labels) | Should -Be @('+ Select scope', 'dev-skycraft-swc-auth-vm', 'Apply')
     }
 
     It 'opens the vault platform-skycraft-swc-bv by name in step 5.2.5 before its policies and before + Backup' {
@@ -1334,7 +1336,8 @@ Describe 'parse.py - only one option of a step is read, in every lab guide (#201
         $parsedStep = $script:Parsed['3.2'].steps | Where-Object id -eq '3.2.1'
         $parsedStep.option | Should -Be 'B'
         $parsedStep.portal | Should -BeTrue
-        @(@($parsedStep.items)[0].labels) | Should -Be @('SSH keys', '+ Create')
+        @(@($parsedStep.items)[0].labels) | Should -Be @('SSH keys')
+        @(@($parsedStep.items)[1].labels) | Should -Be @('+ Create')
         ($parsedStep.items | Where-Object { $_.kind -eq 'field' -and $_.label -eq 'Key pair name' }).value |
             Should -Be 'platform-skycraft-swc-ssh'
         $parsedStep.expected | Should -Match '^`platform-skycraft-swc-ssh` appears under \*\*SSH keys\*\*'
@@ -1537,6 +1540,17 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
             # One per production load balancing rule (world, auth).
             '2.3.16/Enable TCP Reset/checked=0'
             '2.3.16/Enable TCP Reset/checked=0'
+            # A code name after 'check', 'tick' or 'select only'.
+            '2.1.14/Scope | Resource Groups | Select All | dev-skycraft-swc-rg | Save/checked=3'
+            '3.2.13/dev-skycraft-swc-auth-vm | dev-skycraft-swc-world-vm/checked=0,1'
+            '3.2.13/Add application security groups | dev-skycraft-swc-asg-auth | Add/checked=1'
+            '3.2.13/Add application security groups | dev-skycraft-swc-asg-world | Add/checked=1'
+            '5.1.2/Resources | + Add resources | dev-skycraft-swc-auth-vm | Apply/checked=2'
+            '5.1.5/+ Select scope | dev-skycraft-swc-auth-vm | Apply/checked=1'
+            '5.1.8/+ Select scope | dev-skycraft-swc-auth-vm | Apply/checked=1'
+            '5.1.8/Actions | Use quick actions (preview) | Use action groups | Select action groups | skycraft-ops-ag | Select/checked=4'
+            '5.2.3/Add | dev-skycraft-swc-auth-vm | dev-skycraft-swc-world-vm | OK/checked=1,2'
+            '5.3.3/Scope | Select Scope | Resource Groups | Resource Groups | Select All | dev-skycraft-swc-rg | Save | Save | 1 locations shown/checked=5'
             # Export template (#354): leave the default tick, never click it.
             '3.1.1/Include parameters/checked=0'
             '3.1.1/Include parameters/stateOnly=0'
@@ -1630,7 +1644,7 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
         @{ lab = '3.4'; id = '3.4.10'; text = 'Under **Outbound traffic configuration**, click **Not configured** (the value of _Virtual network integration_).'; labels = @('Not configured'); count = 2 }
         @{ lab = '3.3'; id = '3.3.2'; text = 'In the left menu, under **Settings** (expand it if it is collapsed), click **Access keys**.'; labels = @('Access keys') }
         @{ lab = '4.2'; id = '4.2.6'; text = 'On the same page, under **Recovery**, enable **Enable soft delete for containers** ...'; labels = @('Enable soft delete for containers') }
-        @{ lab = '5.2'; id = '5.2.9'; text = 'Search for **Resiliency** and, under **Backup and recovery**, click **Alerts**.'; labels = @('Resiliency', 'Alerts') }
+        @{ lab = '5.2'; id = '5.2.9'; text = 'Search for **Resiliency** and, under **Backup and recovery**, click **Alerts**.'; labels = @('Alerts') }
     ) {
         $items = @((Get-StateStep $lab $id).items | Where-Object { (@($_.labels) -join "`n") -ceq ($labels -join "`n") })
         $items.Count | Should -Be ($(if ($count) { $count } else { 1 }))
@@ -1652,7 +1666,8 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
         $items = @((Get-StateStep '4.2' '4.2.8').items)
         $sequence = @($items | ForEach-Object {
                 if ($_.kind -eq 'field' -and $_.label -ceq 'More than (days ago)') { "days=$($_.value)" }
-                elseif ($_.kind -eq 'action' -and @($_.labels).Count -eq 1 -and $_.labels[0] -cin '+ Add conditions', 'Move to cool storage', 'Move to cold storage', 'Move to archive storage', 'Delete the blob') { $_.labels[0] }
+                elseif ($_.kind -eq 'field' -and $_.label -ceq 'Then') { $_.value }
+                elseif ($_.kind -eq 'action' -and (@($_.labels) -join "`n") -ceq '+ Add conditions') { $_.labels[0] }
             })
         $sequence | Should -Be @('days=30', 'Move to cool storage', '+ Add conditions', 'days=90', 'Move to cold storage',
             '+ Add conditions', 'days=180', 'Move to archive storage', '+ Add conditions', 'days=365', 'Delete the blob')

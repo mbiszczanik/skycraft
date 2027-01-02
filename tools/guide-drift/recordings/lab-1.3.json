@@ -395,38 +395,7 @@
       "valueOverrides": {},
       "viewUrl": "https://portal.azure.com/#view/Microsoft_Azure_Policy/PolicyComplianceDetail.ReactView/assignmentId/%2Fsubscriptions%2F<id>%2Fproviders%2Fmicrosoft.authorization%2Fpolicyassignments%2F<id>/scopes~/%5B%22%2Fsubscriptions%2F<id>%22%5D/policyDefinitionId/%2Fproviders%2Fmicrosoft.authorization%2Fpolicydefinitions%2F<id>",
       "result": null,
-      "labels": {
-        "Overall compliance percentage": {
-          "decision": "ignore",
-          "role": null,
-          "name": null,
-          "severity": null,
-          "rejected": [
-            "button \"Overall compliance info\"",
-            "button \"Compliance state\"",
-            "heading \"Policy | Compliance\"",
-            "link \"Compliance\"",
-            "button \"Resources by compliance state info\"",
-            "button \"Resource compliance\"",
-            "button \"Compliance state Compliance state : All compliance states\"",
-            "button \"More content actions\"",
-            "button \"Close content 'Policy | Compliance'\"",
-            "button \"Skip to main content\"",
-            "button \"Collapse all headers\"",
-            "link \"Overview\"",
-            "heading \"Microsoft Azure\"",
-            "link \"Microsoft Azure\"",
-            "button \"Add Assignments to Favorites\"",
-            "button \"Suggest useful built-in Azure Policy definitions\"",
-            "button \"Show portal menu\"",
-            "button \"Show Microsoft Cloud menu\"",
-            "button \"Edit columns\"",
-            "menuitem \"Assign policy\""
-          ],
-          "decidedBy": "human",
-          "at": "2026-10-14T15:33:40Z"
-        }
-      },
+      "labels": {},
       "startBlade": "Microsoft_Azure_Policy/PolicyMenuBlade.MenuView/~/Assignments",
       "lateLabels": {
         "Require-Environment-Tag-RG": 30

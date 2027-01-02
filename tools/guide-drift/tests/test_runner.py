@@ -5858,6 +5858,14 @@ class UnreadTableRunTests(RunnerTestCase):
                          ("unread", "Type | % of budget", "unknown", None,
                           "the guide's table Type | % of budget is not read"))
 
+    def test_an_instruction_to_carry_out_by_hand_stops_the_step_as_well(self) -> None:
+        r = run.Runner(FakePage(), STEPS, self.recording, self.args(), ask=Answers())
+        step = {**self.STEP, "items": [{"kind": "unread", "header": "Copy the URL", "byHand": True, "line": 5}]}
+        with mock.patch.object(run.Runner, "check_start", return_value=None):
+            self.assertFalse(self.quietly(lambda: r.run_step(step)))
+        self.assertEqual((r.records[0]["label"], r.records[0]["observed"]),
+                         ("Copy the URL", "an instruction to carry out by hand"))
+
 
 class AlertRowRunTests(RunnerTestCase):
     """An 'alert' item enters one alert condition (#680): a match with what was entered, or unknown

@@ -5195,9 +5195,11 @@ class Runner:
                     record.update(outcome="unknown", observed=error_text(error))
                 records = [record]
             elif item["kind"] == "unread":
-                # Rows the parser cannot read (parse.py, #680): the step is not gone through.
+                # Rows the parser cannot read (parse.py, #680), or an instruction that gives no item
+                # ("byHand"): the step is not gone through.
                 record = self.new_record(step, "unread", item["header"])
-                record.update(outcome="unknown", observed=f"the guide's table {item['header']} is not read")
+                record.update(outcome="unknown", observed="an instruction to carry out by hand" if item.get("byHand")
+                              else f"the guide's table {item['header']} is not read")
                 records = [record]
             elif item["kind"] == "field":
                 action, value = field_action(self.recording, step, item)
