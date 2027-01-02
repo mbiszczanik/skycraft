@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import parse  # noqa: E402
+import recording  # noqa: E402
 
 
 def without_place(item: dict | None) -> dict | None:
@@ -1874,7 +1875,7 @@ class UnreadTableTests(unittest.TestCase):
         for guide in sorted(root.glob("module-*/*/lab-guide-*.md")):
             with self.subTest(guide=guide.name):
                 unread = [(s["id"], i["header"]) for s in parse.parse_guide(guide, root)["steps"]
-                          for i in s["items"] if i["kind"] == "unread"]
+                          for i in s["items"] if i["kind"] == "unread" and "byHand" not in i]
                 self.assertEqual(unread, [])
 
 
@@ -2107,6 +2108,143 @@ class OnlyIfTabTests(unittest.TestCase):
         self.assertEqual(found, {**{step: ["Assignment type", "Assignment duration"]
                                     for step in ("1.2.4", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "4.4.7")},
                                  "4.4.3": ["+ Add container", "Name", "Create"]})
+
+
+class SearchThenMoreTests(unittest.TestCase):
+    """A search with more steps after it in the same list item is a search item, then the rest."""
+
+    def items(self, text: str) -> list[dict]:
+        return [{key: value for key, value in item.items() if key != "line"} for item in parse.list_items(text, 7)]
+
+    def search(self, label: str) -> dict:
+        return {"kind": "search", "labels": [label], "scope": "global"}
+
+    def test_the_rest_of_the_sentence_is_read_on_its_own(self) -> None:
+        for text, label, rest in (
+                ("Search for **Network security groups** and click **+ Create**.", "Network security groups",       # 2.2.4
+                 {"kind": "action", "labels": ["+ Create"]}),
+                ("In the Azure Portal, search for **Load balancer**, select it in the results, click **+ Create** and "
+                 "choose **Standard Load balancer**.", "Load balancer",                                              # 2.3.13
+                 {"kind": "action", "labels": ["+ Create", "Standard Load balancer"]}),
+                ("In the **Azure Portal**, search for **Resource groups** and open `dev-rg`", "Resource groups",     # 3.1.1
+                 {"kind": "action", "labels": ["dev-rg"], "resources": [0]}),
+                ("Search for **Key vaults** → `a-kv` (resource group `a-rg`) → **+ Add**.", "Key vaults",            # 5.2.3
+                 {"kind": "navigation", "labels": ["a-kv", "+ Add"], "resources": [0]}),
+                ("Search for **Resiliency** and, under **Backup and recovery**, click **Reports**.", "Resiliency",   # 5.2.10
+                 {"kind": "action", "labels": ["Reports"], "within": "Backup and recovery"}),
+                ("Add the tags. In the search box at the top, type **Resource groups**, open `NetworkWatcherRG`, click "
+                 "**Manage view** → **Show hidden types** (a menu item), then click `a-cm`. The page has no menu.",   # 5.3.6
+                 "Resource groups",
+                 {"kind": "navigation", "labels": ["NetworkWatcherRG", "Manage view", "Show hidden types", "a-cm"],
+                  "resources": [0]})):
+            with self.subTest(text=text):
+                self.assertEqual(self.items(text), [self.search(label), rest])
+
+    def test_the_result_the_guide_picks_is_the_one_searched_for(self) -> None:
+        # 2.2.1, 2.2.6: the result has another name than the text typed.
+        for text in ("In the **Azure Portal**, search for **Network security groups** and pick **Network security group** "
+                     "from the results (it can be third, after two **Flow log** results). It opens **Foundation | Groups**.",
+                     "Search for **Network security groups** and pick **Network security group** from the results."):
+            with self.subTest(text=text):
+                self.assertEqual(self.items(text), [self.search("Network security group")])
+
+    def test_a_search_with_no_step_after_it_is_read_as_before(self) -> None:
+        for text in ('Search for **"Khadgar Archmage"** (individual user)', "Search for and select **A**", "Search for **A**"):
+            with self.subTest(text=text):
+                self.assertEqual(parse.list_items(text, 7), [parse.list_item(text, 7)])
+
+    def test_a_code_name_searched_in_a_chain_is_the_open_panes_search(self) -> None:
+        self.assertEqual(self.items("**Next** → **+ Select members** → search `Backup Service` → select it → **Select**."), [
+            {"kind": "navigation", "labels": ["Next", "+ Select members"]},
+            {"kind": "search", "labels": ["Backup Service"], "scope": "blade"},
+            {"kind": "navigation", "labels": ["Backup Service", "Select"]}])
+
+
+class NamedChoiceTests(unittest.TestCase):
+    """A code name right after 'check', 'select', 'choose' or 'open' is a step of its item."""
+
+    def test_the_name_keeps_its_place(self) -> None:
+        for text, expected in (
+                ("**+ Select scope** → expand `a-rg` and check `a-vm` (or `b-vm` if only b exists) → **Apply**",
+                 {"kind": "navigation", "labels": ["+ Select scope", "a-vm", "Apply"], "checked": [1]}),
+                ("**+ Add** → the pane opens with `a-rg` already expanded: check `a-vm` → **Apply**.",
+                 {"kind": "navigation", "labels": ["+ Add", "a-vm", "Apply"], "checked": [1]}),
+                ("Under **Virtual machines**, click **Add**, check `a-vm` and `b-vm`, and click **OK**.",
+                 {"kind": "action", "labels": ["Add", "a-vm", "b-vm", "OK"], "checked": [1, 2], "within": "Virtual machines"}),
+                ("Click **Add groups**, tick `a-asg` and click **Add**",
+                 {"kind": "action", "labels": ["Add groups", "a-asg", "Add"], "checked": [1]}),
+                ("Click **Scope**, then select only `a-rg`. Click **Save**.",
+                 {"kind": "action", "labels": ["Scope", "a-rg", "Save"], "checked": [1]}),
+                ("Select the storage account: `a-sa`.", {"kind": "action", "labels": ["a-sa"]})):
+            with self.subTest(text=text):
+                self.assertEqual(parse.list_item(text, 7), {**expected, "line": 7})
+
+    def test_a_resource_opened_before_a_place_is_an_item_of_its_own(self) -> None:
+        # 5.2.6: "within" belongs to the item's first label, which is not what is opened.
+        self.assertEqual(parse.list_items("Open `a-vm` and, under **Recovery** (expand it if it is collapsed), click **B**.", 7), [
+            {"kind": "action", "labels": ["a-vm"], "resources": [0], "line": 7},
+            {"kind": "action", "labels": ["B"], "within": "Recovery", "line": 7}])
+
+    def test_other_code_is_no_step(self) -> None:
+        for text in ("Open `template.json` in VS Code", "Choose `config.txt` on your computer",
+                     "Run `Get-AzVM`, which lists `a-vm`", "Check that the table lists `a-vm`."):
+            with self.subTest(text=text):
+                self.assertIsNone(parse.list_item(text, 7))
+
+
+class LeaveAloneTests(unittest.TestCase):
+    """A value that says to leave the field as it is never stops the run."""
+
+    def action(self, value: str) -> tuple[str, str]:
+        return recording.field_action({"steps": {}}, {"id": "9.9.1"}, parse.field_item("A", value, 7))
+
+    def test_leave_empty_leaves_the_field_as_it_is(self) -> None:
+        for value in ("leave empty", "Leave blank", "leave empty (optional)"):
+            with self.subTest(value=value):
+                self.assertEqual(self.action(value)[0], "skip")
+
+    def test_leave_unchecked_with_a_remark_is_the_state(self) -> None:
+        for value in ("Leave unchecked (the default)", "leave unchecked (it is greyed out: preview needs slots)"):
+            with self.subTest(value=value):
+                action, typed = self.action(value)
+                self.assertEqual((action, recording.checkbox_state(typed)), ("type", False))
+
+    def test_other_leave_values_stay_instructions(self) -> None:
+        self.assertEqual(self.action("Leave default")[0], "instruction")
+
+
+class UnderFieldTests(unittest.TestCase):
+    def test_choose_under_a_field_sets_that_field(self) -> None:
+        # 4.2.5: 'Then' is a dropdown; clicking the option needs it open.
+        self.assertEqual(parse.list_item("Under **Then**, choose **Move to cool storage**.", 7),
+                         {"kind": "field", "label": "Then", "value": "Move to cool storage", "line": 7})
+
+
+class ByHandTests(unittest.TestCase):
+    """An instruction outside the Portal is an 'unread' item, so that no run passes it silently."""
+
+    def unread(self, markdown: str) -> list[str]:
+        return [i["header"] for i in step_items("### Step 9.9.1: X\n\n" + markdown) if i["kind"] == "unread"]
+
+    def test_an_instruction_with_no_item_is_marked(self) -> None:
+        self.assertEqual(self.unread("1. Click **A**\n   - Open the URL in a private window\n2. Copy the URL `x`\n"),
+                         ["Open the URL in a private window", "Copy the URL x"])
+        item = step_items("### Step 9.9.1: X\n\n1. Click **A**\n2. Reload the tab.\n")[1]
+        self.assertEqual(item, {"kind": "unread", "header": "Reload the tab.", "byHand": True, "line": 4})
+
+    def test_prose_read_items_and_steps_outside_the_portal_are_not(self) -> None:
+        for markdown in ("1. Click **A**\n2. Wait two minutes\n3. Fill in:\n", "1. Open **Azure Portal**\n2. Click **A**\n",
+                         "1. Open a terminal\n2. Run the script\n", "- Open VS Code\n- Use **A**\n"):
+            with self.subTest(markdown=markdown):
+                self.assertEqual(self.unread(markdown), [])
+
+
+class ExpectedViewTests(unittest.TestCase):
+    def test_an_expected_view_list_is_no_action(self) -> None:
+        # 1.3.10: the list says what the blade shows.
+        items = step_items("### Step 9.9.1: X\n\n1. Click **A**\n\n**Expected View**:\n\n- **Overall compliance**\n- **B**\n\n"
+                           "2. Click **C**\n")
+        self.assertEqual([i["labels"] for i in items], [["A"], ["C"]])
 
 
 if __name__ == "__main__":

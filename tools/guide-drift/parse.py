@@ -120,8 +120,16 @@ without a browser. Rules (issue #189):
     into the Portal's top search and opens the result) when the item names the Portal: it starts
     with 'In Azure Portal,', says where in the Portal, or says 'search bar', 'top search' or
     'global search'. Otherwise the scope is 'blade': X is typed into the open blade's or pane's
-    own search box ('Search for **"Owner"**' in a role assignment). Anything else after the bold
-    ('and click **+ Create**', 'Search for and select **X**') leaves the item an action.
+    own search box ('Search for **"Owner"**' in a role assignment). When steps follow in the same
+    item ('and click **+ Create**', '→ `a-kv` → ...'), it gives the 'global' search first and then
+    the items of the rest (search_split); 'and pick **Y** from the results' makes Y the label, as
+    the result is what the runner looks for. '→ search `X` → select it' in a chain is a 'blade'
+    search between the steps around it. 'Search for and select **X**' stays an action.
+  * A code name right after 'check', 'tick', 'select', 'choose', 'pick', 'click' or 'open' is a step
+    of its item like a bold label ('→ check `a-vm` →', 5.1.5; 'tick `a` and click **Add**', 3.2.13):
+    'check', 'tick' and 'select only' state it as checked, 'open' makes it a resource
+    (NAMED_CHOICE). 'Open `x` and, under **Y**, click **Z**' is two items (5.2.6).
+  * 'Under **X**, choose **Y**' is the field X with the value Y (4.2.8's 'Then' list).
   * A list item 'change **X** to `v`' or 'set **X** to `v`', and each ' and **Y** to ...' after
     it, gives a 'field' item per value, between the items of the text around it (#733). A value in
     words ('to the subnet of the table') carries '"literal": false' and '"prose": true', so the
@@ -144,7 +152,9 @@ without a browser. Rules (issue #189):
     unknown. tests/Guide-Drift-Recording.Tests.ps1 requires the same of every recorded lab. A check
     box state is a literal: 'checked', '✅ Checked', 'Uncheck'; the runner reads it
     (recording.checkbox_state) and ticks or clears the check box the label names rather than typing
-    it. So is a bare 'Leave checked' or 'Leave unchecked'. Check and Uncheck are instructions only
+    it. So is 'Leave checked' or 'Leave unchecked', a remark in parentheses after it dropped
+    ('Leave unchecked (the default)'). 'leave empty' and 'leave blank' are given as '[leave empty]',
+    which leaves the field as it is. Check and Uncheck are instructions only
     when a word follows them ('uncheck Use workspace created by connection monitor and select
     ...'), not a remark ('Uncheck (default)'). Words the Portal's own options start with in the
     guides are not instruction verbs: 'Allow', 'Apply rule to all blobs ...', 'Disable', 'Do not
@@ -251,6 +261,14 @@ without a browser. Rules (issue #189):
     item has come, is one 'unread' item {kind, header, line} at the header's line: the header's
     cells, markup stripped, joined with ' | ' (#680). The runner cannot enter such rows, so it
     records the item as unknown and the step does not pass.
+  * A list item that starts with 'Open', 'Copy', 'Paste', 'Reload', 'Download' or 'Run' (BY_HAND), has no
+    bold text and gives no item, after the step's first numbered item, is an 'unread' item with
+    '"byHand": true' and its text as the header: the person carries it out (4.4.4 pastes a URL in
+    a new tab), and the run does not pass the step silently. Not in a step with nothing else to
+    do in the Portal. Other lines without an item, such as 'Repeat items 3 and 4' (2.1.13) or
+    'Wait two minutes', give no mark: about 190 numbered lines are introductions or prose.
+  * A '**Expected View**:' line with nothing after the colon introduces a list of what the blade
+    shows, which gives no items (1.3.10).
   * A table whose header is 'Type | % of budget' (1.3.16, 1.3.17) is a form of alert conditions:
     each row with a number as its percentage is an 'alert' item {kind, type, percent, line}, and
     the table is not 'unread'.
@@ -275,10 +293,11 @@ Known gaps. Spec #189 records only lab 1.1; fix these before another lab is reco
     4.3.6's upload pane and 'select a small local text file named `file.txt`' in 4.2.12's are no
     item, so the pane has no file to upload, and the person finishes the step by hand (c) or the
     recording skips it.
-  * A check box in a picker's tree ('**+ Select scope** → expand `dev-skycraft-swc-rg` and check
-    `dev-skycraft-swc-auth-vm` (...) → **Apply**', 5.1.5) is no step of the chain: its words
-    are dropped, so the pane is applied with nothing chosen unless the person picks the VM by
-    hand (c).
+  * 'expand `dev-skycraft-swc-rg`' in a picker's tree (5.1.5) is no step: a click on the row's name
+    may select the whole group. With the group collapsed, the VM after it is not found and the
+    person picks it by hand (c).
+  * 'Under **key1**, click **Show** next to _Connection string_' (4.1.14) keeps 'key1' only: the
+    runner looks a label up under a place or next to a text, not both.
   * 5.2.5 chooses the Backup vault type in the Select managed identities pane in words only:
     Microsoft Learn does not name that list's option for a Backup vault, so the guide gives no
     label to pick, and the vault is listed only once the person picks the type by hand (c).
@@ -483,9 +502,16 @@ CAPTION_INSTRUCTION = re.compile(r"^(?:[^,]*,\s*)?" + INSTRUCTION_WORDS, re.IGNO
 VALUE_INSTRUCTION = re.compile(
     r"^\(?\s*(?:Browse|Choose|Click|Enter|Leave(?!\s+(?:un)?checked\s*$)|Paste|Search|Select|Type"
     r"|Create(?!\s+new\b)|(?:Un)?check(?=\s+[^\s(]))\b", re.IGNORECASE)
+# Values that leave the field as it is: 'leave empty' and 'Leave unchecked (the default)'.
+LEAVE_EMPTY = re.compile(r"^leave\s+(?:empty|blank)(?:\s*\(.*\))?$", re.IGNORECASE)
+LEAVE_STATE = re.compile(r"^(?P<state>leave\s+(?:un)?checked)\s*\(.*\)$", re.IGNORECASE)
+# An instruction for outside the Portal, or for a browser tab; with no item of its own it is 'unread'.
+BY_HAND = re.compile(r"^(?:Open|Copy|Paste|Reload|Download|Run)\s", re.IGNORECASE)
 YOUR = re.compile(r"^Your\s", re.IGNORECASE)     # 'Your subscription': a placeholder without brackets
 BRACKET_TOKEN = re.compile(r"\[[^\]]+\]")        # '[yourtenant]', '[IP of dev-skycraft-swc-lb-pip]'
 EXPECTED = re.compile(r"^\s*(?:(?:[-*]|\d+\.)\s+)?\*\*Expected Result\*\*[^:]*:(?P<text>.*)$")
+# '**Expected View**:' alone introduces a list of what the blade shows, no steps (1.3.10).
+EXPECTED_VIEW = re.compile(r"^\s*(?:(?:[-*]|\d+\.)\s+)?\*\*Expected View\*\*\s*:\s*$")
 # A line whose text, markup stripped, ends with the word 'verify:' introduces a check list (#224),
 # and so does one that starts with 'Verify' or 'Confirm' and ends with a colon (#246); the colon
 # is tested in code, not by a '.*:' here.
@@ -518,6 +544,17 @@ SEARCH_BOX = re.compile(r"^in the search box at the top(?: of the [\w ]+?)?, typ
 # semicolon, after a full stop that ends a sentence, after 'and', 'then' or 'or', or at the start
 # of a chain's step.
 STATE_POSITION = r"(?:^|[,;]\s*|\.\s+|\b(?:and|then|or)\s+|(?:→|->|\s>)\s*)"
+# The same searches with more steps after them in one sentence: 'Search for **X** and click **+ Create**'.
+SEARCH_THEN = re.compile(
+    r"(?:^(?:In\s+(?:the\s+)?(?:\*\*)?Azure\s+Portal(?:\*\*)?,\s*)?Search\s+for\s+\*\*(?P<label>(?:\\\*|[^*])+?)\*\*"
+    r"|(?<=\.\s)In the search box at the top, type \*\*(?P<typed>[^*]+)\*\*(?=,))"
+    r"(?:\s+and\s+(?:pick|select)\s+\*\*(?P<pick>[^*]+)\*\*\s+from\s+the\s+results(?:\s*\([^()]*\))?\.?"
+    r"(?:\s+It\s+opens\b[^.]*\.?)?"
+    r"|,\s*select\s+it\s+in\s+the\s+results)?", re.IGNORECASE)
+# 'search `X` → select it' in the middle of a chain types into the open pane's own search box (5.2.3).
+CODE_SEARCH = re.compile(r"(?:→|->)\s*search\s+(?:for\s+)?(?P<span>`[^`]+`)", re.IGNORECASE)
+SELECT_IT = re.compile(r"\bselect\s+it\b", re.IGNORECASE)
+JOINER = re.compile(r"^\s*(?:→|->|[,.;]|>\s)?\s*(?:(?:and|then)\b)?\s*,?\s*", re.IGNORECASE)
 # A verb that states the state a check box is to be in (#296), right before a bold label, with an
 # optional 'the' after it ('Uncheck **X**', 'Under **Recovery**, enable **X**', '→ check **X** →').
 # 'Select' is not one: it opens a blade, a tab, a row or an option far more often than it ticks a
@@ -560,6 +597,20 @@ WORDED_KIND = (r"(?:\s+(?!(?:" + _STATE_WORD + r"|is)\b)[^\W\d_][\w-]*)?"   # 'm
                r"(?:\s*\([^()]*\))?")                                        # '(under **Metrics**)'
 LEAVE_AFTER = re.compile(WORDED_KIND + r"\s+(?P<state>" + _STATE_WORD + r")\b", re.IGNORECASE)
 SURE_AFTER = re.compile(WORDED_KIND + r"\s+is\s+(?P<state>" + _STATE_WORD + r")\b", re.IGNORECASE)
+# A code name right after a verb is a step like a bold label: '→ check `x` →', 'choose `x`', 'Select the
+# storage account: `x`'. STATE_AFTER says what may follow, so 'Open `x` in VS Code' is none. What is
+# checked is set, not toggled; what is opened is a resource.
+NAMED_CHOICE = re.compile(
+    STATE_POSITION + r"(?P<verb>(?:check|tick|select\s+only)|select|choose|pick|click|open)\s+"
+    r"(?:the\s+(?:[\w-]+\s+){0,3}[\w-]+:\s+|the\s+(?:rows?\s+of\s+)?)?(?=`)"
+    r"|:\s+(?P<listed>check|tick)\s+(?=`)", re.IGNORECASE)
+NAMED_SENTENCE_END = re.compile(r"(?:\s*\([^()]*\))?\.\s")     # STATE_AFTER knows no second sentence
+# 'Open `x` and, under **Y**, click **Z**' (5.2.6): two items, so that 'under' stays with Z.
+OPEN_THEN_UNDER = re.compile(r"^Open\s+`[^`]+`(?=\s+and,?\s+under\s)", re.IGNORECASE)
+CHECKING_VERB = re.compile(r"check|tick|select\s+only", re.IGNORECASE)
+# 'Under **Then**, choose **Y**' (4.2.5): X is the field that holds Y. A heading or a menu group takes
+# another verb in the guides ('Under **Settings**, select **Networking**').
+UNDER_FIELD = re.compile(r"^Under\s+(?P<field>\*\*[^*]+\*\*),\s*choose\s+(?P<value>\*\*[^*]+\*\*)\.?\s*$", re.IGNORECASE)
 # A bold span right after 'under' names where the next label is, a menu group or a section heading
 # ('Under **Settings**, select **Networking**', 3.4.10; 'Click **Containers** under **Data
 # storage**', 4.2.2), not a control: clicking a Portal menu group collapses it. It is no label.
@@ -747,7 +798,14 @@ def value_is_literal(value: str) -> bool:
 
 
 def field_item(label: str, value: str, number: int) -> dict:
-    """A 'field' item; '"literal": false' is added when the value is not text to type."""
+    """A 'field' item; '"literal": false' is added when the value is not text to type. 'leave empty'
+    becomes '[leave empty]', which the runner skips (recording.value_action), and 'Leave unchecked
+    (the default)' the state alone."""
+    if LEAVE_EMPTY.match(value):
+        return {"kind": "field", "label": label, "value": f"[{value}]", "line": number}
+    stated = LEAVE_STATE.match(value)
+    if stated:
+        value = stated.group("state")
     item = {"kind": "field", "label": label, "value": value, "line": number}
     if not value_is_literal(value):
         item["literal"] = False
@@ -1022,6 +1080,9 @@ def read_option(body: list[tuple[int, str]], regions: list[str | int], chosen: i
                 fallback = text
             index = after
             continue
+        if EXPECTED_VIEW.match(body[index][1]):
+            index = max(following_list(body, index + 1)[1], index + 1)
+            continue
         if regions[index] in ("step", "outside") or regions[index] == chosen:
             found = check_list(body, index)
             li = LIST_ITEM.match(body[index][1])
@@ -1033,6 +1094,8 @@ def read_option(body: list[tuple[int, str]], regions: list[str | int], chosen: i
                 continue
         index += 1
     items, images = parse_items(item_lines, captions)
+    if all(item.get("byHand") for item in items):
+        items = []                            # nothing in the Portal: no step for the runner
     if not any(ORDERED_ITEM.match(line) for _, line in item_lines):
         # no numbered item: its lists describe and give no click; fields, tags and unread tables stay (#342)
         items = [item for item in items if item["kind"] in ("field", "tag", "unread")]
@@ -1205,6 +1268,30 @@ def chain_resources(text: str) -> list[tuple[int, str]]:
     return found
 
 
+def named_choices(text: str, start: int = 0) -> list[tuple[int, int, str, str]]:
+    """(start, end, name, kind) of each code name of `text` from `start` on that a verb right before it
+    makes a step (NAMED_CHOICE); kind is 'checked', 'resource' or 'label'. 'check `a` and `b`' gives both."""
+    if FILTER_CHECK.search(text):
+        return []                         # the value of a filter (#718), list_item's "filter"
+    masked = mask_spans(text)
+    found = []
+    for verb in NAMED_CHOICE.finditer(masked, start):
+        word = verb.group("verb") or verb.group("listed")
+        kind = ("checked" if CHECKING_VERB.fullmatch(word) else "resource" if word.lower() == "open" else "label")
+        at = verb.end()
+        while (span := CODE.match(masked, at)) and (STATE_AFTER.match(masked, span.end())
+                                                    or NAMED_SENTENCE_END.match(masked, span.end())):
+            following = STATE_LIST.match(masked, span.end())
+            listed = following and CODE.match(masked, following.end())
+            if kind == "resource" and listed:
+                break                     # 'Open `a` and `b`' names no one page
+            found.append((at, span.end(), text[at + 1:span.end() - 1].strip(), kind))
+            if not listed:
+                break
+            at = following.end()
+    return found
+
+
 def toggled_state(masked: str, spans: list[tuple[int, int, str]], index: int,
                   since: int = 0) -> tuple[bool, int, int | None] | None:
     """(state, where the instruction ends, start of the value span or None) when a switch verb
@@ -1361,6 +1448,10 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     field = plain_field(text.strip(), number, captions)
     if field:
         return field
+    under = UNDER_FIELD.match(text.strip())
+    if under:
+        return field_item(clean_label(strip_value_markup(under.group("field"))),
+                          strip_value_markup(under.group("value")), number)
     chain = bool(CHAIN.search(text))
     if chain:
         text = chain_sentence(text)            # the sentence after a chain describes, it is no step
@@ -1371,10 +1462,15 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     # The check boxes to set, and the switch values and places that are no label (#296).
     states, dropped = stated_states(text, spans)
     bold = [(at, label) for at, _, label in spans if at not in dropped]
+    chained = [(start + at, name) for at, name in (chain_resources(text[start:]) if chain else [])]
+    taken = {at for at, _ in chained}
+    named = [choice for choice in named_choices(text, start) if choice[0] not in taken]
+    spans += [(at, end, name) for at, end, name, _ in named]
+    bold = sorted(bold + [(at, name) for at, _, name, _ in named])
+    opened = {at for at, _, _, kind in named if kind == "resource"}
+    states.update({at: (True, False) for at, _, _, kind in named if kind == "checked"})
     # A chain's bold labels and resource names, in the order they appear (#199).
-    steps = sorted([(at, label, False) for at, label in bold]
-                   + [(start + at, name, True)
-                      for at, name in (chain_resources(text[start:]) if chain else [])])
+    steps = sorted([(at, label, at in opened) for at, label in bold] + [(at, name, True) for at, name in chained])
     if (picker and steps) or (chain and len(steps) > 1):
         item = {"kind": "navigation"}
         if CONDITIONAL.match(text):
@@ -1393,6 +1489,8 @@ def list_item(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) ->
     if not bold:
         return None
     item = {"kind": "action", "labels": [label for _, label in bold]}
+    if opened:
+        item["resources"] = [index for index, (at, _) in enumerate(bold) if at in opened]
     if CONDITIONAL.match(text):
         item["conditional"] = True
     if len(bold) == 1 and FROM_ANYWHERE.match(text):
@@ -1450,9 +1548,42 @@ def value_clauses(text: str) -> list[re.Match]:
     return found
 
 
+def search_split(text: str, number: int, captions: frozenset[str]) -> list[dict] | None:
+    """The items of a text that searches, or opens a resource (OPEN_THEN_UNDER), and then goes on.
+    For a search (SEARCH_THEN, CODE_SEARCH): those before the
+    search, the search, and those after it; None when no step follows the search. The search is for
+    the result the guide picks when it names one ('search for **Xs** and pick **X** from the results').
+    shortcut: SEARCH_THEN is always the Portal's search; read the scope as SEARCH_FOR does once a guide
+    searches an open blade's own box and goes on in the same sentence."""
+    opened = OPEN_THEN_UNDER.match(text)
+    if opened:
+        return (list_items(opened.group(0), number, captions)
+                + list_items(JOINER.sub("", text[opened.end():], count=1), number, captions))
+    then = SEARCH_THEN.search(text)
+    code = None if then else CODE_SEARCH.search(text)
+    if then:
+        label = clean_label(unescape(then.group("pick") or then.group("label") or then.group("typed")))
+        at, end, scope, rest = then.start(), then.end(), "global", text[then.end():]
+    elif code:
+        label = strip_value_markup(code.group("span"))
+        at, end, scope = code.start(), code.end(), "blade"
+        rest = SELECT_IT.sub(lambda _: f"select **{label}**", text[end:], count=1)
+    else:
+        return None
+    after = list_items(JOINER.sub("", rest, count=1), number, captions)
+    if not is_ui_label(label, captions) or not (after or (then and then.group("pick"))):
+        return None
+    return (list_items(text[:at].strip(), number, captions)
+            + [{"kind": "search", "labels": [label], "scope": scope, "line": number}] + after)
+
+
 def list_items(text: str, number: int, captions: frozenset[str] = NO_CAPTIONS) -> list[dict]:
     """The items of one list item: list_item's, unless it gives a value in prose (value_clauses):
-    then a 'field' item per value, and list_item's reading of the text around it (#733)."""
+    then a 'field' item per value, and list_item's reading of the text around it (#733). A search
+    with more steps after it gives the search first, then the items of the rest (search_split)."""
+    split = search_split(text, number, captions)
+    if split is not None:
+        return split
     whole = list_item(text, number, captions)
     if whole is None:
         return []                             # a caption before a description (#203): no value either
@@ -1534,6 +1665,10 @@ def parse_items(lines: list[tuple[int, str]], captions: frozenset[str] = NO_CAPT
                 numbered = numbered or bool(ORDERED_ITEM.match(line))
             li = LIST_ITEM.match(line)
             batch = list_items(li.group("text"), number, captions) if li else []
+            if (li and numbered and not batch and BY_HAND.match(li.group("text"))
+                    and not BOLD.search(li.group("text"))):
+                batch = [{"kind": "unread", "header": strip_value_markup(li.group("text")), "byHand": True,
+                          "line": number}]
             lead = ONLY_IF_TAB.match(li.group("text")) if li else None
             listed = ONLY_IF_ABSENT.match(li.group("text")) if li else None
             if listed and numbered_line:
