@@ -886,16 +886,17 @@ Describe 'parse.py - labs 2.2, 3.2, 4.1 and 5.2, Verify and Confirm introduce ch
            # One check per blade: each list follows the navigation to its subnet.
            checks = @('Microsoft.Sql; Microsoft.Storage', 'Microsoft.Storage', 'Microsoft.Sql; Microsoft.Storage', 'Microsoft.Storage')
            order = @('navigation', 'check', 'navigation', 'check', 'navigation', 'check', 'navigation', 'check') }
-        # #344: the step then adds both VMs to the egress pool; ticking a row of the panel's table is no label.
+        # #344: the step then adds both VMs to the egress pool; the two rows of the panel's table are ticked.
         # #353: then both NICs into their ASGs, and the effective rules on the VM and the DB NSG.
         @{ lab = '3.2'; id = '3.2.13'
            labels = @('Virtual machines', 'Load balancers', 'dev-skycraft-swc-lb', 'Backend pools',
-                      'Backend pools', 'dev-skycraft-swc-lb-be-outbound', '+ Add', 'Add', 'Save',
-                      'Virtual machines', 'dev-skycraft-swc-auth-vm', 'Networking', 'Application security groups',
+                      'Backend pools', 'dev-skycraft-swc-lb-be-outbound', '+ Add',
+                      'dev-skycraft-swc-auth-vm', 'dev-skycraft-swc-world-vm', 'Add', 'Save',
+                      'Virtual machines', 'dev-skycraft-swc-auth-vm', 'Application security groups',
                       'Add application security groups', 'Add',
-                      'Virtual machines', 'dev-skycraft-swc-world-vm', 'Networking', 'Application security groups',
+                      'Virtual machines', 'dev-skycraft-swc-world-vm', 'Application security groups',
                       'Add application security groups', 'Add',
-                      'Virtual machines', 'dev-skycraft-swc-auth-vm', 'Networking', 'Network settings', 'Effective security rules',
+                      'Virtual machines', 'dev-skycraft-swc-auth-vm', 'Network settings', 'Effective security rules',
                       'Network security groups', 'dev-skycraft-swc-db-nsg', 'Inbound security rules',
                       'Effective security rules')
            expected = 'Both VMs running in different availability zones, connected to respective load balancer backend pools, `dev-skycraft-swc-lb-be-outbound` lists 2 VMs (auth and world), and each VM''s network interface is in its application security group.'
@@ -1540,6 +1541,14 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
             # Export template (#354): leave the default tick, never click it.
             '3.1.1/Include parameters/checked=0'
             '3.1.1/Include parameters/stateOnly=0'
+            # Both VMs join the egress pool, and a stop never forces the deallocation.
+            '3.2.13/dev-skycraft-swc-auth-vm | dev-skycraft-swc-world-vm/checked=0,1'
+            '3.2.26/Stop | Apply force deallocate | Yes/unchecked=1'
+            '3.2.26/Stop | Apply force deallocate | Yes/stateOnly=1'
+            '3.2.27/Overview | Stop | Apply force deallocate | Yes/unchecked=2'
+            '3.2.27/Overview | Stop | Apply force deallocate | Yes/stateOnly=2'
+            '3.2.29/Zone 1 | Zone 2 | Zone 3/checked=0,1,2'
+            '3.2.29/Zone 1 | Zone 2 | Zone 3/stateOnly=0,1,2'
             '3.3.7/Use quickstart image/unchecked=0'
             '3.3.2/Admin user/checked=0'
             '3.3.8/Ingress/checked=0'
