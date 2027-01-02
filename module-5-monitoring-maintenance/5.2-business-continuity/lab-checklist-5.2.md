@@ -55,6 +55,8 @@
 
 ### Key Vault Access for Encrypted VM Backup
 
+Wherever this checklist says `dev-skycraft-swc-kv`, use the key vault name you chose in Lab 3.2 (Step 3.2.17), and pass it to `Test-Lab.ps1` with `-KeyVaultName`.
+
 - [ ] Only if the auth VM is ADE-encrypted (Lab 3.2's encryption is optional): Microsoft Entra app **Backup Management Service** holds **Key Vault Administrator** on `dev-skycraft-swc-kv`
 - [ ] Granted before *Enable backup* of the ADE-encrypted `dev-skycraft-swc-auth-vm`
 

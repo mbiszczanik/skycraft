@@ -317,12 +317,12 @@ Deployment slots allow you to deploy different versions of your app (e.g., "Stag
 3. Under **Deployment** (expand it if it is collapsed), select **Deployment slots**
 4. Click **+ Add** in the toolbar (the empty page says "No slots have been added")
 5. **Name**: `staging`
-6. **Clone settings from**: `dev-skycraft-swc-app01` (the list starts at **Do not clone settings**)
+6. **Clone settings from**: `dev-skycraft-swc-app01`
 7. Click **Add**
 
 **Note**: The pane closes by itself once you click **Add**; the slot appears in the list within about a minute (seen 2026-10-24). If the pane stays open, click **Close** when it reports the slot as created.
 
-**Note**: Clone the settings from the app, so the slot gets the runtime (Node 22 LTS) and the startup command too. A slot starts without content, whichever you choose.
+**Note**: The list starts at **Do not clone settings**. Clone the settings from the app, so the slot gets the runtime (Node 22 LTS) and the startup command too. A slot starts without content, whichever you choose.
 
 **Note**: The **Add Slot** pane has no tags. With Lab 1.3's assignments in place, `Inherit-Project-Tag` gives the slot the `Project` tag of `dev-skycraft-swc-rg`, and `Enforce-Project-Tag` accepts it. If the slot is refused with "All resources must be tagged with Project=SkyCraft", see Troubleshooting, Issue 3.
 
@@ -343,7 +343,7 @@ Deployment slots allow you to deploy different versions of your app (e.g., "Stag
 5. Click **Overview** and copy the slot's **Default domain**
 6. Modify your local `index.html` to say **"Version: 2.0 (Staging)"** and change the status color to **Blue**.
 7. Zip it as `dashboard-v2.zip`.
-8. Deploy to the **staging** slot:
+8. Deploy to the `staging` slot:
 
 ```powershell
 Publish-AzWebApp `
@@ -369,10 +369,12 @@ Publish-AzWebApp `
 2. Click **dev-skycraft-swc-app01**
 3. Under **Deployment** (expand it if it is collapsed), select **Deployment slots**
 4. Click **Swap**
-5. **Source**: `dev-skycraft-swc-app01-staging` (pre-selected)
-6. **Target**: `dev-skycraft-swc-app01`, marked **PRODUCTION** (pre-selected)
-7. **Perform swap with preview**: leave unchecked (it is greyed out: preview needs slot settings, which this lab has none of)
+5. **Source**: `dev-skycraft-swc-app01-staging`
+6. **Target**: `dev-skycraft-swc-app01`
+7. **Perform swap with preview**: leave unchecked
 8. Click **Start Swap**
+
+**Note**: The pane opens with the source and the target already selected, and marks the target PRODUCTION. **Perform swap with preview** is greyed out: preview needs slot settings, which this lab has none of.
 
 **Note**: The pane closes by itself, and the list greys out while the swap runs (seen 2026-10-24). If the pane stays open, click **Close** when the swap has finished.
 
@@ -405,10 +407,10 @@ We want the dashboard to scale out if too many Game Masters use it simultaneousl
 2. Click **dev-skycraft-swc-asp**
 3. Under **Settings** (expand it if it is collapsed), select **Scale out (App Service plan)**.
    > _Note: The UI might say "Apps in this plan will scale together"._
-4. Under **Scale out method**, select **Rules Based** (the page starts at **Manual**)
+4. Under **Scale out method**, select **Rules Based** (the page starts at Manual)
 5. Click **Configure** at the bottom of the page
-6. Select **Custom autoscale**
-7. **Scale mode**: **Scale based on a metric** (it starts at **Scale to a specific instance count**)
+6. Select **Custom autoscale** (its scale mode starts at Scale to a specific instance count)
+7. **Scale mode**: **Scale based on a metric**
 8. Click **Add a rule**: with no rule yet, it is a link inside the warning "Scale is based on metric trigger rules but no rule(s) is defined"
 9. In the pane that opens, check (the pane opens with these values filled in, seen 2026-10-24):
    - **Metric namespace**: Standard metrics
@@ -432,7 +434,7 @@ We want the dashboard to scale out if too many Game Masters use it simultaneousl
 Always pair a scale-out rule with a scale-in rule to save costs!
 
 1. Click **+ Add a rule** under the scale-out rule
-2. In the pane that opens, fill in (it opens with the scale-out values again: change **Operator**, the threshold and **Operation**):
+2. In the pane that opens, fill in (it opens with the scale-out values again: change the operator, the threshold and the operation):
    - **Metric name**: CPU Percentage
    - **Operator**: Less than
    - **Metric threshold to trigger scale action**: 30
@@ -474,8 +476,8 @@ To allow the dashboard to connect to the Game Servers (e.g., to query status dir
 12. Under **Settings** (expand it if it is collapsed), select **Networking**
 13. Under **Outbound traffic configuration**, click **Not configured** (the value of _Virtual network integration_).
 14. Click **Add virtual network integration**
-15. Under **App Service Plan connections**, select `dev-skycraft-swc-vnet/AppServiceSubnet`: the connection the plan already has from the app. The pane opens with **New connection** selected.
-16. Check that the pane shows no **Virtual Network** or **Subnet** fields any more: they belong to **New connection**
+15. Under **App Service Plan connections**, select **dev-skycraft-swc-vnet/AppServiceSubnet**: the connection the plan already has from the app. The pane opens with "New connection" selected.
+16. Check that the pane shows no Virtual Network or Subnet fields any more: they belong to a new connection
 17. Click **Connect**
 18. On the **Virtual Network Integration** page, verify:
     - **Outbound internet traffic** (under **Application routing**): checked

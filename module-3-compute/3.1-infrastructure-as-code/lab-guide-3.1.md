@@ -219,9 +219,9 @@ Let's export your existing dev environment to see what ARM looks like:
 
 **What You See**:
 
-- Three tabs: **ARM template**, **Bicep** and **Terraform**. The Portal exports Bicep directly as well; this section works with the **ARM template** tab, and Step 3.1.8 converts it to Bicep with the Bicep CLI.
-- A toolbar with **Download**, **Copy** and **Deploy**
-- On the **ARM template** tab, an **Include parameters** check box and two sub-tabs: **Template**, the complete ARM JSON (often 500-2000+ lines), and **Parameters**, the parameter values
+- Three tabs: ARM template, Bicep and Terraform. The Portal exports Bicep directly as well; this section works with the ARM template tab, and Step 3.1.8 converts it to Bicep with the Bicep CLI.
+- A toolbar with Download, Copy and Deploy
+- On the ARM template tab, an Include parameters check box and two sub-tabs: Template, the complete ARM JSON (often 500-2000+ lines), and Parameters, the parameter values
 
 > [!WARNING]
 > Do not click **Deploy**. It opens a custom deployment of the exported template; completing it

@@ -93,7 +93,7 @@
 
 ### Configuration
 
-- [ ] Key vault name: `dev-skycraft-swc-kv` (or similar unique name)
+- [ ] Key vault name: `dev-skycraft-swc-kv-[suffix]`, with your own suffix (the name without one is taken; guide Step 3.2.17)
 - [ ] Location: **Sweden Central**
 - [ ] Resource group: `dev-skycraft-swc-rg`
 - [ ] Pricing tier: Standard
@@ -193,7 +193,7 @@ Get-AzAutoscaleSetting -ResourceGroupName dev-skycraft-swc-rg |
 
 ## 🔍 Validation Commands
 
-Run these Az PowerShell commands to validate your lab setup:
+Run these Az PowerShell commands to validate your lab setup. Where a command says `dev-skycraft-swc-kv`, use your own key vault name, and pass it to the test script too: `.\scripts\Test-Lab.ps1 -Environment dev -KeyVaultName dev-skycraft-swc-kv-[suffix]`.
 
 ### Login and Set Context
 
