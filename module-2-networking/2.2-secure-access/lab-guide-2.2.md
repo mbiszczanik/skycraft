@@ -153,7 +153,7 @@ Layer 5: VM-level firewalls (OS-level protection)
 
 ### Step 2.2.1: Create NSG for Auth Subnet
 
-1. In the **Azure Portal**, search for **Network security groups** and pick **Network security group** from the results (it can be listed third, after the two **Flow log** results). It opens **Network foundation | Network security groups**.
+1. In the **Azure Portal**, search for **Network security groups** and pick **Network security group** from the results (it can be listed third, after the two Flow log results). The page "Network foundation | Network security groups" opens.
 2. Click **+ Create**.
 3. On the **Basics** tab, fill in:
 
@@ -167,7 +167,7 @@ Layer 5: VM-level firewalls (OS-level protection)
 > **Note**: **Resource group** is empty when the form opens: pick `dev-skycraft-swc-rg`. Lab 1.3's policies refuse a resource outside **Sweden Central** and **North Europe**, and a resource without the tag `Project` = `SkyCraft`, so the **Region** and the tags below are not optional.
 
 4. Click **Next : Tags >**.
-5. Enter the four tags in the **Name** and **Value** fields, using a new row for each pair:
+5. Enter the four tags, using a new row for each pair:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -191,7 +191,7 @@ New-AzNetworkSecurityGroup -ResourceGroupName 'dev-skycraft-swc-rg' -Name 'dev-s
 
 ### Step 2.2.2: Configure Inbound Security Rules for Auth NSG
 
-1. Navigate to the newly created NSG: **dev-skycraft-swc-auth-nsg**.
+1. Navigate to **Network security groups** → **dev-skycraft-swc-auth-nsg**, the NSG you just created.
 2. In the left menu, under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
 3. Note the default rules (`DenyAllInBound` is priority 65500).
 
@@ -203,7 +203,7 @@ New-AzNetworkSecurityGroup -ResourceGroupName 'dev-skycraft-swc-rg' -Name 'dev-s
 | Field                           | Value                                        |
 | ------------------------------- | -------------------------------------------- |
 | Source                          | IP Addresses                                 |
-| Source IP addresses/CIDR ranges | `10.0.0.0/26` (Bastion subnet)               |
+| Source IP addresses/CIDR ranges | `10.0.0.0/26`                                |
 | Source port ranges              | `*`                                          |
 | Destination                     | Any                                          |
 | Service                         | SSH                                          |
@@ -213,6 +213,8 @@ New-AzNetworkSecurityGroup -ResourceGroupName 'dev-skycraft-swc-rg' -Name 'dev-s
 | Priority                        | `100`                                        |
 | Name                            | `Allow-SSH-From-Bastion`                     |
 | Description                     | `Allow SSH access from Azure Bastion subnet` |
+
+`10.0.0.0/26` is the Bastion subnet in the hub VNet.
 
 > **Warning**: The **Add inbound security rule** pane opens with **Source** = **Any**, **Destination port ranges** = **8080**, **Protocol** = **Any** and **Action** = **Allow**. Saved as it is, that rule lets any host on any protocol reach port 8080. Change every field as the table says and check the pane before you click **Add**; never save the defaults. Choosing **SSH** as **Service** fills port 22 and TCP and greys them out.
 
@@ -301,12 +303,20 @@ $vnet | Set-AzVirtualNetwork | Select-Object Name, ProvisioningState
 | Name           | `dev-skycraft-swc-world-nsg` |
 | Region         | **Sweden Central**           |
 
-3. Click **Next : Tags >** and type the four tags of Step 2.2.1 (Project SkyCraft, Environment Development, CostCenter MSDN, Owner mbiszczanik).
+3. Click **Next : Tags >** and enter the four tags:
+
+| Name        | Value       |
+| ----------- | ----------- |
+| Project     | SkyCraft    |
+| Environment | Development |
+| CostCenter  | MSDN        |
+| Owner       | mbiszczanik |
+
 4. Click **Review + create**, then **Create**.
 
 **Configure Inbound Rules**:
 
-5. Open **dev-skycraft-swc-world-nsg**. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
+5. Navigate to `dev-skycraft-swc-world-nsg` → **Settings** (expand it if it is collapsed) → **Inbound security rules**.
 
 **Rule 1: Allow SSH from Bastion**
 
@@ -326,9 +336,13 @@ $vnet | Set-AzVirtualNetwork | Select-Object Name, ProvisioningState
 | Name                            | `Allow-SSH-From-Bastion`                     |
 | Description                     | `Allow SSH access from Azure Bastion subnet` |
 
+> **Warning**: As in Step 2.2.2, the pane opens with **Source** = **Any**, **Destination port ranges** = **8080** and **Protocol** = **Any**. Change every field as the table says, here and for Rule 2, before you click **Add**.
+
+7. Click **Add**.
+
 **Rule 2: Allow World Server Port**
 
-7. Click **+ Add** again and configure:
+8. Click **+ Add** again and configure:
 
 | Field                   | Value                                        |
 | ----------------------- | -------------------------------------------- |
@@ -343,17 +357,25 @@ $vnet | Set-AzVirtualNetwork | Select-Object Name, ProvisioningState
 | Name                    | `Allow-World-GamePort`                       |
 | Description             | `Allow world server connections (port 8085)` |
 
-> **Warning**: As in Step 2.2.2, the pane opens with **Source** = **Any**, **Destination port ranges** = **8080** and **Protocol** = **Any**. Change every field as the tables say before you click **Add**.
+9. Click **Add**.
 
 **Associate with Subnet**:
 
-8. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
-9. Select **Virtual network** `dev-skycraft-swc-vnet` and **Subnet** `WorldSubnet` (check both: the dialog opens with other values, and its subnet list also offers subnets that already have an NSG, as in Step 2.2.3).
-10. Click **OK**.
+10. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
+11. Configure:
+
+| Field           | Value                   |
+| --------------- | ----------------------- |
+| Virtual network | `dev-skycraft-swc-vnet` |
+| Subnet          | `WorldSubnet`           |
+
+Check both boxes: the dialog opens with other values, and its subnet list also offers subnets that already have an NSG, as in Step 2.2.3.
+
+12. Click **OK**.
 
 **Expected Result**: World subnet protected with NSG allowing SSH (from Bastion) and game port 8085.
 
-**With Az PowerShell** (instead of items 1-10):
+**With Az PowerShell** (instead of items 1-12):
 
 ```powershell
 $tags = @{ Project = 'SkyCraft'; Environment = 'Development'; CostCenter = 'MSDN'; Owner = 'mbiszczanik' }
@@ -377,20 +399,54 @@ $vnet | Set-AzVirtualNetwork | Select-Object Name, ProvisioningState
 
 ### Step 2.2.5: Create NSG for Database Subnet
 
-1. Search for **Network security groups**, click **+ Create**, and create `dev-skycraft-swc-db-nsg` in `dev-skycraft-swc-rg` with **Region** **Sweden Central**.
-2. On the **Tags** tab, type the four tags of Step 2.2.1 (Environment Development), then click **Review + create** and **Create**.
+1. Navigate to **Network security groups**.
+2. Click **+ Create**.
+3. On the **Basics** tab, fill in:
+
+| Field          | Value                     |
+| -------------- | ------------------------- |
+| Resource group | `dev-skycraft-swc-rg`     |
+| Name           | `dev-skycraft-swc-db-nsg` |
+| Region         | **Sweden Central**        |
+
+4. Click **Next : Tags >** and enter the four tags:
+
+| Name        | Value       |
+| ----------- | ----------- |
+| Project     | SkyCraft    |
+| Environment | Development |
+| CostCenter  | MSDN        |
+| Owner       | mbiszczanik |
+
+5. Click **Review + create**, then **Create**.
 
 **Configure Inbound Rules**:
 
-3. Open **dev-skycraft-swc-db-nsg**. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
+6. Navigate to `dev-skycraft-swc-db-nsg` → **Settings** (expand it if it is collapsed) → **Inbound security rules**.
 
 **Rule 1: Allow SSH from Bastion**
 
-4. Click **+ Add** and add the rule of Step 2.2.4, Rule 1 (priority `100`, name `Allow-SSH-From-Bastion`, source `10.0.0.0/26`, service SSH, port 22, TCP, **Allow**).
+7. Click **+ Add** and configure:
+
+| Field                           | Value                                        |
+| ------------------------------- | -------------------------------------------- |
+| Source                          | IP Addresses                                 |
+| Source IP addresses/CIDR ranges | `10.0.0.0/26`                                |
+| Source port ranges              | `*`                                          |
+| Destination                     | Any                                          |
+| Service                         | SSH                                          |
+| Destination port ranges         | 22                                           |
+| Protocol                        | TCP                                          |
+| Action                          | **Allow**                                    |
+| Priority                        | `100`                                        |
+| Name                            | `Allow-SSH-From-Bastion`                     |
+| Description                     | `Allow SSH access from Azure Bastion subnet` |
+
+8. Click **Add**.
 
 **Rule 2: Allow MySQL from Application Subnets**
 
-5. Click **+ Add** and configure:
+9. Click **+ Add** again and configure:
 
 | Field                           | Value                                     |
 | ------------------------------- | ----------------------------------------- |
@@ -410,16 +466,25 @@ The source is the Auth and World subnets; the box accepts two CIDR ranges separa
 
 > **Warning**: Change the pane's defaults here too (**Destination port ranges** 8080, **Protocol** Any), as in Step 2.2.2. Set port `3306` and **TCP** so this custom rule describes MySQL access. The default VNet allow rule remains in place, as explained below.
 
+10. Click **Add**.
+
 **Associate with Subnet**:
 
-6. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
-7. Select **Virtual network** `dev-skycraft-swc-vnet` and **Subnet** `DatabaseSubnet` (check both, as in Step 2.2.4), then click **OK**.
+11. Under **Settings** (expand it if it is collapsed), click **Subnets**, then **+ Associate**.
+12. Configure (check both boxes, as in Step 2.2.4):
+
+| Field           | Value                   |
+| --------------- | ----------------------- |
+| Virtual network | `dev-skycraft-swc-vnet` |
+| Subnet          | `DatabaseSubnet`        |
+
+13. Click **OK**.
 
 **Expected Result**: The database subnet has custom allow rules for MySQL from the application subnets and SSH from the Bastion subnet.
 
 > **Note**: The default `AllowVnetInBound` rule still permits other traffic within the `VirtualNetwork` service tag, including the same VNet and directly peered networks. These custom allow rules do not establish exclusive database isolation. A production design needs explicit deny rules below its required allow rules to override that default. See [default NSG rules](https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview#default-security-rules).
 
-**With Az PowerShell** (instead of items 1-7):
+**With Az PowerShell** (instead of items 1-13):
 
 ```powershell
 $tags = @{ Project = 'SkyCraft'; Environment = 'Development'; CostCenter = 'MSDN'; Owner = 'mbiszczanik' }
@@ -477,7 +542,15 @@ Allow SSH from ASG "AuthServers" (VMs automatically get rule when added to ASG)
 > **Note**: As on the NSG form, **Resource group** is empty when the form opens.
 
 4. Click **Next : Tags >**.
-5. Enter the four tags (Project SkyCraft, Environment Development, CostCenter MSDN, Owner mbiszczanik) in the **Name** and **Value** fields, using a new row for each pair.
+5. Enter the four tags, using a new row for each pair:
+
+| Name        | Value       |
+| ----------- | ----------- |
+| Project     | SkyCraft    |
+| Environment | Development |
+| CostCenter  | MSDN        |
+| Owner       | mbiszczanik |
+
 6. Click **Review + create**, then **Create**.
 
 **Expected Result**: ASG `dev-skycraft-swc-asg-auth` created. The review page does not list the tags you typed, but the ASG carries them.
@@ -492,16 +565,28 @@ New-AzApplicationSecurityGroup -ResourceGroupName 'dev-skycraft-swc-rg' -Name 'd
 
 ### Step 2.2.7: Create ASG for World Servers
 
-1. Repeat Step 2.2.6 with these values:
+1. Navigate to **Application security groups**.
+2. Click **+ Create**.
+3. On the **Basics** tab, fill in:
 
-   - Name: `dev-skycraft-swc-asg-world`
-   - Resource group: `dev-skycraft-swc-rg`
-   - Region: **Sweden Central**
-   - The four tags (Environment Development)
+| Field          | Value                        |
+| -------------- | ---------------------------- |
+| Resource group | `dev-skycraft-swc-rg`        |
+| Name           | `dev-skycraft-swc-asg-world` |
+| Region         | **Sweden Central**           |
 
-2. Click **Review + create**, then **Create**.
+4. Click **Next : Tags >** and enter the four tags:
 
-**With Az PowerShell** (instead of items 1-2):
+| Name        | Value       |
+| ----------- | ----------- |
+| Project     | SkyCraft    |
+| Environment | Development |
+| CostCenter  | MSDN        |
+| Owner       | mbiszczanik |
+
+5. Click **Review + create**, then **Create**.
+
+**With Az PowerShell** (instead of items 1-5):
 
 ```powershell
 $tags = @{ Project = 'SkyCraft'; Environment = 'Development'; CostCenter = 'MSDN'; Owner = 'mbiszczanik' }
@@ -511,18 +596,30 @@ New-AzApplicationSecurityGroup -ResourceGroupName 'dev-skycraft-swc-rg' -Name 'd
 
 ### Step 2.2.8: Create ASG for Database Servers
 
-1. Create the third ASG with these values:
+1. Navigate to **Application security groups**.
+2. Click **+ Create**.
+3. On the **Basics** tab, fill in:
 
-   - Name: `dev-skycraft-swc-asg-db`
-   - Resource group: `dev-skycraft-swc-rg`
-   - Region: **Sweden Central**
-   - The four tags (Environment Development)
+| Field          | Value                     |
+| -------------- | ------------------------- |
+| Resource group | `dev-skycraft-swc-rg`     |
+| Name           | `dev-skycraft-swc-asg-db` |
+| Region         | **Sweden Central**        |
 
-2. Click **Review + create**, then **Create**.
+4. Click **Next : Tags >** and enter the four tags:
+
+| Name        | Value       |
+| ----------- | ----------- |
+| Project     | SkyCraft    |
+| Environment | Development |
+| CostCenter  | MSDN        |
+| Owner       | mbiszczanik |
+
+5. Click **Review + create**, then **Create**.
 
 **Expected Result**: Three ASGs created for role-based grouping (auth, world, database).
 
-**With Az PowerShell** (instead of items 1-2):
+**With Az PowerShell** (instead of items 1-5):
 
 ```powershell
 $tags = @{ Project = 'SkyCraft'; Environment = 'Development'; CostCenter = 'MSDN'; Owner = 'mbiszczanik' }
@@ -534,7 +631,7 @@ New-AzApplicationSecurityGroup -ResourceGroupName 'dev-skycraft-swc-rg' -Name 'd
 
 To demonstrate the ASG picker without changing the final rule, open the database NSG rule:
 
-1. Navigate to **dev-skycraft-swc-db-nsg**. Under **Settings** (expand it if it is collapsed), click **Inbound security rules**.
+1. Navigate to `dev-skycraft-swc-db-nsg` → **Settings** (expand it if it is collapsed) → **Inbound security rules**.
 2. Click on the rule **Allow-MySQL-From-AppTier**.
 3. Change **Source** to **Application security group**.
 4. In **Source application security groups**, pick `dev-skycraft-swc-asg-auth`. The picker is grouped by resource group, and each pick adds a row and a new empty picker. Pick `dev-skycraft-swc-asg-world` in the new one.
@@ -958,12 +1055,12 @@ $vnet | Set-AzVirtualNetwork | Select-Object Name, ProvisioningState
 
 1. Navigate to **Virtual networks** → **dev-skycraft-swc-vnet**.
 2. Under **Settings** (expand it if it is collapsed), click **Subnets**.
-3. Click on **DatabaseSubnet**. The **Edit subnet** pane opens.
-4. In the **Service endpoints** section, leave **Network identifier subscription** and **Network identifier** as they are. Under **Services**, click **Select a service endpoint** and pick **Microsoft.Sql** (for Azure SQL Database). The picker takes one service per pick, and a new empty picker appears below it.
+3. Click on **DatabaseSubnet**. The "Edit subnet" pane opens.
+4. Under **Service endpoints**, leave the two network identifier boxes at the top as they are. Under **Services**, click **Select a service endpoint** and pick **Microsoft.Sql** (for Azure SQL Database). The picker takes one service per pick, and a new empty picker appears below it.
 5. Click the new **Select a service endpoint** and pick **Microsoft.Storage** (for Azure Storage).
 6. Click **Save** at the bottom of the pane.
 7. Back in the **Subnets** list, click on **WorldSubnet**.
-8. In **Service endpoints**, click **Select a service endpoint** and pick **Microsoft.Storage**.
+8. Under **Service endpoints**, click **Select a service endpoint** and pick **Microsoft.Storage**.
 9. Click **Save**.
 
 > **Note**: Leave the other fields of **Edit subnet** and the **Service endpoint policies** row (**None**) as they are. The pane's **Enable network identifier** box and the delete icon on each service row are not part of this lab.
@@ -996,19 +1093,19 @@ $vnet | Set-AzVirtualNetwork | Select-Object Name, ProvisioningState
 
 ### Step 2.2.15: Enable Service Endpoints on the Production Subnets
 
-1. Navigate to **prod-skycraft-swc-vnet**. Under **Settings** (expand it if it is collapsed), click **Subnets**, then click **DatabaseSubnet**.
-2. In **Service endpoints**, add the services one at a time with **Select a service endpoint**:
-   - **Microsoft.Sql**
-   - **Microsoft.Storage**
-3. Click **Save**.
-4. Back in the **Subnets** list, click **WorldSubnet** and add **Microsoft.Storage**.
-5. Click **Save**.
+1. Navigate to `prod-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) → **Subnets** → **DatabaseSubnet**.
+2. Under **Service endpoints**, click **Select a service endpoint** and pick **Microsoft.Sql**.
+3. Click the new **Select a service endpoint** and pick **Microsoft.Storage**.
+4. Click **Save**.
+5. Back in the **Subnets** list, click **WorldSubnet**.
+6. Under **Service endpoints**, click **Select a service endpoint** and pick **Microsoft.Storage**.
+7. Click **Save**.
 
 > **Note**: On a subnet whose **Network identifier subscription** box is empty, **Save** stays greyed out until you have picked a service. Pick the service first.
 
 **Expected Result**: Both dev and prod can securely access Azure PaaS services, and both `WorldSubnet`s are ready for the Lab 4.4 storage firewall.
 
-**With Az PowerShell** (instead of items 1-5):
+**With Az PowerShell** (instead of items 1-7):
 
 ```powershell
 $vnet = Get-AzVirtualNetwork -ResourceGroupName 'prod-skycraft-swc-rg' -Name 'prod-skycraft-swc-vnet'
@@ -1151,7 +1248,8 @@ This is a rule evaluation exercise, not a live connection test. The lab has no V
 ### Step 2.2.20: Verify Azure Bastion Connectivity
 
 1. Navigate to **Bastions** → **platform-skycraft-swc-bas**
-2. On the **Overview** page, verify that **Provisioning state** is **Succeeded**
+2. On the **Overview** page, verify:
+   - Provisioning state: **Succeeded**
 3. Note the architecture:
    - Bastion in hub VNet (10.0.0.0/26)
    - Can connect to VMs in dev VNet (via hub-to-dev peering)
@@ -1161,7 +1259,7 @@ This is a rule evaluation exercise, not a live connection test. The lab has no V
 
 ### Step 2.2.21: Verify Service Endpoints
 
-> **Note**: Clicking a subnet opens its **Edit subnet** pane, and its **Service endpoints** section lists the services. Close the pane with **Cancel** after you have read it; there is nothing to save.
+> **Note**: Clicking a subnet opens its **Edit subnet** pane, and its **Service endpoints** section lists the services. There is nothing to save, so you close the pane with **Cancel**.
 
 1. Navigate to `dev-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) → **Subnets** → **DatabaseSubnet**
 2. Confirm **Service endpoints** shows:
@@ -1169,21 +1267,24 @@ This is a rule evaluation exercise, not a live connection test. The lab has no V
    - Microsoft.Sql
    - Microsoft.Storage
 
-3. Under **Settings** (expand it if it is collapsed), click **Subnets** → **WorldSubnet**
-4. Confirm **Service endpoints** shows:
+3. Click **Cancel** to close the pane.
+4. Under **Settings** (expand it if it is collapsed), click **Subnets** → **WorldSubnet**
+5. Confirm **Service endpoints** shows:
 
    - Microsoft.Storage
 
-5. Navigate to `prod-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) → **Subnets** → **DatabaseSubnet**
-6. Confirm **Service endpoints** shows:
+6. Click **Cancel** to close the pane.
+7. Navigate to `prod-skycraft-swc-vnet` → **Settings** (expand it if it is collapsed) → **Subnets** → **DatabaseSubnet**
+8. Confirm **Service endpoints** shows:
 
    - Microsoft.Sql
    - Microsoft.Storage
 
-7. Under **Settings** (expand it if it is collapsed), click **Subnets** → **WorldSubnet**
-8. Confirm **Service endpoints** shows:
+9. Click **Cancel** to close the pane.
+10. Under **Settings** (expand it if it is collapsed), click **Subnets** → **WorldSubnet**
+11. Confirm **Service endpoints** shows:
 
-   - Microsoft.Storage
+    - Microsoft.Storage
 
 **Expected Result**: Database subnets can access Azure SQL and Storage over Microsoft backbone (private routing), and both `WorldSubnet`s carry `Microsoft.Storage` for Lab 4.4.
 

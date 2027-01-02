@@ -155,7 +155,10 @@ You can build this lab in the Portal by following this guide, with the Az PowerS
 
 **Note**: For this lab, we'll use a placeholder domain. In production, you'd register a real domain (e.g., godaddy.com, namecheap.com) and delegate DNS to Azure.
 
-1. In the **Azure Portal**, search for **DNS zones** and open the public DNS service. If the selected result opens **Network foundation | Overview**, expand **DNS** in its left menu and select **Public DNS zones**. Check that the destination page is **Public DNS zones**, then continue.
+1. In the **Azure Portal**, search for **DNS zones** and open the public DNS service.
+
+   > **Note**: If the page "Network foundation | Overview" opens instead, expand **DNS** in its left menu and select **Public DNS zones**. Check that you are on the "Public DNS zones" page before you continue.
+
 2. Click **+ Create**. The page "Create a DNS Zone" has the tabs Basics, DNS Zone Editor, Tags and Review + Create.
 3. On the **Basics** tab, fill in:
 
@@ -336,7 +339,7 @@ Private DNS zones must be linked to VNets for name resolution to work.
 
 1. Navigate to **Private DNS zones** → **skycraft.internal**.
 2. In the left menu, under **DNS Management** (expand it if it is collapsed), click **Virtual Network Links**.
-3. Click **+ Add**. The full page **Add Virtual Network Link** opens.
+3. Click **+ Add**. The full page "Add Virtual Network Link" opens.
 4. Fill in:
 
 | Field                            | Value                                      |
@@ -404,7 +407,7 @@ foreach ($link in $links) {
 
 ### Step 2.3.7: Create Manual DNS Records in Private Zone
 
-Create DNS records for future database servers:
+Create DNS records for future database servers. No server has these IP addresses yet: `10.1.3.10` is the one planned for the dev database and `10.2.3.10` for prod.
 
 1. Still in **skycraft.internal**, open the record sets: in the left menu, under **DNS Management** (expand it if it is collapsed), click **Recordsets**, then click **+ Add**.
 2. In the **Add record set** pane, fill in the record for the dev database:
@@ -415,7 +418,7 @@ Create DNS records for future database servers:
 | **Type**       | A                                       |
 | **TTL**        | 300                                     |
 | **TTL unit**   | **Seconds**                             |
-| **IP address** | `10.1.3.10` (future database server IP) |
+| **IP address** | `10.1.3.10`                             |
 
 > **Warning**: As in Step 2.3.2, **TTL unit** starts at **Hours**; set it to **Seconds**.
 
@@ -428,7 +431,7 @@ Create DNS records for future database servers:
 | **Type**       | A                                       |
 | **TTL**        | 300                                     |
 | **TTL unit**   | **Seconds**                             |
-| **IP address** | `10.2.3.10` (future database server IP) |
+| **IP address** | `10.2.3.10`                             |
 
 5. Click **Add**.
 
@@ -521,7 +524,7 @@ New-AzLoadBalancer -ResourceGroupName 'dev-skycraft-swc-rg' -Name 'dev-skycraft-
 
 1. Navigate to **Load balancers** → **dev-skycraft-swc-lb**.
 2. In the left menu, under **Settings** (expand it if it is collapsed), click **Backend pools**.
-3. Click **+ Add**. The full page **Add backend pool** opens.
+3. Click **+ Add**. The full page "Add backend pool" opens.
 4. Fill in:
 
 | Field                          | Value                          |
@@ -566,10 +569,10 @@ Health probes check if backend VMs are healthy before sending traffic.
 | ------------ | -------------------------------------- |
 | **Name**     | `dev-skycraft-swc-lb-probe-world`      |
 | **Protocol** | **TCP**                                |
-| **Port**     | `8085` (AzerothCore world server port) |
-| **Interval** | 15 (seconds between probes)            |
+| **Port**     | `8085`                                 |
+| **Interval** | 15                                     |
 
-The pane starts at port 80 and an interval of 5. **Used by** is read-only and stays empty until a rule uses the probe.
+Port 8085 is the AzerothCore world server port, and the interval is the number of seconds between probes. The pane starts at port 80 and an interval of 5. **Used by** is read-only and stays empty until a rule uses the probe.
 
 > **Note**: The pane has no threshold field and saves `probeThreshold: 1`. The Az PowerShell block, script and Bicep explicitly set the same threshold. The scripted paths retain legacy `numberOfProbes: 2`, matching AVM 0.8.0; the Portal saves that legacy field as 1. Microsoft documents the legacy field as not respected. `Test-Lab.ps1` checks the modern `ProbeThreshold`, which must be 1.
 
@@ -648,8 +651,10 @@ Create health probe and rule for authentication servers:
 | ------------ | -------------------------------- |
 | **Name**     | `dev-skycraft-swc-lb-probe-auth` |
 | **Protocol** | TCP                              |
-| **Port**     | `3724` (Auth server port)        |
+| **Port**     | `3724`                           |
 | **Interval** | 15                               |
+
+Port 3724 is the auth server port.
 
 3. Click **Save**.
 
@@ -823,7 +828,7 @@ New-AzLoadBalancer -ResourceGroupName 'prod-skycraft-swc-rg' -Name 'prod-skycraf
 
 ### Step 2.3.14: Configure Production Backend Pools
 
-1. Open **prod-skycraft-swc-lb**. In the left menu, under **Settings** (expand it if it is collapsed), click **Backend pools** → **+ Add**.
+1. Navigate to `prod-skycraft-swc-lb` → **Settings** (expand it if it is collapsed) → **Backend pools** → **+ Add**.
 
 **Backend Pool 1** (World servers):
 
