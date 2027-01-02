@@ -880,12 +880,12 @@ Describe 'parse.py - labs 2.2, 3.2, 4.1 and 5.2, Verify and Confirm introduce ch
         # 'Confirm **Service endpoints** shows:' names the setting to read, not a control to click,
         # on DatabaseSubnet and on WorldSubnet of both VNets (#283): WorldSubnet's 'Microsoft.Storage' is a check, not a click.
         @{ lab = '2.2'; id = '2.2.21'
-           labels = @('dev-skycraft-swc-vnet', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet',
-                      'prod-skycraft-swc-vnet', 'Subnets', 'DatabaseSubnet', 'Subnets', 'WorldSubnet')
+           labels = @('dev-skycraft-swc-vnet', 'Subnets', 'DatabaseSubnet', 'Cancel', 'Subnets', 'WorldSubnet', 'Cancel',
+                      'prod-skycraft-swc-vnet', 'Subnets', 'DatabaseSubnet', 'Cancel', 'Subnets', 'WorldSubnet')
            expected = 'Database subnets can access Azure SQL and Storage over Microsoft backbone (private routing), and both `WorldSubnet`s carry `Microsoft.Storage` for Lab 4.4.'
            # One check per blade: each list follows the navigation to its subnet.
            checks = @('Microsoft.Sql; Microsoft.Storage', 'Microsoft.Storage', 'Microsoft.Sql; Microsoft.Storage', 'Microsoft.Storage')
-           order = @('navigation', 'check', 'navigation', 'check', 'navigation', 'check', 'navigation', 'check') }
+           order = @('navigation', 'check', 'action', 'navigation', 'check', 'action', 'navigation', 'check', 'action', 'navigation', 'check') }
         # #344: the step then adds both VMs to the egress pool; ticking a row of the panel's table is no label.
         # #353: then both NICs into their ASGs, and the effective rules on the VM and the DB NSG.
         @{ lab = '3.2'; id = '3.2.13'
@@ -1694,8 +1694,8 @@ Describe 'parse.py - lab 1.1, an image outside a step is attached to the step af
 
 Describe "parse.py - 'In the Azure Portal, search for' (#646)" {
     It 'reads <Guide> line <Line> as a global search for <Label>' -ForEach @(
-        @{ Guide = 'module-2-networking/2.2-secure-access/lab-guide-2.2.md'; Line = 568; Label = 'Bastions' }
-        @{ Guide = 'module-2-networking/2.3-name-resolution/lab-guide-2.3.md'; Line = 294; Label = 'Private DNS zones' }
+        @{ Guide = 'module-2-networking/2.2-secure-access/lab-guide-2.2.md'; Line = 665; Label = 'Bastions' }
+        @{ Guide = 'module-2-networking/2.3-name-resolution/lab-guide-2.3.md'; Line = 297; Label = 'Private DNS zones' }
         @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 100; Label = 'Container registries' }
         @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 222; Label = 'Container instances' }
         @{ Guide = 'module-3-compute/3.3-containers/lab-guide-3.3.md'; Line = 342; Label = 'Container Apps' }
