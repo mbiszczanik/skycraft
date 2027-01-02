@@ -209,7 +209,7 @@ if ($subnet.ServiceEndpoints.Service -notcontains 'Microsoft.Storage') {
 
 | Field | Value |
 | ----- | ----- |
-| Subscription | your course subscription |
+| Subscription | Your subscription |
 | Virtual networks | `prod-skycraft-swc-vnet` |
 | Subnets | `WorldSubnet` |
 

@@ -489,7 +489,7 @@ Set-AzStorageAccountManagementPolicy -ResourceGroupName 'prod-skycraft-swc-rg' -
 
 This rule moves the blobs in the `player-backups` container to the Archive tier after 7 days. It has no delete action.
 
-1. On the **Lifecycle management** page of `prodskycraftswcsa`, on the **List View** tab, click **Add a rule**.
+1. On the *Lifecycle management* page of `prodskycraftswcsa`, on the **List View** tab, click **Add a rule**.
 2. On the **Details** tab, fill in:
 
 | Field        | Value                    |
@@ -678,13 +678,14 @@ az storage blob upload \
 
 3. **Prove the container is not anonymous**:
    - **Containers** (under **Data storage**; expand the group if it is collapsed) → `public-demo`
-   - Click **Upload**, select a small local text file named `file.txt`, and click **Upload**
-   - Select `file.txt` → **Overview** → copy its **URL** (`https://devskycraftswcsa.blob.core.windows.net/public-demo/file.txt`)
+   - On your computer, create a small text file named `file.txt`
+   - Click **Upload**, then **Browse for files**, choose your `file.txt` and click **Upload**
+   - Select `file.txt` → **Overview** → copy its URL (`https://devskycraftswcsa.blob.core.windows.net/public-demo/file.txt`)
    - Open the URL in an incognito/private browser window
    - **Result**: `PublicAccessNotPermitted` (HTTP 409, *Public access is not permitted on this storage account.*) - the account switch overrides every container. You would see `ResourceNotFound` (404) instead only if the account switch were **on** and the container still **Private**.
 
 4. **See the container-level switch** (read-only here):
-   - `public-demo` → **Change access level**. The **Anonymous access level** dropdown lists **Private (no anonymous access)**, **Blob (anonymous read access for blobs only)** and **Container (anonymous read access for containers and blobs)** - this dialog offers all three even with the account switch off, unlike the **New container** pane of item 2. The account switch is what makes a public level ineffective: a blob URL keeps returning `PublicAccessNotPermitted` until the account allows anonymous access. Close the dialog without changing anything; a container left at Blob or Container fails `Test-Lab.ps1`.
+   - Navigate to `devskycraftswcsa` → **Containers** (under **Data storage**; expand the group if it is collapsed) → `public-demo` → **Change access level**. The **Anonymous access level** dropdown lists **Private (no anonymous access)**, **Blob (anonymous read access for blobs only)** and **Container (anonymous read access for containers and blobs)** - this dialog offers all three even with the account switch off, unlike the **New container** pane of item 2. The account switch is what makes a public level ineffective: a blob URL keeps returning `PublicAccessNotPermitted` until the account allows anonymous access. Close the dialog without changing anything; a container left at Blob or Container fails `Test-Lab.ps1`.
 
 > **Takeaway**: Public access is controlled at **two levels**, and both must be on for anonymous reads to work:
 >
