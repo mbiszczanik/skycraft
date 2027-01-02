@@ -279,7 +279,7 @@ The region is read-only: the Portal takes it from the resource group.
 
 ![Create an SSH key in Azure Portal](images/step-3.2.1b.png)
 
-3. Click **Next: Tags** and add the platform tags. With Lab 1.3 in place, `Inherit-Project-Tag` copies `Project` from the resource group to a resource created without it, so the key is accepted either way; type all four tags so that `Environment`, `CostCenter` and `Owner` are set as well. Only where the group has no `Project` tag, or `Inherit-Project-Tag` is not assigned yet, does `Enforce-Project-Tag` stop **Review + create** at "Validation failed" with `RequestDisallowedByPolicy`:
+3. Click **Next: Tags** and add the platform tags. With Lab 1.3 in place, `Inherit-Project-Tag` copies `Project` from the resource group to a resource created without it, so the key is accepted either way; type all four tags so that `Environment`, `CostCenter` and `Owner` are set as well. Only where the group has no `Project` tag, or `Inherit-Project-Tag` is not assigned yet, does `Enforce-Project-Tag` stop the review page at "Validation failed" with `RequestDisallowedByPolicy`:
 
 | Name        | Value       |
 | ----------- | ----------- |
@@ -296,7 +296,7 @@ The region is read-only: the Portal takes it from the resource group.
 > [!IMPORTANT]
 > The `.pem` file is offered for download **only once**. If you lose it, delete the key resource and create a new one. If you kept Lab 1.3's `lock-no-delete-platform` on `platform-skycraft-swc-rg` (you skipped the removal in Lab 1.3, Step 1.3.14), remove it first (Lab 1.3, Troubleshooting Issue 3): the lock makes the delete fail, and the key's **Delete** box asks only **Yes** or **No**, with no lock warning and no lock override. On a shared computer, move the file to your own storage and delete it from the Downloads folder.
 
-**To use the Bicep solution with option B**, export the stored public key to its own file and point `Deploy-Bicep.ps1` at it with `-SshKeyPath`. A separate file name keeps an option A `skycraft-dev.pub`, if you have one, intact:
+**To use the Bicep solution with option B**, export the stored public key to its own file and point `Deploy-Bicep.ps1` at it with `-SshKeyPath`. The script also creates the key vault, so choose its name first (Step 3.2.17) and add `-KeyVaultName` with that name. A separate file name keeps an option A `skycraft-dev.pub`, if you have one, intact:
 
 ```powershell
 mkdir "$HOME\.ssh" -Force
@@ -414,8 +414,9 @@ With option B from Step 3.2.1, set **SSH public key source** to **Use existing k
 | OS disk type   | **Standard SSD (locally-redundant storage)** |
 | Delete with VM | ✅ Checked                                   |
 | Key management | Platform-managed key                         |
+| Encryption at host | ❌ Unchecked                             |
 
-Make sure **Encryption at host** is unchecked. It is greyed out until the subscription registers the feature (Step 3.2.21); after that the new Create-VM experience preselects it, so clear it. The reason: this lab encrypts the Authserver with Azure Disk Encryption instead (Section 5), and a VM that has encryption at host cannot get Azure Disk Encryption. Keep it selected only if you chose the alternative of Step 3.2.21.
+**Encryption at host** is greyed out until the subscription registers the feature (Step 3.2.21); after that the new Create-VM experience preselects it, so clear it. The reason: this lab encrypts the Authserver with Azure Disk Encryption instead (Section 5), and a VM that has encryption at host cannot get Azure Disk Encryption. Keep it selected only if you chose the alternative of Step 3.2.21.
 
 **Why Standard SSD for Development?**
 
@@ -464,7 +465,7 @@ The wizard pre-fills a new VNet, a new subnet and a new public IP: change all th
 | Auto-shutdown               | ❌ Disabled (the wizard turns it on, for 7:00 PM with your e-mail address) |
 | Backup                      | ❌ Unchecked                                     |
 | Enable periodic assessment  | ❌ Unchecked                                     |
-| Patch orchestration options | ✅ Image default                                 |
+| Patch orchestration options | **Image default**                                |
 
 The Management tab has no Microsoft Defender for Cloud row; Defender is a subscription setting.
 
@@ -475,7 +476,7 @@ The Management tab has no Microsoft Defender for Cloud row; Defender is a subscr
 | Field                                | Value         |
 | ------------------------------------ | ------------- |
 | Enable recommended alert rules       | Leave unchecked (the default) |
-| Boot diagnostics                     | **Disabled** (the default is Enable with managed storage account) |
+| Boot diagnostics                     | **Disable** (the default is Enable with managed storage account) |
 | Enable OS guest diagnostics          | Leave unchecked (the default) |
 | Enable application health monitoring | Leave unchecked (the default) |
 
@@ -548,11 +549,16 @@ Repeat the VM creation process for the Worldserver. The wizard pre-fills the sam
 | Size                 | **Standard_B2ls_v2**                    |
 | Authentication type  | **SSH public key**                      |
 | Username             | `azureuser`                             |
-| SSH public key       | [Same key as Authserver: pasted `.pub` (option A) or stored key `platform-skycraft-swc-ssh` (option B)] |
+| SSH public key source | **Use existing public key**            |
+| SSH public key       | [Paste contents of skycraft-dev.pub]    |
 | Public inbound ports | **None**                                |
+
+This is the same key as for the Authserver. With option B from Step 3.2.1, set the source to **Use existing key stored in Azure** and pick `platform-skycraft-swc-ssh`, as in Step 3.2.2.
 
 > [!NOTE]
 > We are using the same ssh key for simplicity. Best practice is to use different keys for different VMs.
+
+2. Click **Next: Disks**
 
 ### Step 3.2.9: Configure Worldserver Disks
 
@@ -564,7 +570,7 @@ Repeat the VM creation process for the Worldserver. The wizard pre-fills the sam
 | Delete with VM | ✅ Checked       |
 | Encryption at host | ❌ Unchecked, also when the Portal preselects it (✅ only with the alternative of Step 3.2.21) |
 
-2. Click **Next: Networking**
+3. Click **Next: Networking**
 
 ### Step 3.2.10: Configure Worldserver Networking
 
@@ -583,6 +589,8 @@ Repeat the VM creation process for the Worldserver. The wizard pre-fills the sam
 
 As in Step 3.2.4, replace the new VNet, subnet and public IP the wizard pre-fills.
 
+4. Click **Next: Management**
+
 ![Worldserver Networking](images/step-3.2.10.png)
 
 ### Step 3.2.11: Configure Worldserver Management
@@ -596,16 +604,21 @@ As in Step 3.2.4, replace the new VNet, subnet and public IP the wizard pre-fill
 | Auto-shutdown               | ❌ Disabled (the wizard turns it on, for 7:00 PM with your e-mail address) |
 | Backup                      | ❌ Unchecked                                     |
 | Enable periodic assessment  | ❌ Unchecked                                     |
-| Patch orchestration options | ✅ Image default                                 |
+| Patch orchestration options | **Image default**                                |
+
+5. Click **Next: Monitoring**
 
 **Monitoring tab**:
 
 | Field                                | Value         |
 | ------------------------------------ | ------------- |
 | Enable recommended alert rules       | Leave unchecked (the default) |
-| Boot diagnostics                     | **Disabled** (the default is Enable with managed storage account) |
+| Boot diagnostics                     | **Disable** (the default is Enable with managed storage account) |
 | Enable OS guest diagnostics          | Leave unchecked (the default) |
 | Enable application health monitoring | Leave unchecked (the default) |
+
+6. Click **Next: Advanced** (leave defaults)
+7. Click **Next: Tags**
 
 ### Step 3.2.12: Configure Tags and Create Worldserver
 
@@ -618,7 +631,7 @@ As in Step 3.2.4, replace the new VNet, subnet and public IP the wizard pre-fill
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-3. Click **Review + create** → **Create**
+8. Click **Review + create** → **Create**
 
 **Expected Result**:
 
@@ -649,7 +662,7 @@ The subnets are private (Lab 2.1), so the VMs reach the internet (package update
 
 5. Under **Settings**, click **Backend pools** → `dev-skycraft-swc-lb-be-outbound`
 6. Under **IP configurations**, click **+ Add**
-7. Under **Add IP configurations to backend pool**, tick the rows of `dev-skycraft-swc-auth-vm` and `dev-skycraft-swc-world-vm`
+7. Under **Add IP configurations to backend pool**, tick **dev-skycraft-swc-auth-vm** and **dev-skycraft-swc-world-vm**
 8. Click **Add**
 9. Click **Save**
 
@@ -659,9 +672,9 @@ If the pool list was already open when the pool was created, it shows the pool o
 
 Lab 2.2 created the application security groups `dev-skycraft-swc-asg-auth` and `dev-skycraft-swc-asg-world` with no members. An ASG groups network interfaces by role, so an NSG rule can name the role instead of IP ranges. Now that the VMs exist, put each VM's network interface into its group:
 
-10. Navigate to **Virtual machines** → `dev-skycraft-swc-auth-vm` → **Networking** → **Application security groups** (Networking is a group of the left menu; expand it if it is collapsed)
+10. Navigate to **Virtual machines** → `dev-skycraft-swc-auth-vm` → **Networking** (expand it if it is collapsed) → **Application security groups**
 11. Click **Add application security groups**, tick `dev-skycraft-swc-asg-auth` and click **Add**
-12. Navigate to **Virtual machines** → `dev-skycraft-swc-world-vm` → **Networking** → **Application security groups**
+12. Navigate to **Virtual machines** → `dev-skycraft-swc-world-vm` → **Networking** (expand it if it is collapsed) → **Application security groups**
 13. Click **Add application security groups**, tick `dev-skycraft-swc-asg-world` and click **Add**
 
 The same with Az PowerShell. The network interface is found through the VM, because the Portal names it after the VM with a few digits added:
@@ -679,8 +692,8 @@ foreach ($role in 'auth', 'world') {
 
 **Read the effective security rules.** Azure evaluates NSG rules per network interface: the rules of the subnet's NSG and of the NIC's own NSG, with every ASG in a rule resolved to the private IPs of its member NICs.
 
-14. Navigate to **Virtual machines** → `dev-skycraft-swc-auth-vm` → **Networking** → **Network settings**, then, under **Essentials**, click the value next to **Effective security rules**. You see `dev-skycraft-swc-auth-nsg` (from `AuthSubnet`) with its custom rules and the default rules (65000-65500)
-15. Now the database side. Navigate to **Network security groups** → `dev-skycraft-swc-db-nsg` → **Settings** (expand it if it is collapsed) → **Inbound security rules**. `Allow-MySQL-From-AppTier` lets port 3306 in from the application tier: from the two subnet ranges, or, if you saved Step 2.2.9 of Lab 2.2, from `dev-skycraft-swc-asg-auth` and `dev-skycraft-swc-asg-world`. With the NICs in the groups, that ASG source now means exactly these two VMs, whatever their IP addresses
+14. Navigate to **Virtual machines** → `dev-skycraft-swc-auth-vm` → **Networking** (expand it if it is collapsed) → **Network settings**, then, under **Essentials**, click the value next to **Effective security rules**. You see `dev-skycraft-swc-auth-nsg` (from `AuthSubnet`) with its custom rules and the default rules (65000-65500)
+15. Navigate to **Network security groups** → `dev-skycraft-swc-db-nsg` → **Settings** (expand it if it is collapsed) → **Inbound security rules**. This is the database side: `Allow-MySQL-From-AppTier` lets port 3306 in from the application tier: from the two subnet ranges, or, if you saved Step 2.2.9 of Lab 2.2, from `dev-skycraft-swc-asg-auth` and `dev-skycraft-swc-asg-world`. With the NICs in the groups, that ASG source now means exactly these two VMs, whatever their IP addresses
 16. On the same NSG, under **Help** (expand it if it is collapsed), click **Effective security rules**. The page lists no network interface: effective rules exist only for a NIC the NSG applies to, and `DatabaseSubnet` holds no VM yet. A database VM placed there later would show `Allow-MySQL-From-AppTier` with its source resolved to the private IPs of the auth and world VMs
 
 **Expected Result**: Both VMs running in different availability zones, connected to respective load balancer backend pools, `dev-skycraft-swc-lb-be-outbound` lists 2 VMs (auth and world), and each VM's network interface is in its application security group.
@@ -887,6 +900,8 @@ exit
 
 ### Step 3.2.17: Create Azure Key Vault for Encryption Keys
 
+**Choose the key vault's name first.** Key vault names are unique across all of Azure, and `dev-skycraft-swc-kv`, the name the course material writes, is already taken. Add a short suffix of your own, for example your initials: `dev-skycraft-swc-kv-ab` (24 characters at most, so up to four after the last hyphen). Use your name wherever this lab and Lab 5.2 say `dev-skycraft-swc-kv`, and pass it with `-KeyVaultName` to this lab's scripts (`Deploy-Bicep.ps1`, `Enable-Encryption.ps1`, `Test-Lab.ps1`, `Remove-LabResource.ps1`) and to Lab 5.2's. `Deploy-Bicep.ps1` checks the name before it deploys and stops if it is taken.
+
 1. Navigate to **Key vaults** → **+ Create**
 
 **Basics tab**:
@@ -895,15 +910,13 @@ exit
 | ---------------------------- | --------------------------------------- |
 | Subscription                 | [Your subscription]                     |
 | Resource group               | `dev-skycraft-swc-rg`                   |
-| Key vault name               | `dev-skycraft-swc-kv` (globally unique) |
+| Key vault name               | `dev-skycraft-swc-kv-[suffix]`          |
 | Region                       | **Sweden Central**                      |
 | Pricing tier                 | **Standard**                            |
 | Days to retain deleted vaults | `7`                                    |
 | Purge protection             | **Disable purge protection**            |
 
 Set the region explicitly: the form defaults to **East US**, which Lab 1.3's `Restrict-Azure-Regions` refuses. Seven days and no purge protection match the Bicep path and let `Remove-LabResource.ps1 -IncludeKeyVault` purge the vault, so its name is free again at once.
-
-Key vault names are unique across all of Azure. If the form says `dev-skycraft-swc-kv` is taken, add a short suffix of your own, for example `dev-skycraft-swc-kv-ab` (24 characters at most), use that name wherever this lab says `dev-skycraft-swc-kv`, and pass it to the lab scripts with `-KeyVaultName` (`Deploy-Bicep.ps1`, `Enable-Encryption.ps1`, `Test-Lab.ps1`, `Remove-LabResource.ps1`). In a class, every learner needs a different name, so add your initials from the start. `Deploy-Bicep.ps1` checks the name before it deploys and stops if it is taken.
 
 ![Configure Azure Disk Encryption](./images/step-3.2.17.png)
 
@@ -1181,8 +1194,8 @@ While the Authserver is still encrypting (Step 3.2.19), it shows `Standard_B2s_v
 A Standard load balancer serves backends in every zone. Whether its frontend survives a zone failure depends on the frontend's public IP: an IP in zones 1, 2 and 3 is zone-redundant. The load balancer's **Overview** does not say so; the public IP does.
 
 1. Navigate to **Load balancers** → `dev-skycraft-swc-lb`
-2. Under **Settings** (expand it if it is collapsed), click **Frontend IP configuration** and open the public IP of `dev-skycraft-swc-lb-frontend`
-3. On the public IP's **Overview**, read its availability zones: zones 1, 2 and 3 make it zone-redundant, meaning:
+2. Under **Settings** (expand it if it is collapsed), click **Frontend IP configuration**: `dev-skycraft-swc-lb-frontend` uses the public IP `dev-skycraft-swc-lb-pip`
+3. Navigate to **Public IP addresses** → `dev-skycraft-swc-lb-pip` → **Overview** and read its availability zones: zones 1, 2 and 3 make it zone-redundant, meaning:
    - If Zone 1 fails, traffic routes to Zone 2
    - Players experience no interruption
 
@@ -1246,7 +1259,7 @@ The SKU list is large: the query takes from a few seconds to a few minutes (`Get
 If player load increases, you might need to resize:
 
 1. Navigate to **Virtual machines** → `dev-skycraft-swc-world-vm`
-2. Click **Stop** to deallocate the VM (required for most resizes), then **Yes** in the **Stop this virtual machine** box under the toolbar (leave **Apply force deallocate** cleared)
+2. Click **Stop** to deallocate the VM (required for most resizes). In the "Stop this virtual machine" box under the toolbar, leave **Apply force deallocate** unticked and click **Yes**
 
 > [!WARNING]
 > Resizing requires stopping the VM in most cases. Plan for downtime or use availability sets/zones with multiple instances.
@@ -1274,9 +1287,17 @@ If player load increases, you might need to resize:
 
 For this lab, resize back to B2ls_v2 to minimize costs:
 
-1. Stop the VM again
-2. Resize to **Standard_B2ls_v2**
-3. Start the VM
+1. On the VM's **Overview**, click **Stop**, leave **Apply force deallocate** unticked and click **Yes**. Wait for Status: Stopped (deallocated), as in Step 3.2.26
+2. Under **Availability + scale** (expand it if it is collapsed), click **Size**, select **Standard_B2ls_v2** and click **Resize**
+3. When the resize is complete, click **Start**
+
+The same with Az PowerShell (a resize inside the same family restarts the VM in place, so no stop is needed):
+
+```powershell
+$vm = Get-AzVM -ResourceGroupName dev-skycraft-swc-rg -Name dev-skycraft-swc-world-vm
+$vm.HardwareProfile.VmSize = 'Standard_B2ls_v2'
+Update-AzVM -ResourceGroupName dev-skycraft-swc-rg -VM $vm
+```
 
 **Best Practice for Production**:
 
@@ -1367,7 +1388,7 @@ The scale set goes into **`dev-skycraft-swc-rg`**. A scale set in `prod-skycraft
 | Resource group                 | `dev-skycraft-swc-rg`          |
 | Virtual machine scale set name | `dev-skycraft-swc-world-vmss`  |
 | Region                         | **Sweden Central**             |
-| Availability zone              | **Zones 1, 2, 3** (select all) |
+| Availability zone              | Select **Zone 1**, **Zone 2** and **Zone 3** |
 | Orchestration mode             | **Uniform**                    |
 | Security type                  | **Standard**                   |
 
@@ -1395,7 +1416,9 @@ The scale set goes into **`dev-skycraft-swc-rg`**. A scale set in `prod-skycraft
 | Authentication type   | **SSH public key**                |
 | Username              | `azureuser`                       |
 | SSH public key source | **Use existing public key**       |
-| SSH public key        | Paste your `skycraft-dev.pub` key (option B: **Use existing key stored in Azure** → `platform-skycraft-swc-ssh`) |
+| SSH public key        | [Paste contents of skycraft-dev.pub] |
+
+With option B from Step 3.2.1, set the source to **Use existing key stored in Azure** and pick `platform-skycraft-swc-ssh`, as in Step 3.2.2.
 
 2. Click **Next: Spot**
 
@@ -1431,7 +1454,9 @@ The scale set goes into **`dev-skycraft-swc-rg`**. A scale set in `prod-skycraft
 | NIC network security group | **None**     |
 | Public IP address          | **Disabled** |
 
-The pane opens on the first subnet of the VNet (`AppServiceSubnet`) with **Public IP address** **Enabled**, whatever the **Subnet** above says (seen 2026-10-26): set all three. Choose **None** for the NIC's NSG: `WorldSubnet` already has `dev-skycraft-swc-world-nsg` from Lab 2.2. The default, **Basic**, creates an extra NSG named `basicNsg<nic-name>`, and that NSG stays behind when the scale set is deleted. Click **OK**.
+The pane opens on the first subnet of the VNet (`AppServiceSubnet`) with **Public IP address** **Enabled**, whatever the **Subnet** above says (seen 2026-10-26): set all three. Choose **None** for the NIC's NSG: `WorldSubnet` already has `dev-skycraft-swc-world-nsg` from Lab 2.2. The default, **Basic**, creates an extra NSG named `basicNsg<nic-name>`, and that NSG stays behind when the scale set is deleted.
+
+6. Click **OK**
 
 **Load balancing**:
 
@@ -1446,7 +1471,7 @@ The pane opens on the first subnet of the VNet (`AppServiceSubnet`) with **Publi
 
 ![Create VMSS](./images/step-3.2.29c.png)
 
-6. Click **Next: Management**
+7. Click **Next: Management**
 
 **Management tab**:
 
@@ -1454,19 +1479,19 @@ The pane opens on the first subnet of the VNet (`AppServiceSubnet`) with **Publi
 | -------------- | ---------- |
 | Upgrade policy | **Manual** |
 
-7. Click **Next: Health**
+8. Click **Next: Health**
 
 **Health tab**:
 
 - Leave defaults
 
-8. Click **Next: Advanced**
+9. Click **Next: Advanced**
 
 **Advanced tab**:
 
 - Leave defaults
 
-9. Click **Next: Tags**
+10. Click **Next: Tags**
 
 **Tags**:
 
@@ -1477,7 +1502,7 @@ The pane opens on the first subnet of the VNet (`AppServiceSubnet`) with **Publi
 | CostCenter  | MSDN        |
 | Owner       | mbiszczanik |
 
-10. Click **Review + create** → **Create**
+11. Click **Review + create** → **Create**
 
 **Expected Result**: VMSS `dev-skycraft-swc-world-vmss` created in `dev-skycraft-swc-rg` with 2 initial instances across availability zones.
 
@@ -1602,8 +1627,8 @@ New-AzAutoscaleSetting -Name dev-skycraft-swc-world-vmss-autoscale -ResourceGrou
 
 3. Click **Connect** → **Bastion**
 
-4. Enter credentials:
-   - **Authentication Type**: **Private Key from Local File** (the page opens on **Microsoft Entra ID**, which the scale set is not set up for)
+4. Enter credentials (the page opens on Microsoft Entra ID, which the scale set is not set up for):
+   - **Authentication Type**: **Private Key from Local File**
    - **Username**: `azureuser`
    - Select your private key file (`skycraft-dev`, or `platform-skycraft-swc-ssh.pem` with option B)
 

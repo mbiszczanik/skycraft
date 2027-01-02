@@ -245,7 +245,7 @@ We will use ACI to deploy a single instance of the AuthServer for testing.
 | **Number of CPU cores**  | 1     |
 | **Memory (GiB)**         | 1     |
 
-5. Click **Ok** (the pane is titled **Change container size**).
+5. Click **Ok** (the pane is titled "Change container size").
 6. Click **Next: Networking**, and fill in:
 
 | Field                             | Value                                  |
@@ -499,7 +499,7 @@ New-AzContainerApp -ResourceGroupName $rg -Name 'dev-skycraft-swc-aca-world' -Lo
 
 The page starts at **Min replicas** 0 and **Max replicas** 10, with one scale rule the Portal added, `http-scaler` (HTTP, 10 concurrent requests). A minimum of 1 keeps one replica always ready, so the first request does not wait for a replica to start; it also means the app is billed all day (see What This Lab Leaves Behind).
 
-4. In the row of the scale rule `http-scaler`, click **Delete**.
+4. On the `http-scaler` row of the scale rules, click **Delete**.
 5. Click **+ Add**, and fill in:
 
 | Field                   | Value            |
