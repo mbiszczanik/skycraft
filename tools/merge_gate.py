@@ -30,13 +30,16 @@ PROTECTED = (".github/*", "CODEOWNERS", "AGENTS.md", "CLAUDE*.md", ".claude/*", 
              "tools/Invoke-BicepSecurityCheck.ps1", "tests/.pester-min-count", "PSScriptAnalyzerSettings.psd1",
              ".markdownlint*", ".gitleaks*", "ps-rule.yaml", "bicepconfig.json")
 # One line, one clause of each kind: the reason may hold paired parentheses, but no second rounds, findings or commit clause.
+# It is printable ASCII without Markdown or HTML markup or an entity, so what the gate reads is what a reader sees.
+REASON = r"(?:[ !\"#$%'+-;=?@A-Z^a-z{|}]|&(?!#?\w+;))"
 REVIEW_LINE = re.compile(
-    r"^(?!(?i:[^\n]*accepted findings applied[^\n]*accepted findings applied|[^\n]*reviewed at[^\n]*reviewed at|[^\n]*\(\d+ rounds?[^\n]*\(\d+ rounds?))"
-    r"(?:An independent review was run \([1-9]\d* rounds?(?:, (?:[^()\n]|\([^()\n]*\))*)?\)"
+    r"^(?!(?i:[^\n]*findings\W+applied[^\n]*findings\W+applied|[^\n]*reviewed\W+at\b[^\n]*reviewed\W+at\b|[^\n]*\( *\d+ *rounds?[^\n]*\( *\d+ *rounds?))"
+    r"(?:An independent review was run \([1-9]\d* rounds?(?:, (?:" + REASON + r"|\(" + REASON + r"*\))*)?\)"
     r"|A (?:low-risk|medium-risk) review was run \(1 round\)); accepted findings applied: \d+(?:; reviewed at ([0-9a-f]+))?\.\s*$",
     re.MULTILINE)
 # Any line that starts like a review line, so a malformed one is seen too; only a Markdown heading with no other words is not one.
 REVIEW_START = re.compile(r"^(?! {0,3}#{1,6}[ \t]+an? (?:independent|[a-z]+-risk) review[ \t]*$)[^a-z\n]*an?[^\S\n]+(?:independent|[a-z]+-risk)[^\S\n]+review\b", re.MULTILINE | re.IGNORECASE)
+COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)  # GitHub does not show it, so a review line inside proves nothing
 FAILED = re.compile(r"Round \d of \d failed\.|review was not run", re.IGNORECASE)
 GOOD = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 EDITORS = ("query($o: String!, $n: String!, $p: Int!) { repository(owner: $o, name: $n) { pullRequest(number: $p) {"
@@ -47,9 +50,16 @@ def is_protected(path: str, protected=PROTECTED) -> bool:
     """A pattern with a slash matches the path from the root or under any folder, one without matches the file name; case ignored."""
     low = path.lower()
     base = low.rsplit("/", 1)[-1]
-    names = (low, low + "/")  # the second one: a link put in place of a protected folder
-    return any(any(fnmatch.fnmatchcase(n, pat.lower()) or fnmatch.fnmatchcase(n, "*/" + pat.lower()) for n in names) if "/" in pat
+    # A link put in place of a protected folder, or of a folder above it, shows up as that bare name.
+    # shortcut: a link at any other folder can still lead to a protected name; read file modes if that matters.
+    return any(any(fnmatch.fnmatchcase("/" + low, "*/" + p) for p in (pat.lower(), *_parents(pat.lower()))) if "/" in pat
                else fnmatch.fnmatchcase(base, pat.lower()) for pat in protected)
+
+
+def _parents(pat: str) -> list[str]:
+    """`docs/adr/*` gives `docs` and `docs/adr`."""
+    parts = pat.split("/")
+    return ["/".join(parts[:i]) for i in range(1, len(parts))]
 
 
 def changed_paths(tsv: str) -> list[str]:
@@ -80,8 +90,11 @@ def evaluate(body: str, head: str, files: list[str], checks: list[dict], protect
         seen = [c.get("state") for c in checks if c.get("name") == n]
         if not seen or any(s != "SUCCESS" for s in seen):
             problems.append(f"required check {n} is {', '.join(seen) or 'missing'}")
-    started = len(REVIEW_START.findall(body or ""))
-    reviewed = REVIEW_LINE.findall(body or "")  # the commit of each line, "" when it names none
+    # Counted with and without comments: a comment in front of a line hides its start from the first count.
+    started = max(len(REVIEW_START.findall(b)) for b in (body or "", COMMENT.sub("", body or "")))
+    hidden = [c.span() for c in COMMENT.finditer(body or "")]
+    # The commit of each review line that stands outside every comment, "" when it names none.
+    reviewed = [m[1] or "" for m in REVIEW_LINE.finditer(body or "") if not any(a < m.end() and m.start() < b for a, b in hidden)]
     if not started or FAILED.search(body or ""):
         problems.append("review line missing, not run or failed")
     elif started > 1:
@@ -126,7 +139,8 @@ def main() -> int:
             raise RuntimeError(f"this run is for {a.head or 'no commit'}, the head is {pr['headRefOid']}")
         owner, name = a.repo.split("/")
         # Read after the body, so every edit that led to that body is in the list.
-        edits = gh_json("api", "graphql", "-f", f"query={EDITORS}", "-f", f"o={owner}", "-f", f"n={name}", "-F", f"p={a.pr}")
+        history = ("api", "graphql", "-f", f"query={EDITORS}", "-f", f"o={owner}", "-f", f"n={name}", "-F", f"p={a.pr}")
+        edits = gh_json(*history)
         foreign = foreign_editors(edits["data"]["repository"]["pullRequest"], owner)
         listing = subprocess.run(["gh", "api", f"repos/{a.repo}/pulls/{a.pr}/files", "--paginate", "--jq",
                                   '.[] | [.filename, (.previous_filename // "")] | @tsv'],
@@ -135,7 +149,8 @@ def main() -> int:
             raise RuntimeError(f"file list exit {listing.returncode}: {listing.stderr.strip()}")
         files = changed_paths(listing.stdout)
         again = gh_json("pr", "view", a.pr, "--repo", a.repo, "--json", "body,headRefOid,baseRefName")
-        if any(again[k] != pr[k] for k in ("body", "headRefOid", "baseRefName")):
+        # The edit list is read last: a body changed and restored in between reads the same, but adds edits.
+        if any(again[k] != pr[k] for k in ("body", "headRefOid", "baseRefName")) or gh_json(*history) != edits:
             raise RuntimeError("the head, the base or the body changed while the gate was reading; rerun it")
     except (KeyError, TypeError) as exc:
         print(f"{GATE_NAME}: unreadable pull request answer: {exc!r}", file=sys.stderr)
