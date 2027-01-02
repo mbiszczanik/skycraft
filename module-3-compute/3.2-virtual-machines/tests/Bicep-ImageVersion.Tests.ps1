@@ -4,9 +4,9 @@
 
 .DESCRIPTION
     Issue #366 (decision 2026-10-28): 'latest' booted kernel 6.8.0-1065-azure and Lab 5.2's Site
-    Recovery replication failed with ASRMobilityServiceKernelNotSupportedV2. Image version
-    22.04.202506200 boots 6.8.0-1030-azure (Canonical manifest of release 20250620), which the
-    Site Recovery support matrix lists from Mobility service 9.66 on. The suite compiles main.bicep with the standalone Bicep CLI
+    Recovery replication failed with ASRMobilityServiceKernelNotSupportedV2. Issue #539 moved the
+    VMs to Ubuntu 24.04: image version 24.04.202612110 boots 7.0.0-1020-azure, which Site Recovery
+    lists for Mobility service 9.69. The suite compiles main.bicep with the standalone Bicep CLI
     and asserts that the image reference is that version, never 'latest', and that both VMs use it.
     No Azure sign-in is needed.
 
@@ -16,7 +16,7 @@
 .NOTES
     Project: SkyCraft
     Lab: 3.2 - Virtual Machines
-    Issue: #366
+    Issue: #366, #539
 #>
 
 #Requires -Version 7.0
@@ -46,12 +46,12 @@ Describe 'Lab 3.2 main.bicep - pinned Ubuntu image (#366)' {
         $script:BuildExit | Should -Be 0
     }
 
-    It 'pins Canonical Ubuntu 22.04 Gen2 to image version 22.04.202506200, not latest' {
+    It 'pins Canonical Ubuntu 24.04 Gen2 to image version 24.04.202612110, not latest' {
         $image = $script:Template.variables.varImageReference
         $image.publisher | Should -Be 'Canonical'
-        $image.offer | Should -Be '0001-com-ubuntu-server-jammy'
-        $image.sku | Should -Be '22_04-lts-gen2'
-        $image.version | Should -Be '22.04.202506200'
+        $image.offer | Should -Be 'ubuntu-24_04-lts'
+        $image.sku | Should -Be 'server'
+        $image.version | Should -Be '24.04.202612110'
     }
 
     It 'gives both VM modules that image reference' {

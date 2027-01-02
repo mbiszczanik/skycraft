@@ -36,7 +36,7 @@ You'll deploy this VM infrastructure for SkyCraft game servers:
 
 **Your Task**: Deploy Azure Virtual Machines that:
 
-- Run Ubuntu 22.04 LTS (AzerothCore's recommended OS)
+- Run Ubuntu 24.04 LTS (supported by AzerothCore's installer)
 - Are distributed across availability zones for high availability
 - Encrypt the Authserver's disks for security compliance (the Worldserver stays unencrypted for the backup and disaster recovery exercises of Lab 5.2)
 - Include additional data disks for database storage
@@ -123,7 +123,7 @@ $vnet.Subnets.Name
 | Component             | Purpose                       | SkyCraft Example                      |
 | --------------------- | ----------------------------- | ------------------------------------- |
 | **VM Size**           | CPU, memory, storage capacity | Standard_B2ls_v2 (2 vCPUs, 4 GB RAM)  |
-| **OS Disk**           | Contains operating system     | Ubuntu 22.04 LTS, 30 GB Standard SSD  |
+| **OS Disk**           | Contains operating system     | Ubuntu 24.04 LTS, 30 GB Standard SSD  |
 | **Data Disk**         | Additional storage for data   | 64 GB Standard SSD for MySQL database |
 | **NIC**               | Network connectivity          | Connects to AuthSubnet or WorldSubnet |
 | **Public IP**         | External access (optional)    | Not used - access via Bastion         |
@@ -149,7 +149,7 @@ $vnet.Subnets.Name
 | **Standard_D4s_v6**  | 4     | 16 GB | Prod Worldserver |
 
 > [!NOTE]
-> The D v3 sizes (`Standard_D2s_v3`, `Standard_D4s_v3`) were not offered to the lab subscription in Sweden Central on 2026-11-23, so the lab uses their v6 successors with the same vCPUs and memory. The v6 sizes need an image with NVMe support (the lab's Ubuntu 22.04 Gen2 image has it) and do not support Azure Disk Encryption: a prod deployment on them uses `-SkipEncryption` or encryption at host.
+> The D v3 sizes (`Standard_D2s_v3`, `Standard_D4s_v3`) were not offered to the lab subscription in Sweden Central on 2026-11-23, so the lab uses their v6 successors with the same vCPUs and memory. The v6 sizes need an image with NVMe support (the lab's Ubuntu 24.04 Gen2 image has it) and do not support Azure Disk Encryption: a prod deployment on them uses `-SkipEncryption` or encryption at host.
 
 **B-series vs D-series**:
 
@@ -332,7 +332,7 @@ resource sshKey 'Microsoft.Compute/sshPublicKeys@2024-07-01' existing = {
 2. Click **+ Create** → **Virtual machine**
 
 > [!NOTE]
-> The portal may open a preview of a new Create-VM experience (a banner at the top of the Basics tab says so). Some field names there differ from the tables below; the banner's **Click here to access the previous experience** link switches back.
+> The portal may open a preview of a new Create-VM experience (a banner at the top of the Basics tab says so). Some names there differ from the steps below (on 2026-12-29 the key field was called **Public key** and the button **Next**); the banner's **Click here to access the previous experience** link switches back.
 
 > [!WARNING]
 > The wizard pre-fills values this lab does not use. Each row of the tables in Steps 3.2.2-3.2.5 sets one of them; a row you skip keeps the Portal's default:
@@ -340,7 +340,8 @@ resource sshKey 'Microsoft.Compute/sshPublicKeys@2024-07-01' existing = {
 > | Field | Portal default | Lab value |
 > | --- | --- | --- |
 > | Security type | Trusted launch | Standard |
-> | Size | Standard_D2s_v3 | Standard_B2ls_v2 |
+> | Image | Ubuntu Server 22.04 LTS - x64 Gen2 | Ubuntu Server 24.04 LTS - x64 Gen2 |
+> | Size | differs between visits, for example Standard_D2s_v5 | Standard_B2ls_v2 |
 > | SSH public key source | Generate new key pair | Use existing public key (or the stored key) |
 > | Public inbound ports | Allow selected ports (SSH 22) | None |
 > | OS disk type | Premium SSD | Standard SSD |
@@ -354,7 +355,7 @@ resource sshKey 'Microsoft.Compute/sshPublicKeys@2024-07-01' existing = {
 > | Boot diagnostics | Enable with managed storage account | Disable |
 
 > [!NOTE]
-> **Image version.** The Portal wizard cannot pick a Marketplace image version: it always deploys the newest, and the newest Ubuntu 22.04 image boots a kernel (`6.8.0-1065-azure` on 2026-10-16) that Azure Site Recovery, Lab 5.2 Step 5.2.6, rejects with `ASRMobilityServiceKernelNotSupportedV2`. `Deploy-Bicep.ps1` pins image version `22.04.202506200`, which boots kernel `6.8.0-1030-azure`. If you create the VMs in the Portal, Lab 5.2 Troubleshooting (Issue 7) shows how to boot a supported kernel before replication.
+> **Image version.** The Portal wizard cannot pick a Marketplace image version: it always deploys the newest, and the newest Ubuntu 24.04 image can boot a kernel (`7.0.0-1027-azure` on 2026-12-26) that is not on the list of Azure Site Recovery, Lab 5.2 Step 5.2.6, which rejects it with `ASRMobilityServiceKernelNotSupportedV2`. `Deploy-Bicep.ps1` pins image version `24.04.202612110`, which boots the listed kernel `7.0.0-1020-azure`. If you create the VMs in the Portal, Lab 5.2 Troubleshooting (Issue 7) shows how to boot a supported kernel before replication.
 
 **Basics tab**:
 
@@ -367,11 +368,11 @@ resource sshKey 'Microsoft.Compute/sshPublicKeys@2024-07-01' existing = {
 | Availability options | **Availability zone**                        |
 | Availability zone    | **Zone 1**                                   |
 | Security type        | **Standard** (the default is Trusted launch) |
-| Image                | **Ubuntu Server 22.04 LTS - x64 Gen2**       |
+| Image                | **Ubuntu Server 24.04 LTS - x64 Gen2**       |
 | VM architecture      | x64                                          |
 | Size                 | **Standard_B2ls_v2** (2 vCPUs, 4 GiB memory) |
 
-3. Click **See all sizes** if B2ls_v2 is not visible, search for "B2ls_v2". Likewise, if the **Image** list offers only other Ubuntu versions, click **See all images** and pick **Ubuntu Server 22.04 LTS - x64 Gen2** from the Ubuntu 22.04 LTS offer
+3. Click **See all sizes** if B2ls_v2 is not visible, search for "B2ls_v2". Likewise, if the **Image** list offers only other Ubuntu versions, click **See all images** and pick **Ubuntu Server 24.04 LTS - x64 Gen2** from the Ubuntu 24.04 LTS offer
 
 **Administrator account**:
 
@@ -400,7 +401,7 @@ With option B from Step 3.2.1, set **SSH public key source** to **Use existing k
 
 ![Create Authserver VM via Azure Portal](images/step-3.2.2.png)
 
-**Expected Result**: Basics tab completed with Ubuntu 22.04 and SSH key configured.
+**Expected Result**: Basics tab completed with Ubuntu 24.04 and SSH key configured.
 
 4. Click **Next: Disks**
 
@@ -544,7 +545,7 @@ Repeat the VM creation process for the Worldserver. The wizard pre-fills the sam
 | Availability options | **Availability zone**                   |
 | Availability zone    | **Zone 2** (different from Authserver!) |
 | Security type        | **Standard** (the default is Trusted launch) |
-| Image                | **Ubuntu Server 22.04 LTS - x64 Gen2**  |
+| Image                | **Ubuntu Server 24.04 LTS - x64 Gen2**  |
 | Size                 | **Standard_B2ls_v2**                    |
 | Authentication type  | **SSH public key**                      |
 | Username             | `azureuser`                             |
@@ -881,7 +882,7 @@ exit
 
 > **SkyCraft Choice**: Encrypt the **Authserver VM only**. The Worldserver stays unencrypted on purpose: Lab 5.2 restores single files from its backup and replicates it with Site Recovery, and file-level recovery is not available for a VM encrypted with ADE. Lab 5.2 backs up the encrypted Authserver, after giving Azure Backup a role on the key vault.
 
-**Duration**: the steps take about 35 minutes. The encryption of the OS volume then runs inside the VM for about 2 hours (measured on `Standard_B2s_v2` on 2026-10-15); continue with Sections 6-8 meanwhile, which do not touch the Authserver.
+**Duration**: the steps take about 35 minutes. The encryption of the OS volume then runs inside the VM for about 2 hours (measured on `Standard_B2s_v2` on 2026-10-15; on `Standard_E2bs_v5` it was done in about 15 minutes on 2026-12-29); continue with Sections 6-8 meanwhile, which do not touch the Authserver.
 
 `scripts/Enable-Encryption.ps1` does Steps 3.2.18-3.2.20 in one run (resize, encrypt, wait, resize back), and `scripts/Deploy-Bicep.ps1` runs it after deploying the key vault.
 
@@ -1673,7 +1674,7 @@ Quick verification before proceeding:
 
 - [ ] `dev-skycraft-swc-auth-vm` deployed in Zone 1
 - [ ] `dev-skycraft-swc-world-vm` deployed in Zone 2
-- [ ] Both VMs running Ubuntu 22.04 LTS (the Bicep path: image version `22.04.202506200`, kernel `6.8.0-1030-azure`)
+- [ ] Both VMs running Ubuntu 24.04 LTS (the Bicep path: image version `24.04.202612110`, kernel `7.0.0-1020-azure`)
 - [ ] Both VMs sized as Standard_B2ls_v2
 - [ ] Both VMs have no public IP addresses
 
@@ -1718,7 +1719,7 @@ Labs 5.1, 5.2 and 5.3 use the two VMs (`tools/lab-cycle-manifest.psd1`: 5.1, 5.3
 | Left behind | Where | Daily cost | What a later lab does with it |
 | --- | --- | --- | --- |
 | `dev-skycraft-swc-auth-vm`, Standard_B2ls_v2, zone 1, **encrypted with Azure Disk Encryption** (OS volume) | `dev-skycraft-swc-rg` | about 1 EUR while running, plus its 30 GB OS disk (about 0.12 EUR) | Lab 5.2 backs it up (Step 5.2.3). Azure Backup needs the Microsoft Entra app *Backup Management Service* to hold the *Key Vault Administrator* role on `dev-skycraft-swc-kv` first; without that role *Enable backup* fails with `400198 UserErrorKeyVaultPermissionsNotConfigured`. Lab 5.2 grants it in Step 5.2.3, before *Enable backup*. Labs 5.1 and 5.3 monitor it |
-| `dev-skycraft-swc-world-vm`, Standard_B2ls_v2, zone 2, **not encrypted** | `dev-skycraft-swc-rg` | about 1 EUR while running, plus its OS disk | Lab 5.2 restores single files from its backup and replicates it with Site Recovery; file-level recovery is not available for an ADE-encrypted VM. Site Recovery also needs the VM's kernel to be one its Mobility service supports: a newer kernel fails with `ASRMobilityServiceKernelNotSupportedV2` (seen on 2026-10-17 with the 22.04 image's `6.8.0-1065-azure`). Lab 5.2 does not cover that yet (#366) |
+| `dev-skycraft-swc-world-vm`, Standard_B2ls_v2, zone 2, **not encrypted** | `dev-skycraft-swc-rg` | about 1 EUR while running, plus its OS disk | Lab 5.2 restores single files from its backup and replicates it with Site Recovery; file-level recovery is not available for an ADE-encrypted VM. Site Recovery also needs the VM's kernel to be one its Mobility service supports: a newer kernel fails with `ASRMobilityServiceKernelNotSupportedV2` (Lab 5.2, Troubleshooting Issue 7) |
 | `dev-skycraft-swc-world-vm-data`, 64 GB Standard SSD at LUN 0, mounted at `/data` | `dev-skycraft-swc-rg` | about 0.25 EUR | Replicated with the world VM in Lab 5.2 (30 + 64 GB to copy) |
 | `dev-skycraft-swc-kv`, Standard, Azure RBAC, enabled for disk encryption | `dev-skycraft-swc-rg` | close to 0 (billed per operation) | Holds the Authserver's disk encryption secret: do not delete it while that VM exists, because the VM needs the secret to start. Azure Backup needs a role on it before Lab 5.2 backs up the Authserver (see the first row) |
 | Both NICs in their role pools and in `dev-skycraft-swc-lb-be-outbound` | `dev-skycraft-swc-lb` | 0 (the load balancer is Lab 2.3's) | Lab 2.3's Bicep can no longer be re-run while the NICs are in its pools (#352) |
@@ -1981,8 +1982,9 @@ Test your understanding with these questions:
 
 **Solution**:
 
-- Check the quota of the families the allowed sizes use (`Limit` 0 means no cores): `Get-AzVMUsage -Location swedencentral | Where-Object { $_.Name.Value -in 'standardBsv2Family', 'standardBasv2Family', 'standardDalv6Family', 'StandardDsv6Family' } | Select-Object @{ n = 'Family'; e = { $_.Name.Value } }, CurrentValue, Limit`
+- Check the quota of the families the allowed sizes use (`Limit` 0 means no cores): `Get-AzVMUsage -Location swedencentral | Where-Object { $_.Name.Value -in 'standardBsv2Family', 'standardBasv2Family', 'standardDalv6Family', 'StandardDsv6Family', 'standardEBSv5Family' } | Select-Object @{ n = 'Family'; e = { $_.Name.Value } }, CurrentValue, Limit`
 - Deploy a size whose family has room: `.\Deploy-Bicep.ps1 -VmSize Standard_D2als_v6 -SkipEncryption` (2 vCPU and 4 GB like `Standard_B2ls_v2`, about twice the price; the v6 sizes cannot use Azure Disk Encryption, see Issue 4). `Get-AzVMUsage` lists `standardDalv6Family` for it.
+- To keep Azure Disk Encryption, deploy `.\Deploy-Bicep.ps1 -VmSize Standard_E2bs_v5` (2 vCPU and 16 GB, about 0.15 EUR per hour and VM on 2026-12-29; `Get-AzVMUsage` lists `standardEBSv5Family`). It has enough memory for the encryption, so `Enable-Encryption.ps1` does not resize it. Delete or stop the VMs when you finish.
 - Request quota increase: Azure Portal → Subscriptions → your subscription → **Settings** (expand it if it is collapsed) → Usage + quotas → Request increase
 - Alternatively, use smaller VM size or different region
 - MSDN subscriptions have limited quotas (~20 cores)
@@ -2080,6 +2082,49 @@ Pass `$publicKey` to `az vm create --ssh-key-values`, to `Add-AzVMSshPublicKey -
 **Cause**: The scale set is in `prod-skycraft-swc-rg`, as an earlier version of this guide said, and Lab 1.3's `CanNotDelete` lock still protects that group (Lab 1.3, Step 1.3.14 removes it).
 
 **Solution**: This guide creates the scale set in `dev-skycraft-swc-rg`, which has no lock. To delete one already in prod, remove the lock `lock-no-delete-prod` (**prod-skycraft-swc-rg** → **Settings** (expand it if it is collapsed) → **Locks**), delete the scale set, and leave the lock off (Lab 1.3, Step 1.3.14 removes it for the rest of the course); or run `scripts/Remove-LabResource.ps1 -Environment prod` with the lock removed.
+
+### Issue 10: `Changing property 'imageReference' is not allowed`
+
+**Symptom**: `Deploy-Bicep.ps1` fails on a VM that already exists.
+
+**Root Cause**: Azure does not change the image of an existing VM, and the image in the Bicep differs from the one the VM was built with. This happens to VMs built on Ubuntu 22.04 with an earlier version of this lab.
+
+**Solution** (choose one):
+
+- Keep the VMs and do not run `Deploy-Bicep.ps1` on them again. The later labs work on Ubuntu 22.04; for Site Recovery, Lab 5.2 Troubleshooting Issue 7 shows how to boot a supported kernel, and on such a VM you choose a 22.04 kernel.
+- Rebuild on Ubuntu 24.04. This resets the whole lab in that environment: the clean-up deletes both VMs with their OS disks and network interfaces, the world VM's data disks, the scale set with its autoscale setting, and every network security group in the resource group whose name starts with `basicNsg`. If you did Lab 5.2, its clean-up has to run first, because its backups and replication refer to these VMs. It deletes **all backups and recovery points** of Lab 5.2, so they are not a copy you can go back to. Run the commands from the Lab 3.2 folder, and delete nothing before step 5. For prod, replace `dev` in each command.
+  1. Write down the region, size and image of the VMs you have:
+
+     ```powershell
+     Get-AzVM -ResourceGroupName dev-skycraft-swc-rg |
+         Select-Object Name, Location, @{ n = 'Size'; e = { $_.HardwareProfile.VmSize } }, @{ n = 'Image'; e = { $_.StorageProfile.ImageReference.Offer } }
+     ```
+
+     Also write down the other options you deployed with: `-SkipEncryption` or `-EncryptionStrategy`, `-KeyVaultName`, `-SshKeyPath`, and whether `$env:SKYCRAFT_PROFILE` was `Student`.
+  2. In the PowerShell window you will use for the rest, set the region from step 1, and the student profile if you used it. Then check that the new image is offered there; an error means you should not go on:
+
+     ```powershell
+     $env:SKYCRAFT_LOCATION = '<region from step 1>'
+     Get-AzVMImage -Location $env:SKYCRAFT_LOCATION -PublisherName Canonical -Offer ubuntu-24_04-lts -Skus server -Version 24.04.202612110
+     ```
+
+     Choose the size of the new VMs: the size from step 1, or, if that is `Standard_D2s_v3` or `Standard_D4s_v3`, which the script no longer accepts, `Standard_D2s_v6` or `Standard_D4s_v6` with `-SkipEncryption`. Check with the `Get-AzComputeResourceSku` query of Step 3.2.28 that your region offers it in zones 1 and 2 without a restriction (the student profile uses no zones). Then preview the deployment with this size and your other options from step 1; it changes nothing:
+
+     ```powershell
+     .\scripts\Deploy-Bicep.ps1 -Environment dev -VmSize <chosen size> -WhatIf
+     ```
+
+     Go on only if the output reaches `[3/5] Deployment Configuration`: the script has then accepted the size and the encryption, and found enough quota or printed a `[WARN]` that it could not read it. If it prints that warning, check the quota as in Issue 1 first. After that line the preview itself may still fail on `imageReference`, because the old VMs exist; stop on any other error.
+  3. List what would be deleted. Skip the first command if you did not do Lab 5.2:
+
+     ```powershell
+     ..\..\module-5-monitoring-maintenance\5.2-business-continuity\scripts\Remove-LabResource.ps1 -WhatIf
+     .\scripts\Remove-LabResource.ps1 -Environment dev -WhatIf
+     ```
+
+  4. Copy everything you want to keep to a place that neither list names, for example your own computer, and open the copy to check it. If you need something from a Lab 5.2 recovery point, restore it and copy it now.
+  5. Run the commands of step 3 again, in the same order, without `-WhatIf`.
+  6. Deploy with the size and options you previewed in step 2: `.\scripts\Deploy-Bicep.ps1 -Environment dev -VmSize <chosen size>`
 
 ---
 

@@ -92,7 +92,7 @@
 ### Replication Status
 
 - [ ] VM `dev-skycraft-swc-world-vm` (the unencrypted one) replication status: **Protected**, health **Normal**
-- [ ] Running kernel on the VM is on Site Recovery's supported list (`6.8.0-1030-azure` from Lab 3.2's Bicep)
+- [ ] Running kernel on the VM is on Site Recovery's supported list (`7.0.0-1020-azure` from Lab 3.2's Bicep)
 - [ ] Target region: **North Europe**
 - [ ] Target resource group `platform-skycraft-neu-asr-rg` created in North Europe with `Project`, `Environment`, `CostCenter` and `Owner`
 - [ ] The group holds the Recovery Services vault, the cache storage account (Sweden Central), the target virtual network and the replica disks

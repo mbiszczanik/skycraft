@@ -28,6 +28,7 @@
     Standard_D2als_v6 (2 vCPU, 4 GB) is the 4 GB size to use when the B v2 families have no quota (#726).
     The D v6 sizes do not support Azure Disk Encryption: with -EncryptionStrategy AzureDiskEncryption they need -SkipEncryption.
     Standard_B2ats_v2 (2 vCPU, 1 GB) is the smallest size, for a subscription that offers no larger one.
+    Standard_E2bs_v5 (2 vCPU, 16 GB) is the size for Azure Disk Encryption when the B v2 families have no quota (#539).
 
 .PARAMETER EncryptionStrategy
     Encryption approach: None, EncryptionAtHost, or AzureDiskEncryption. Default: AzureDiskEncryption,
@@ -92,7 +93,7 @@ param(
     [string]$Environment = 'dev',
 
     [Parameter()]
-    [ValidateSet('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2als_v6', 'Standard_D2s_v6', 'Standard_D4s_v6', 'Standard_B2ats_v2')]
+    [ValidateSet('Standard_B2ls_v2', 'Standard_B2als_v2', 'Standard_B2s_v2', 'Standard_B2as_v2', 'Standard_D2als_v6', 'Standard_D2s_v6', 'Standard_D4s_v6', 'Standard_B2ats_v2', 'Standard_E2bs_v5')]
     [string]$VmSize = (($env:SKYCRAFT_PROFILE -eq 'Student') ? 'Standard_B2als_v2' : 'Standard_B2ls_v2'),
 
     [Parameter()]
@@ -212,7 +213,7 @@ if ($EncryptionStrategy -eq 'AzureDiskEncryption') {
     }
     # Microsoft Learn lists ADE as not supported on v6 sizes; stop before creating VMs Enable-Encryption.ps1 cannot encrypt (#615).
     if ($VmSize -like '*_v6' -and -not $SkipEncryption) {
-        Write-Host "[ERROR] $VmSize does not support Azure Disk Encryption. Add -SkipEncryption, choose a B-series v2 size, or use -EncryptionStrategy EncryptionAtHost." -ForegroundColor Red
+        Write-Host "[ERROR] $VmSize does not support Azure Disk Encryption. Add -SkipEncryption, choose a B-series v2 size or Standard_E2bs_v5, or use -EncryptionStrategy EncryptionAtHost." -ForegroundColor Red
         Exit-Lab -FailureCount 1
     }
 }
@@ -241,6 +242,7 @@ $sizeQuota = [ordered]@{
     Standard_D2s_v6   = @{ Family = 'StandardDsv6Family';  Cores = 2 }
     Standard_D4s_v6   = @{ Family = 'StandardDsv6Family';  Cores = 4 }
     Standard_B2ats_v2 = @{ Family = 'standardBasv2Family'; Cores = 2 }
+    Standard_E2bs_v5  = @{ Family = 'standardEBSv5Family'; Cores = 2 }
 }
 $usage = @(Get-AzVMUsage -Location $location -ErrorAction Stop)
 $freeCores = { param($size) $u = $usage | Where-Object { $_.Name.Value -eq $sizeQuota[$size].Family }; if ($u) { [int]$u.Limit - [int]$u.CurrentValue } else { $null } }

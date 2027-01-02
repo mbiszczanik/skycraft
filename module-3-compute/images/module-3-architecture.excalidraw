@@ -119,8 +119,8 @@
     },
     {
       "type": "text", "id": "c1d", "x": 20, "y": 234, "width": 270, "height": 42,
-      "text": "auth-vm  zone 1  :3724\nworld-vm zone 2  :8085\nB2ls_v2 · Ubuntu 22.04 LTS",
-      "originalText": "auth-vm  zone 1  :3724\nworld-vm zone 2  :8085\nB2ls_v2 · Ubuntu 22.04 LTS",
+      "text": "auth-vm  zone 1  :3724\nworld-vm zone 2  :8085\nB2ls_v2 · Ubuntu 24.04 LTS",
+      "originalText": "auth-vm  zone 1  :3724\nworld-vm zone 2  :8085\nB2ls_v2 · Ubuntu 24.04 LTS",
       "fontSize": 11, "fontFamily": 3, "textAlign": "left", "verticalAlign": "top",
       "strokeColor": "#64748b", "backgroundColor": "transparent", "fillStyle": "solid",
       "strokeWidth": 1, "strokeStyle": "solid", "roughness": 0, "opacity": 100, "angle": 0,

@@ -83,13 +83,13 @@ function Get-AzProviderFeature {
     [pscustomobject]@{ FeatureName = $FeatureName; ProviderName = $ProviderNamespace; RegistrationState = $env:SKYCRAFT_STUB_FEATURE }
 }
 function Get-AzDisk { [CmdletBinding()] param([string]$ResourceGroupName) }
-function Get-AzSubscriptionDeploymentWhatIfResult { [CmdletBinding()] param() Add-Content -LiteralPath $env:SKYCRAFT_STUB_LOG -Value 'WhatIf' }
+function Get-AzSubscriptionDeploymentWhatIfResult { Add-Content -LiteralPath $env:SKYCRAFT_STUB_LOG -Value 'WhatIf' }
 # SKYCRAFT_STUB_QUOTA: 'room' (10 cores in every family), 'bs0' (the Bsv2 family has limit 0) or 'unlisted' (no family listed).
 function Get-AzVMUsage {
     [CmdletBinding()]
     param([string]$Location)
     if ($env:SKYCRAFT_STUB_QUOTA -eq 'unlisted') { return }
-    foreach ($family in 'standardBsv2Family', 'standardBasv2Family', 'standardDalv6Family', 'StandardDsv6Family') {
+    foreach ($family in 'standardBsv2Family', 'standardBasv2Family', 'standardDalv6Family', 'StandardDsv6Family', 'standardEBSv5Family') {
         $limit = if ($env:SKYCRAFT_STUB_QUOTA -eq 'bs0' -and $family -eq 'standardBsv2Family') { 0 } else { 10 }
         [pscustomobject]@{ Name = [pscustomobject]@{ Value = $family }; CurrentValue = 0; Limit = $limit }
     }
@@ -115,6 +115,7 @@ function Get-AzVMUsage {
     $script:V6AtHost   = Invoke-DeployScript -ArgumentList '-VmSize', 'Standard_D2s_v6', '-EncryptionStrategy', 'EncryptionAtHost'
     $script:NoBsv2     = Invoke-DeployScript -ArgumentList '-SkipEncryption' -Quota 'bs0'
     $script:NoBsv2D    = Invoke-DeployScript -ArgumentList '-SkipEncryption', '-VmSize', 'Standard_D2als_v6' -Quota 'bs0'
+    $script:NoBsv2E    = Invoke-DeployScript -ArgumentList '-WhatIf', '-VmSize', 'Standard_E2bs_v5' -Quota 'bs0'
     $script:Unlisted   = Invoke-DeployScript -ArgumentList '-SkipEncryption' -Quota 'unlisted'
 
     $atHost = '-EncryptionStrategy', 'EncryptionAtHost'
@@ -212,7 +213,7 @@ Describe 'Lab 3.2 Deploy-Bicep.ps1 - the vCPU quota of the size family (#726)' {
         $run = $script:NoBsv2
         $run.ExitCode | Should -Be 1 -Because "output was:`n$($run.Output)"
         $run.Output | Should -Match "needs 4 more cores of 'standardBsv2Family'.*0 free"
-        $run.Output | Should -Match 'Standard_D2als_v6, Standard_D2s_v6, Standard_D4s_v6'
+        $run.Output | Should -Match 'Standard_D2als_v6, Standard_D2s_v6, Standard_D4s_v6, Standard_B2ats_v2, Standard_E2bs_v5'
         $run.Output | Should -Not -Match 'Standard_B2ls_v2,|Standard_B2s_v2,'
         $run.Calls | Should -BeNullOrEmpty
     }
@@ -221,6 +222,13 @@ Describe 'Lab 3.2 Deploy-Bicep.ps1 - the vCPU quota of the size family (#726)' {
         $run = $script:NoBsv2D
         $run.ExitCode | Should -Be 0 -Because "output was:`n$($run.Output)"
         $run.Calls | Should -Be @('New-AzSubscriptionDeployment:Standard_D2als_v6:AzureDiskEncryption')
+    }
+
+    It 'accepts Standard_E2bs_v5 with Azure Disk Encryption when the B v2 family has no cores (#539)' {
+        $run = $script:NoBsv2E
+        $run.ExitCode | Should -Be 0 -Because "output was:`n$($run.Output)"
+        $run.Output | Should -Match 'VM Size:\s+Standard_E2bs_v5'
+        $run.Calls | Should -Be @('WhatIf')
     }
 
     It 'warns and leaves the decision to the deployment when the region lists no quota for the family' {
