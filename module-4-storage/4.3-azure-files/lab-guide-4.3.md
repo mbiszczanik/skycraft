@@ -370,7 +370,7 @@ Protect against accidental deletion of the file shares. Lab 4.1's Portal wizard 
 #### Option 1: Azure Portal (GUI)
 
 1. Navigate to `prodskycraftswcsa` → **Classic file shares** (in the left menu, under **Data storage**; expand the group if it is collapsed)
-2. Click the link next to _Soft delete_ (**7 days** or **Disabled**)
+2. Next to _Soft delete_, click the **7 days** link (it reads _Disabled_ if soft delete is off)
 
 **Note**: The link next to **Soft delete** shows the current retention: **7 days** after Lab 4.1's Portal wizard or Bicep, or **Disabled** if soft delete is off. Click it either way. It opens the **Soft delete** pane.
 
@@ -432,7 +432,7 @@ Before creating a snapshot, upload a test file so you can verify the snapshot-re
 5. On your computer, create a text file named `config.txt` that holds one line: `server-name=skycraft-prod-01`
 6. **Browse** → `common`
 7. Click **Upload**
-8. In the pane that opens, choose `config.txt` on your computer (drag it into the pane, or browse for it)
+8. In the pane that opens, click **Browse for files** and choose your `config.txt` (or drag the file into the pane)
 9. Click **Upload**
 
 #### Option 2: Az PowerShell
@@ -541,7 +541,7 @@ Simulate a bad config push by modifying the test file, then restore the original
 1. Navigate to `prodskycraftswcsa` → **Classic file shares** (under **Data storage**; expand the group if it is collapsed) → `skycraft-config` → **Browse** → `common` → select `config.txt`
 2. Click **Download** to save the file locally
 3. Open the downloaded file in a text editor, change content to `server-name=BROKEN`, and save
-4. Back in the Portal, click **Upload** → select the modified `config.txt` → check **Overwrite if files already exist** → **Upload**
+4. Back in the Portal, click **Upload**, then **Browse for files**, choose the modified `config.txt`, check **Overwrite if files already exist** and click **Upload**
 5. Under **Operations** (expand it if it is collapsed), select **Snapshots** → select `Pre-update backup` (the snapshot's Comment)
 6. Browse to `common/config.txt` → **Restore** (selecting the file opens its File properties pane)
 7. **Overwrite original file** → **OK**

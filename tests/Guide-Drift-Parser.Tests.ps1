@@ -981,7 +981,7 @@ Describe 'parse.py - labs 4.2, 4.3, 5.1, 5.2 and 5.3, pickers, worded resource s
         @{ lab = '4.3'; id = '4.3.8'; count = 1; field = ''; labels = @('prodskycraftswcsa', 'Classic file shares', 'skycraft-config', 'Overview', 'Connect'); resources = @(0, 2) }
         # '`public-demo` -> **Change access level**. The **Anonymous access level** dropdown lists ...':
         # the sentence after the chain describes the dialog.
-        @{ lab = '4.2'; id = '4.2.12'; count = 1; field = ''; labels = @('public-demo', 'Change access level'); resources = @(0) }
+        @{ lab = '4.2'; id = '4.2.12'; count = 1; field = ''; labels = @('devskycraftswcsa', 'Containers', 'public-demo', 'Change access level'); resources = @(0, 2) }
     ) {
         $chains = @(($script:PickerLabs[$lab].steps | Where-Object id -eq $id).items |
             Where-Object { $_.kind -eq 'navigation' -and (@($_.labels) -join "`n") -ceq ($labels -join "`n") })
@@ -1016,11 +1016,11 @@ Describe 'parse.py - labs 4.2, 4.3, 5.1, 5.2 and 5.3, pickers, worded resource s
         foreach ($label in $described) { $labels | Should -Not -Contain $label }
     }
 
-    It 'leaves the upload pane''s local file in step 4.3.6 unread' {
+    It 'browses for the local file in step 4.3.6 and does not read it as a resource' {
         $step = $script:PickerLabs['4.3'].steps | Where-Object id -eq '4.3.6'
         $upload = @($step.items | Where-Object { @($_.labels) -contains 'Overwrite if files already exist' })
         $upload.Count | Should -Be 1
-        @($upload[0].labels) | Should -Be @('Upload', 'Overwrite if files already exist', 'Upload')
+        @($upload[0].labels) | Should -Be @('Upload', 'Browse for files', 'Overwrite if files already exist', 'Upload')
         $upload[0].PSObject.Properties.Name | Should -Not -Contain 'resources'
     }
 }
@@ -1062,16 +1062,16 @@ Describe 'parse.py - labs 3.3-5.3, captions, lines outside the options and guide
         $check[0].text | Should -BeExactly 'Allow Blob anonymous access: Disabled'
     }
 
-    It 'opens public-demo in step 4.2.12 before the upload, and opens the blob before copying its URL' {
+    It 'opens public-demo in step 4.2.12 before the upload, and opens the blob''s Overview to copy its URL' {
         $items = @((Get-GapStep '4.2' '4.2.12').items)
         $open = @($items | Where-Object { (@($_.labels) -join "`n") -ceq "Containers`npublic-demo" })
         $open.Count | Should -Be 1
         @($open[0].resources) | Should -Be @(1)
-        $copy = @($items | Where-Object { (@($_.labels) -join "`n") -ceq "file.txt`nOverview`nURL" })
+        $copy = @($items | Where-Object { (@($_.labels) -join "`n") -ceq "file.txt`nOverview" })
         $copy.Count | Should -Be 1
         @($copy[0].resources) | Should -Be @(0)
         $index = [array]::IndexOf($items, $open[0])
-        @($items[$index + 1].labels) | Should -Be @('Upload', 'Upload')
+        @($items[$index + 1].labels) | Should -Be @('Upload', 'Browse for files', 'Upload')
         $items[$index + 2] | Should -Be $copy[0]
         @($items | Where-Object { (@($_.labels) -join "`n") -ceq 'URL' }) | Should -BeNullOrEmpty
     }
@@ -1429,7 +1429,7 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
         @{ lab = '4.2'; id = '4.2.5'; text = 'Under **Recovery**, enable **Enable soft delete for blobs**'; kind = 'action'; labels = @('Enable soft delete for blobs'); key = 'checked'; indices = @(0); only = @() }
         @{ lab = '3.3'; id = '3.3.2'; text = 'Check **Admin user**.'; kind = 'action'; labels = @('Admin user'); key = 'checked'; indices = @(0); only = @() }
         @{ lab = '3.3'; id = '3.3.8'; text = 'Check **Ingress** (it is off by default).'; kind = 'action'; labels = @('Ingress'); key = 'checked'; indices = @(0); only = @() }
-        @{ lab = '4.3'; id = '4.3.6'; text = '... -> check **Overwrite if files already exist** -> **Upload**'; kind = 'navigation'; labels = @('Upload', 'Overwrite if files already exist', 'Upload'); key = 'checked'; indices = @(1); only = @() }
+        @{ lab = '4.3'; id = '4.3.6'; text = '..., check **Overwrite if files already exist** and click **Upload**'; kind = 'action'; labels = @('Upload', 'Browse for files', 'Overwrite if files already exist', 'Upload'); key = 'checked'; indices = @(2); only = @() }
         @{ lab = '1.3'; id = '1.3.9'; text = 'Open the **Allowed locations** list and tick **Sweden Central** and **North Europe**'; kind = 'action'; labels = @('Allowed locations', 'Sweden Central', 'North Europe'); key = 'checked'; indices = @(1, 2); only = @() }
         @{ lab = '4.3'; id = '4.3.3'; text = 'Make sure **Soft delete for all classic file shares** is enabled'; kind = 'action'; labels = @('Soft delete for all classic file shares'); key = 'checked'; indices = @(0); only = @(0) }
         @{ lab = '5.1'; id = '5.1.3'; text = 'Toggle **Agent** to **Off**, and confirm *Discard changes* ...'; kind = 'action'; labels = @('Agent'); key = 'unchecked'; indices = @(0); only = @(0) }
@@ -1575,7 +1575,7 @@ Describe 'parse.py - a label the guide says to check, uncheck, enable, switch or
             '4.3.2/Enable backup/unchecked=0'
             '4.3.3/Soft delete for all classic file shares/checked=0'
             '4.3.3/Soft delete for all classic file shares/stateOnly=0'
-            '4.3.6/Upload | Overwrite if files already exist | Upload/checked=1'
+            '4.3.6/Upload | Browse for files | Overwrite if files already exist | Upload/checked=2'
             # 4.4.2 (#361): the public network access radio stays on Enable; the trusted services exception stays ticked.
             '4.4.2/Enable/checked=0'
             '4.4.2/Enable/stateOnly=0'

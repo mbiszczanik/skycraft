@@ -477,7 +477,7 @@ A new role assignment can take a few minutes to take effect; in this course's Po
 ### Step 1.2.11: Check Access for Tester
 
 1. Click **Close** at the top right of Khadgar Archmage's assignments pane
-2. Click **Close** at the top right of the **Check access** pane
+2. Click **Close** at the top right of the _Check access_ pane
 3. Click the **Check access** button
 4. Select **User, group, or service principal**
 5. Search for **"Chromie Timewalker"**
