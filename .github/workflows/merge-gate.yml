@@ -37,6 +37,11 @@ jobs:
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       AUTHOR: ${{ github.event.pull_request.user.login }}
       SINCE: ${{ github.event.pull_request.updated_at }}
+      # Reads the text of this pull request and the number of its edits; changes nothing.
+      QUERY: >-
+        query($o: String!, $n: String!, $p: Int!) { repository(owner: $o, name: $n) { pullRequest(number: $p) {
+        title body headRefOid userContentEdits { totalCount }
+        timelineItems(last: 1, itemTypes: [RENAMED_TITLE_EVENT]) { filteredCount nodes { ... on RenamedTitleEvent { createdAt } } } } } }
     steps:
       # The review line is the author's own claim, so only the owner's pull requests can pass.
       - name: Refuse another author
@@ -49,17 +54,22 @@ jobs:
       - uses: actions/checkout@v7
 
       # The other checks run in their own workflows, so `needs` cannot wait for them. SINCE: the
-      # declaration check must have run for this event, not for the body before the edit. When
-      # the time is up the gate still runs, and blocks on whatever is missing or unfinished.
+      # declaration check must have run for this event, not for the body before the edit, and the
+      # title check after the last rename. When the time is up the gate still runs, and blocks on
+      # whatever is missing or unfinished.
       - name: Wait for the other checks
         run: |
           left=unknown
           for _ in $(seq 70); do
             sleep 30
+            RENAMED=$(timeout 20 gh api graphql -f query="$QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f n="${GITHUB_REPOSITORY#*/}" -F p="$PR" \
+              --jq '.data.repository.pullRequest.timelineItems | if .filteredCount == 0 then "never" else .nodes[0].createdAt end') || continue
+            export RENAMED
             left=$(timeout 20 gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json statusCheckRollup --jq '
               [.statusCheckRollup[] | select((.name // .context) != "merge-gate")]
               | if any(.name == "Repository Standards (Pester)")
                    and any(.name == "Live Verification Declared" and .startedAt >= env.SINCE)
+                   and any(.name == "PR Title (Conventional Commits)" and (env.RENAMED == "never" or .startedAt >= env.RENAMED))
                 then map(select((.status // .state) | IN("COMPLETED", "SUCCESS", "FAILURE", "ERROR") | not)) | length
                 else "unknown" end') || left=unknown
             echo "Unfinished checks: $left"
@@ -72,7 +82,16 @@ jobs:
         if: ${{ !cancelled() && env.AUTHOR == github.repository_owner }}
         env:
           BODY: ${{ github.event.pull_request.body }}
+          TITLE: ${{ github.event.pull_request.title }}
         run: |
+          # Prints the text and its edit counts, and fails when it is not the text this run was started for.
+          text() {
+            timeout 20 gh api graphql -f query="$QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f n="${GITHUB_REPOSITORY#*/}" -F p="$PR" --jq '
+              .data.repository.pullRequest
+              | if (.body // "") == env.BODY and .title == env.TITLE and .headRefOid == env.HEAD_SHA then tojson
+                else error("the head, title or body is not the one this run was started for") end'
+          }
+          before=$(text)
           echo "Head commit judged: $HEAD_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -I tools/merge_gate.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --head "$HEAD_SHA" \
             --require 'PSScriptAnalyzer' \
@@ -83,9 +102,10 @@ jobs:
             --require 'Identifying Data' \
             --require 'Live Verification Declared' \
             --require 'PR Title (Conventional Commits)'
-          # An edit after the wait has its own run; this one must not speak for the new body.
-          same=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json body --jq '(.body // "") == env.BODY')
-          if [ "$same" != true ]; then
-            echo "::error::merge-gate: the body changed after this run started"
+          # An edit has its own run; this one must not speak for another text. The counts also show a
+          # text that was changed and restored while the script read it.
+          after=$(text)
+          if [ "$before" != "$after" ]; then
+            echo "::error::merge-gate: the pull request was edited while it was judged"
             exit 1
           fi

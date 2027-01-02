@@ -27,6 +27,8 @@ PROTECTED = (".github/*", "CODEOWNERS", "AGENTS.md", "CLAUDE*.md", ".claude/*", 
              ".env*", "*.pem", "*.key", "docs/adr/*", "deploy/*", "infra/*", "tools/merge_gate.py",
              # Files that decide this repository's checks.
              "tools/Test-*.ps1", "tools/*-allowlist.psd1", "tools/bicep-security-baseline.psd1", "tools/Install-GalleryModule.ps1",
+             "tools/LabCostEstimate.psm1", "tools/lab-prices.json", "tools/lab-cycle-manifest.psd1", "tools/BicepCli.psm1",
+             "tests/*allowlist.psd1",
              "tools/Invoke-BicepSecurityCheck.ps1", "tests/.pester-min-count", "PSScriptAnalyzerSettings.psd1",
              ".markdownlint*", ".gitleaks*", "ps-rule.yaml", "bicepconfig.json")
 # One line, one clause of each kind: the reason may hold paired parentheses, but no second rounds, findings or commit clause.
